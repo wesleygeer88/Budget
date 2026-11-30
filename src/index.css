@@ -1,0 +1,35 @@
+:root {
+  --bg: #f7f7f5;
+  --fg: #1c1c1a;
+  --muted: #6b6b66;
+  --accent: #2f6f4f;
+  --surface: #ffffff;
+  --border: #e3e3de;
+  font-family: system-ui, -apple-system, sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141413;
+    --fg: #ececea;
+    --muted: #9a9a94;
+    --accent: #6fbf94;
+    --surface: #1e1e1c;
+    --border: #2e2e2b;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); }
+.shell { min-height: 100dvh; display: flex; flex-direction: column; }
+.content { flex: 1; padding: 16px; max-width: 900px; width: 100%; margin: 0 auto; }
+.tabbar {
+  position: sticky; bottom: 0; display: flex; justify-content: space-around;
+  background: var(--surface); border-top: 1px solid var(--border);
+  padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+}
+.tabbar a {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  color: var(--muted); text-decoration: none; font-size: 12px;
+}
+.tabbar a.active { color: var(--accent); }
