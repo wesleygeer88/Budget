@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { BudgetData, Category, MonthClose, Rule, Txn } from './model'
 import { defaultData } from './defaults'
 import { learnRule } from './rules'
+import { useCloudSync, type SyncStatus } from './cloudSync'
 
 /**
  * Where budget data lives. v1 keeps it in this browser (localStorage);
@@ -34,6 +35,8 @@ export const localRepository: BudgetRepository = {
 
 export interface BudgetStore {
   data: BudgetData
+  /** Where data is being saved: shared store, or this browser only. */
+  sync: SyncStatus
   replaceAll(data: BudgetData): void
   update(fn: (d: BudgetData) => BudgetData): void
   addTxns(txns: Txn[], rules?: Rule[]): void
@@ -50,12 +53,14 @@ const Ctx = createContext<BudgetStore | null>(null)
 export function BudgetProvider({ children, repo = localRepository }: { children: ReactNode; repo?: BudgetRepository }) {
   const [data, setData] = useState<BudgetData>(() => repo.load() ?? defaultData())
   useEffect(() => repo.save(data), [data, repo])
+  const sync = useCloudSync(data, setData)
 
   const update = useCallback((fn: (d: BudgetData) => BudgetData) => setData((d) => fn(d)), [])
 
   const store = useMemo<BudgetStore>(
     () => ({
       data,
+      sync,
       update,
       replaceAll: (d) => setData(d),
       addTxns: (txns, rules) =>
@@ -86,7 +91,7 @@ export function BudgetProvider({ children, repo = localRepository }: { children:
       saveClose: (c) =>
         update((d) => ({ ...d, closes: [...d.closes.filter((x) => x.month !== c.month), c] })),
     }),
-    [data, update],
+    [data, sync, update],
   )
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>

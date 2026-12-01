@@ -1,6 +1,6 @@
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import type { LifeModule } from '../../core/module'
-import { BudgetProvider } from './lib/store'
+import { BudgetProvider, useBudget } from './lib/store'
 import { MonthPage } from './pages/MonthPage'
 import { BanksPage } from './pages/BanksPage'
 import { ClosePage } from './pages/ClosePage'
@@ -18,6 +18,19 @@ const TABS = [
   { to: 'setup', label: 'Setup' },
 ]
 
+const SYNC_LABEL = {
+  local: 'Saved in this browser',
+  connecting: 'Connecting…',
+  synced: 'Saved · shared',
+  saving: 'Saving…',
+  error: "Couldn't save, retrying on next change",
+} as const
+
+function SyncPill() {
+  const { sync } = useBudget()
+  return <span className={`sync sync-${sync}`}>{SYNC_LABEL[sync]}</span>
+}
+
 function BudgetRoot() {
   return (
     <BudgetProvider>
@@ -27,6 +40,7 @@ function BudgetRoot() {
             {t.label}
           </NavLink>
         ))}
+        <SyncPill />
       </nav>
       <Routes>
         <Route index element={<Navigate to="month" replace />} />

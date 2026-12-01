@@ -17,11 +17,18 @@ export function SetupPage() {
 
   const setSettings = (patch: Partial<BudgetData['settings']>) => update((d) => ({ ...d, settings: { ...d.settings, ...patch } }))
 
-  const exportJson = () => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+  const exportJson = async () => {
+    const filename = `budget-backup-${new Date().toISOString().slice(0, 10)}.json`
+    const json = JSON.stringify(data, null, 2)
+    // Inside a claude.ai artifact, files go through the viewer's download prompt.
+    const dl = (await window.claude?.use('downloads').catch(() => null)) as { save(r: { filename: string; data: string }): Promise<unknown> } | null | undefined
+    if (dl) {
+      await dl.save({ filename, data: json }).catch(() => undefined)
+      return
+    }
     const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `budget-backup-${new Date().toISOString().slice(0, 10)}.json`
+    a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
+    a.download = filename
     a.click()
     URL.revokeObjectURL(a.href)
   }
