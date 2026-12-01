@@ -12,6 +12,8 @@ const num = (v: string) => (v.trim() === '' ? undefined : Number(v))
 export function SetupPage() {
   const { data, update, replaceAll } = useBudget()
   const [members, setMembers] = useState(data.settings.members.join(', '))
+  const [confirmReset, setConfirmReset] = useState(false)
+  const [restoreError, setRestoreError] = useState('')
 
   const setSettings = (patch: Partial<BudgetData['settings']>) => update((d) => ({ ...d, settings: { ...d.settings, ...patch } }))
 
@@ -29,8 +31,9 @@ export function SetupPage() {
       const parsed = JSON.parse(await f.text()) as BudgetData
       if (parsed.version !== 1 || !Array.isArray(parsed.txns)) throw new Error('not a budget backup')
       replaceAll(parsed)
+      setRestoreError('')
     } catch (e) {
-      alert(`Couldn't restore: ${(e as Error).message}`)
+      setRestoreError(`Couldn't restore that file: ${(e as Error).message}`)
     }
   }
 
@@ -70,13 +73,26 @@ export function SetupPage() {
             Restore backup
             <input type="file" accept="application/json" hidden onChange={(e) => importJson(e.target.files?.[0])} />
           </label>
-          <button
-            className="danger"
-            onClick={() => confirm('Erase all budget data in this browser and start over?') && replaceAll(defaultData())}
-          >
-            Start over
-          </button>
+          {confirmReset ? (
+            <>
+              <button
+                className="danger"
+                onClick={() => {
+                  replaceAll(defaultData())
+                  setConfirmReset(false)
+                }}
+              >
+                Yes, erase everything
+              </button>
+              <button onClick={() => setConfirmReset(false)}>Keep my data</button>
+            </>
+          ) : (
+            <button className="danger" onClick={() => setConfirmReset(true)}>
+              Start over
+            </button>
+          )}
         </div>
+        {restoreError && <p className="neg">{restoreError}</p>}
       </Card>
     </div>
   )
