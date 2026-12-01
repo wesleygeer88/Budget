@@ -1,0 +1,91 @@
+/** Month key, e.g. "2027-01". */
+export type MonthKey = string
+/** ISO date, e.g. "2027-01-15". */
+export type ISODate = string
+
+export type CategoryKind = 'fixed' | 'semi' | 'bank' | 'goal' | 'income'
+
+export interface Category {
+  id: string
+  name: string
+  kind: CategoryKind
+  archived?: boolean
+  /** fixed: monthly amount. semi: monthly budget (ignored when percentOfIncome is set). */
+  amount?: number
+  /** semi: budget as a % of the month's income (e.g. Tithing = 10). */
+  percentOfIncome?: number
+  /** bank: share of the leftover each month, in %. */
+  sharePct?: number
+  /** bank: receives whatever is not assigned elsewhere (unallocated %, under/overspend). One bank. */
+  isDefault?: boolean
+  /** bank/goal: this money must be kept in cash, not investments. */
+  needsCash?: boolean
+  /** bank: "full bank" size. */
+  cap?: number
+  /** bank/goal: balance at the budget's start month. */
+  openingBalance?: number
+  /** goal: target amount and the months it should be saved over (inclusive). */
+  target?: number
+  startMonth?: MonthKey
+  endMonth?: MonthKey
+}
+
+export type TxnKind = 'expense' | 'income'
+export type TxnSource = 'manual' | 'import' | 'legacy'
+
+export interface Txn {
+  id: string
+  date: ISODate
+  /** Positive = money spent (expense) or received (income). Negative expense = refund. */
+  amount: number
+  description: string
+  kind: TxnKind
+  /** Undefined = needs a category. */
+  categoryId?: string
+  who?: string
+  source: TxnSource
+  batchId?: string
+}
+
+/** retirement accounts count toward net worth only, never toward banks. */
+export type AccountKind = 'cash' | 'invested' | 'retirement'
+
+export interface Account {
+  id: string
+  name: string
+  kind: AccountKind
+  archived?: boolean
+}
+
+/** Result of the month-end close: account balances entered and the reconciliation they produced. */
+export interface MonthClose {
+  month: MonthKey
+  closedAt: string
+  /** accountId -> balance at month end */
+  balances: Record<string, number>
+  /** What is owed on credit cards at month end (cards are not tracked individually yet). */
+  cardsOwed: number
+}
+
+export interface Rule {
+  /** Lower-case text that must appear in the transaction description. */
+  pattern: string
+  categoryId: string
+  kind: TxnKind
+}
+
+export interface BudgetSettings {
+  /** First month the budget runs; bank balances count from here. */
+  startMonth: MonthKey
+  members: string[]
+}
+
+export interface BudgetData {
+  version: 1
+  settings: BudgetSettings
+  categories: Category[]
+  accounts: Account[]
+  txns: Txn[]
+  closes: MonthClose[]
+  rules: Rule[]
+}

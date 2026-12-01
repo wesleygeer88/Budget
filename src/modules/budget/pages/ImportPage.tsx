@@ -1,0 +1,308 @@
+import { useMemo, useState } from 'react'
+import { useBudget } from '../lib/store'
+import { applyMapping, guessMapping, readTable, type Cell, type Mapping } from '../import/statement'
+import { readLegacyWorkbook, type LegacyImport } from '../import/legacySheet'
+import { findDuplicates, learnFromHistory, learnRule, matchRule } from '../lib/rules'
+import { newId } from '../lib/id'
+import { money, shortDate } from '../lib/format'
+import type { Txn, TxnKind } from '../lib/model'
+import { Card, CategorySelect } from '../components/ui'
+
+interface Row {
+  key: number
+  date: string
+  description: string
+  amount: number
+  kind: TxnKind
+  categoryId: string
+  include: boolean
+  duplicate: boolean
+  chosen: boolean
+}
+
+export function ImportPage() {
+  return (
+    <div className="page">
+      <h1>Import</h1>
+      <StatementImport />
+      <LegacyImportCard />
+      <Card title="Receipts">
+        <p className="muted">
+          Coming next: snap a receipt and have it read the store, total and date for you. That needs the shared online
+          version of the app, which is the next step after v1.
+        </p>
+      </Card>
+    </div>
+  )
+}
+
+function StatementImport() {
+  const { data, addTxns } = useBudget()
+  const [fileName, setFileName] = useState('')
+  const [table, setTable] = useState<Cell[][] | null>(null)
+  const [map, setMap] = useState<Mapping | null>(null)
+  const [rows, setRows] = useState<Row[]>([])
+  const [who, setWho] = useState('')
+  const [error, setError] = useState('')
+  const [done, setDone] = useState('')
+
+  const headers = useMemo(
+    () => (table && map ? (table[map.headerRow] ?? []).map((h, i) => `${String.fromCharCode(65 + i)}: ${String(h ?? '').slice(0, 24)}`) : []),
+    [table, map],
+  )
+
+  const build = (t: Cell[][], m: Mapping) => {
+    const { rows: parsed } = applyMapping(t, m)
+    const base = parsed.map((p, i) => {
+      const kind: TxnKind = p.outflow > 0 ? 'expense' : 'income'
+      const amount = Math.abs(p.outflow)
+      const rule = matchRule(data.rules, p.description, kind)
+      return { key: i, date: p.date, description: p.description, amount, kind, categoryId: rule?.categoryId ?? '', include: true, duplicate: false, chosen: false }
+    })
+    const dupes = findDuplicates(data.txns, base)
+    setRows(base.map((r) => (dupes.has(r) ? { ...r, duplicate: true, include: false } : r)))
+  }
+
+  const onFile = async (f: File | undefined) => {
+    setError('')
+    setDone('')
+    if (!f) return
+    try {
+      const t = await readTable(f)
+      const m = guessMapping(t)
+      setFileName(f.name)
+      setTable(t)
+      setMap(m)
+      build(t, m)
+    } catch (e) {
+      setError(`Couldn't read that file: ${(e as Error).message}`)
+    }
+  }
+
+  const setMapping = (patch: Partial<Mapping>) => {
+    if (!table || !map) return
+    const m = { ...map, ...patch }
+    setMap(m)
+    build(table, m)
+  }
+
+  const patchRow = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)))
+
+  const toImport = rows.filter((r) => r.include)
+  const commit = () => {
+    const batchId = newId()
+    let rules = data.rules
+    const txns: Txn[] = toImport.map((r) => {
+      if (r.chosen && r.categoryId) rules = learnRule(rules, r.description, r.categoryId, r.kind)
+      return {
+        id: newId(),
+        date: r.date,
+        amount: r.amount,
+        description: r.description,
+        kind: r.kind,
+        categoryId: r.categoryId || undefined,
+        who: who || undefined,
+        source: 'import',
+        batchId,
+      }
+    })
+    addTxns(txns, rules)
+    setDone(`Imported ${txns.length} transactions from ${fileName}.`)
+    setTable(null)
+    setRows([])
+  }
+
+  const colSelect = (label: string, field: 'date' | 'description' | 'amount' | 'debit' | 'credit', allowNone = false) =>
+    map && (
+      <label>
+        <span>{label}</span>
+        <select value={map[field]} onChange={(e) => setMapping({ [field]: Number(e.target.value) })}>
+          {allowNone && <option value={-1}>(none)</option>}
+          {headers.map((h, i) => (
+            <option key={i} value={i}>
+              {h}
+            </option>
+          ))}
+        </select>
+      </label>
+    )
+
+  return (
+    <Card title="Bank or card statement">
+      <p className="muted">Download a CSV or Excel file from your bank or card website and drop it here. You review everything before it's added.</p>
+      <input type="file" accept=".csv,.xlsx,.xls,text/csv" onChange={(e) => onFile(e.target.files?.[0])} />
+      {error && <p className="neg">{error}</p>}
+      {done && <p className="pos">{done}</p>}
+
+      {table && map && (
+        <>
+          <details className="mapping" open={rows.length === 0}>
+            <summary>Columns {rows.length === 0 ? '(nothing recognized, check these)' : ''}</summary>
+            <div className="form-grid">
+              <label>
+                <span>Header row</span>
+                <input type="number" min={1} value={map.headerRow + 1} onChange={(e) => setMapping({ headerRow: Math.max(0, Number(e.target.value) - 1) })} />
+              </label>
+              {colSelect('Date', 'date')}
+              {colSelect('Description', 'description')}
+              {colSelect('Amount', 'amount', true)}
+              {map.amount < 0 && colSelect('Money out (debit)', 'debit', true)}
+              {map.amount < 0 && colSelect('Money in (credit)', 'credit', true)}
+              {map.amount >= 0 && (
+                <label>
+                  <span>Spending shows as</span>
+                  <select value={map.negativeIsSpending ? 'neg' : 'pos'} onChange={(e) => setMapping({ negativeIsSpending: e.target.value === 'neg' })}>
+                    <option value="neg">Negative numbers (most banks)</option>
+                    <option value="pos">Positive numbers (most credit cards)</option>
+                  </select>
+                </label>
+              )}
+              {data.settings.members.length > 0 && (
+                <label>
+                  <span>Whose account</span>
+                  <select value={who} onChange={(e) => setWho(e.target.value)}>
+                    <option value="">Shared</option>
+                    {data.settings.members.map((m) => (
+                      <option key={m}>{m}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+          </details>
+
+          {rows.length > 0 && (
+            <>
+              <p className="hint">
+                {rows.filter((r) => r.categoryId).length} of {rows.length} auto-categorized.{' '}
+                {rows.some((r) => r.duplicate) && `${rows.filter((r) => r.duplicate).length} look like duplicates and are unchecked.`} Money coming in
+                is treated as income; switch it to "refund" if it was a return.
+              </p>
+              <ul className="txn-list review">
+                {rows.map((r) => (
+                  <li key={r.key} className={`${r.include ? '' : 'off'} ${r.duplicate ? 'dupe' : ''}`}>
+                    <input type="checkbox" checked={r.include} onChange={(e) => patchRow(r.key, { include: e.target.checked })} />
+                    <span className="t-date">{shortDate(r.date)}</span>
+                    <span className="t-desc">
+                      {r.description}
+                      {r.duplicate && <span className="tag">duplicate?</span>}
+                    </span>
+                    <span className="t-amt">
+                      {r.kind === 'income' ? '+' : ''}
+                      {money(r.amount)}
+                    </span>
+                    {r.kind === 'income' || (r.kind === 'expense' && r.amount < 0) ? (
+                      <select
+                        className="kind"
+                        value={r.kind}
+                        onChange={(e) =>
+                          patchRow(r.key, e.target.value === 'income'
+                            ? { kind: 'income', amount: Math.abs(r.amount), categoryId: '' }
+                            : { kind: 'expense', amount: -Math.abs(r.amount), categoryId: '' })
+                        }
+                      >
+                        <option value="income">income</option>
+                        <option value="expense">refund</option>
+                      </select>
+                    ) : null}
+                    <CategorySelect kind={r.kind} value={r.categoryId} onChange={(id) => patchRow(r.key, { categoryId: id, chosen: true })} />
+                  </li>
+                ))}
+              </ul>
+              <button className="primary" disabled={toImport.length === 0} onClick={commit}>
+                Import {toImport.length} transactions
+              </button>
+            </>
+          )}
+        </>
+      )}
+    </Card>
+  )
+}
+
+function LegacyImportCard() {
+  const { data, update } = useBudget()
+  const [year, setYear] = useState(2026)
+  const [result, setResult] = useState<LegacyImport | null>(null)
+  const [buf, setBuf] = useState<ArrayBuffer | null>(null)
+  const [useSetup, setUseSetup] = useState(false)
+  const [error, setError] = useState('')
+  const [done, setDone] = useState('')
+
+  const onFile = async (f: File | undefined) => {
+    setError('')
+    setDone('')
+    if (!f) return
+    try {
+      const guess = f.name.match(/20\d\d/)
+      const y = guess ? Number(guess[0]) : year
+      setYear(y)
+      const b = await f.arrayBuffer()
+      setBuf(b)
+      setResult(readLegacyWorkbook(b, y, data.categories))
+    } catch (e) {
+      setError(`Couldn't read that file: ${(e as Error).message}`)
+    }
+  }
+
+  const alreadyHasYear = data.txns.some((t) => t.source === 'legacy' && t.date.startsWith(String(result?.year)))
+
+  const commit = () => {
+    if (!result || !buf) return
+    const final = useSetup ? readLegacyWorkbook(buf, result.year, data.categories, true) : result
+    update((d) => ({
+      ...d,
+      // Re-importing a year replaces that year's sheet data.
+      txns: [...d.txns.filter((t) => !(t.source === 'legacy' && t.date.startsWith(String(final.year)))), ...final.txns],
+      categories: useSetup ? final.categories : mergeNew(d.categories, final.categories),
+      rules: learnFromHistory(d.rules, final.txns),
+    }))
+    setDone(`Added ${final.txns.length} transactions from ${final.months.length} months of ${final.year}.`)
+    setResult(null)
+  }
+
+  return (
+    <Card title="Old budget spreadsheet (history)">
+      <p className="muted">
+        Upload one of your yearly Google Sheets budgets (File → Download → .xlsx). Its spending and income show up in History and the month
+        views.
+      </p>
+      <input type="file" accept=".xlsx" onChange={(e) => onFile(e.target.files?.[0])} />
+      {error && <p className="neg">{error}</p>}
+      {done && <p className="pos">{done}</p>}
+      {result && (
+        <div className="stack">
+          <label className="inline">
+            Year{' '}
+            <input type="number" value={year} onChange={(e) => {
+              const y = Number(e.target.value)
+              setYear(y)
+              setResult({ ...result, year: y, txns: result.txns.map((t) => ({ ...t, date: `${y}${t.date.slice(4)}` })) })
+            }} />
+          </label>
+          <p>
+            Found {result.txns.length} transactions in {result.months.join(', ') || 'no months'}.
+            {result.warnings.map((w) => (
+              <span key={w} className="neg"> {w}</span>
+            ))}
+          </p>
+          {alreadyHasYear && <p className="hint">You already imported {result.year}; this replaces it.</p>}
+          <label className="inline">
+            <input type="checkbox" checked={useSetup} onChange={(e) => setUseSetup(e.target.checked)} /> Also use this sheet's amounts, bank % and
+            goals as my setup
+          </label>
+          <button className="primary" onClick={commit}>
+            Import {result.year}
+          </button>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+/** Add categories that don't exist yet (by name), keep the user's existing ones untouched. */
+function mergeNew(current: Data['categories'], incoming: Data['categories']) {
+  const ids = new Set(current.map((c) => c.id))
+  return [...current, ...incoming.filter((c) => !ids.has(c.id))]
+}
+type Data = ReturnType<typeof useBudget>['data']

@@ -1,11 +1,43 @@
+import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import type { LifeModule } from '../../core/module'
+import { BudgetProvider } from './lib/store'
+import { MonthPage } from './pages/MonthPage'
+import { BanksPage } from './pages/BanksPage'
+import { ClosePage } from './pages/ClosePage'
+import { ImportPage } from './pages/ImportPage'
+import { HistoryPage } from './pages/HistoryPage'
+import { SetupPage } from './pages/SetupPage'
+import './budget.css'
+
+const TABS = [
+  { to: 'month', label: 'Month' },
+  { to: 'banks', label: 'Banks' },
+  { to: 'import', label: 'Import' },
+  { to: 'close', label: 'Month end' },
+  { to: 'history', label: 'History' },
+  { to: 'setup', label: 'Setup' },
+]
 
 function BudgetRoot() {
   return (
-    <section>
-      <h1>Budget</h1>
-      <p>Coming in v1: month view, quick add, savings banks, goals and year summary.</p>
-    </section>
+    <BudgetProvider>
+      <nav className="subnav">
+        {TABS.map((t) => (
+          <NavLink key={t.to} to={t.to}>
+            {t.label}
+          </NavLink>
+        ))}
+      </nav>
+      <Routes>
+        <Route index element={<Navigate to="month" replace />} />
+        <Route path="month" element={<MonthPage />} />
+        <Route path="banks" element={<BanksPage />} />
+        <Route path="import" element={<ImportPage />} />
+        <Route path="close" element={<ClosePage />} />
+        <Route path="history" element={<HistoryPage />} />
+        <Route path="setup" element={<SetupPage />} />
+      </Routes>
+    </BudgetProvider>
   )
 }
 
