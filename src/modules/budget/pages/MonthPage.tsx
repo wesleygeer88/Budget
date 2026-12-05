@@ -7,10 +7,19 @@ import { QuickAdd } from '../components/QuickAdd'
 
 export function MonthPage() {
   const { data, categorize, deleteTxns } = useBudget()
+  // Open on this month if it has anything, else the latest month that does.
+  const latest = data.txns.reduce((m, t) => (monthOf(t.date) > m ? monthOf(t.date) : m), '')
   const [month, setMonth] = useState(() => {
     const now = currentMonth()
-    return now < data.settings.startMonth && data.txns.length === 0 ? data.settings.startMonth : now
+    if (data.txns.some((t) => monthOf(t.date) === now)) return now
+    return latest || (now < data.settings.startMonth ? data.settings.startMonth : now)
   })
+  // Shared data can arrive after the first render; jump to it once.
+  const [jumped, setJumped] = useState(false)
+  if (!jumped && latest && !data.txns.some((t) => monthOf(t.date) === month)) {
+    setJumped(true)
+    setMonth(latest)
+  }
   const [adding, setAdding] = useState(false)
   const [filter, setFilter] = useState('')
   const s = useMemo(() => monthSummary(data, month), [data, month])
