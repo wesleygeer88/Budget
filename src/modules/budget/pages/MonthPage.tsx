@@ -33,13 +33,18 @@ export function MonthPage() {
 
   return (
     <div className="page">
-      <div className="month-nav">
-        <button className="ghost" onClick={() => setMonth(prevMonth(month))} aria-label="Previous month">
-          ‹
-        </button>
-        <h1>{monthLabel(month)}</h1>
-        <button className="ghost" onClick={() => setMonth(nextMonth(month))} aria-label="Next month">
-          ›
+      <div className="month-head">
+        <div className="month-nav">
+          <button className="ghost" onClick={() => setMonth(prevMonth(month))} aria-label="Previous month">
+            ‹
+          </button>
+          <h1>{monthLabel(month)}</h1>
+          <button className="ghost" onClick={() => setMonth(nextMonth(month))} aria-label="Next month">
+            ›
+          </button>
+        </div>
+        <button className="primary add-txn" onClick={() => setAdding(true)}>
+          + Add transaction
         </button>
       </div>
 
@@ -154,7 +159,7 @@ export function MonthPage() {
         action={<input className="search" placeholder="Search" value={filter} onChange={(e) => setFilter(e.target.value)} />}
       >
         {txns.length === 0 ? (
-          <p className="hint">Nothing yet. Tap + to add one, or import a statement.</p>
+          <p className="hint">Nothing yet. Add a transaction, or import a statement.</p>
         ) : (
           <ul className="txn-list">
             {txns.map((t) => (
