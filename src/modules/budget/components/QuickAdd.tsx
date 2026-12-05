@@ -49,12 +49,17 @@ export function QuickAdd({ onClose, defaultDate }: { onClose: () => void; defaul
     <div className="sheet-backdrop" onClick={onClose}>
       <form
         className="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Add transaction"
+        onKeyDown={(e) => e.key === 'Escape' && onClose()}
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault()
           save()
         }}
       >
+        <h2 className="sheet-title">Add transaction</h2>
         <div className="seg">
           {(['expense', 'income'] as const).map((k) => (
             <button
