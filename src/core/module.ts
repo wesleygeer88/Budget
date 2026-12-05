@@ -12,4 +12,6 @@ export interface LifeModule {
   /** Base path, e.g. "/budget". Sub-routes are handled inside `Root`. */
   path: string
   Root: ComponentType
+  /** Pages inside the module, shown in the sidebar (paths relative to `path`). */
+  sections?: { path: string; label: string }[]
 }

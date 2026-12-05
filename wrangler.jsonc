@@ -1,0 +1,24 @@
+{
+  // Life App on Cloudflare: one Worker serves the built app and its API.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "life-app",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-06-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "life-app",
+      "database_id": "a9ebf4ed-222b-4e7b-bfc0-7db9673084c3",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // "true" = refuse API calls that didn't come through Cloudflare Access.
+    "REQUIRE_ACCESS": "false"
+  }
+}

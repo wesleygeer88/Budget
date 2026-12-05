@@ -2,17 +2,36 @@
 
 A family Life App. The first module is **Budget**, rebuilt from our Google Sheets budget (2023–2026). More modules will follow.
 
+## Budget: how it works
+- **Last month's income funds this month.** Income logged in December is what January gets to spend.
+- Each month: income − fixed bills − everyday budgets (Tithing = 10% of income) − savings-goal payments = **leftover**.
+- The leftover is split across **savings banks by %**. The default bank (General) gets any unassigned %, plus whatever was under- or overspent in everyday categories.
+- Spending categorized to a bank comes out of that bank. Balances roll over automatically from the budget's start month.
+- **Month end:** enter what's actually in each account. The app compares the cash you hold against what the cash-only banks promise and what's held for next month, and shows **short / over**.
+- **Import:** bank/card statements (CSV or Excel) with auto-categorization that learns as you go and duplicate detection; old yearly budget sheets (.xlsx) for history.
+
 ## Stack
-- React + TypeScript (Vite), mobile-first and installable to the home screen
-- Supabase (Postgres + auth) for data and login (planned)
-- Hosted on Vercel (planned)
+- React + TypeScript (Vite) front end
+- Cloudflare Worker (`worker/`) serves the app and a small JSON API at `/api/*`
+- Cloudflare D1 database (`migrations/`), shared by everyone who signs in
+- Cloudflare Access in front of the app for sign-in (the Worker reads the signed-in email)
+- GitHub Actions deploys `main` (`.github/workflows/deploy.yml`), applying new migrations first
+
+## Cloudflare setup (once)
+1. Create a D1 database named `life-app` and put its id in `wrangler.jsonc`.
+2. Create an API token with *Workers Scripts: Edit* and *D1: Edit*; add it to the repo's GitHub secrets as `CLOUDFLARE_API_TOKEN`, with your account id as `CLOUDFLARE_ACCOUNT_ID`.
+3. Run the *Deploy to Cloudflare* workflow (or push to `main`).
+4. In Zero Trust, add an Access application for the app's address allowing the family's emails, then set `REQUIRE_ACCESS` to `"true"` in `wrangler.jsonc`.
 
 ## Structure
 - `src/core/`: the app shell (navigation, layout) and the `LifeModule` contract
 - `src/modules/`: one folder per module; register new ones in `src/modules/registry.ts`
+- `src/modules/budget/lib/calc.ts`: all budget math (unit tested in `calc.test.ts`)
 
 ## Develop
 ```bash
 npm install
-npm run dev
+npm start      # full app + local database at http://localhost:8787
+npm run dev    # front end only (data stays in the browser)
+npm test
 ```
