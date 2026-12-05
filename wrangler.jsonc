@@ -13,8 +13,7 @@
     {
       "binding": "DB",
       "database_name": "life-app",
-      // Replace with the id Cloudflare shows after creating the "life-app" database.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "a9ebf4ed-222b-4e7b-bfc0-7db9673084c3",
       "migrations_dir": "migrations"
     }
   ],
