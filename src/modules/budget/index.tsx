@@ -61,4 +61,5 @@ export const budgetModule: LifeModule = {
   icon: '💵',
   path: '/budget',
   Root: BudgetRoot,
+  sections: TABS.map((t) => ({ path: t.to, label: t.label })),
 }

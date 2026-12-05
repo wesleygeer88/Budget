@@ -67,6 +67,7 @@ export function MonthPage() {
         </Card>
       )}
 
+      <div className="month-grid">
       <Card title="Everyday spending">
         <table className="lines">
           <tbody>
@@ -145,6 +146,8 @@ export function MonthPage() {
           </tbody>
         </table>
       </Card>
+
+      </div>
 
       <Card
         title={`Transactions (${txns.length})`}

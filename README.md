@@ -11,8 +11,17 @@ A family Life App. The first module is **Budget**, rebuilt from our Google Sheet
 - **Import:** bank/card statements (CSV or Excel) with auto-categorization that learns as you go and duplicate detection; old yearly budget sheets (.xlsx) for history.
 
 ## Stack
-- React + TypeScript (Vite), mobile-first
-- Data is stored in the browser for now (`src/modules/budget/lib/store.tsx` has a `BudgetRepository` interface so a shared backend can replace it)
+- React + TypeScript (Vite) front end
+- Cloudflare Worker (`worker/`) serves the app and a small JSON API at `/api/*`
+- Cloudflare D1 database (`migrations/`), shared by everyone who signs in
+- Cloudflare Access in front of the app for sign-in (the Worker reads the signed-in email)
+- GitHub Actions deploys `main` (`.github/workflows/deploy.yml`), applying new migrations first
+
+## Cloudflare setup (once)
+1. Create a D1 database named `life-app` and put its id in `wrangler.jsonc`.
+2. Create an API token with *Workers Scripts: Edit* and *D1: Edit*; add it to the repo's GitHub secrets as `CLOUDFLARE_API_TOKEN`, with your account id as `CLOUDFLARE_ACCOUNT_ID`.
+3. Run the *Deploy to Cloudflare* workflow (or push to `main`).
+4. In Zero Trust, add an Access application for the app's address allowing the family's emails, then set `REQUIRE_ACCESS` to `"true"` in `wrangler.jsonc`.
 
 ## Structure
 - `src/core/`: the app shell (navigation, layout) and the `LifeModule` contract
@@ -22,6 +31,7 @@ A family Life App. The first module is **Budget**, rebuilt from our Google Sheet
 ## Develop
 ```bash
 npm install
-npm run dev
+npm start      # full app + local database at http://localhost:8787
+npm run dev    # front end only (data stays in the browser)
 npm test
 ```

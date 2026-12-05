@@ -98,7 +98,7 @@ table.history tr.group td { font-weight: 600; color: var(--muted); padding-top: 
 table.history tr.em td { font-weight: 600; }
 
 .fab {
-  position: fixed; right: max(16px, calc(50% - 434px)); bottom: calc(76px + env(safe-area-inset-bottom));
+  position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
   width: 56px; height: 56px; border-radius: 50%; font-size: 28px; background: var(--accent); color: var(--on-accent);
   border: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); z-index: 10;
 }
@@ -116,3 +116,11 @@ table.history tr.em td { font-weight: 600; }
 .sync { margin-left: auto; flex: none; align-self: center; font-size: 12px; color: var(--muted); padding-left: 12px; white-space: nowrap; }
 .sync-synced { color: var(--good); }
 .sync-error { color: var(--bad); }
+
+@media (min-width: 900px) {
+  .subnav a { display: none; }
+  .subnav { margin: 0 0 4px; padding: 0; position: static; justify-content: flex-end; }
+  .page { padding-bottom: 32px; }
+  .month-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+  .fab { right: 32px; bottom: 32px; }
+}
