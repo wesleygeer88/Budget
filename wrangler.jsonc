@@ -17,8 +17,10 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Only the main workers.dev address is behind Cloudflare Access; version preview addresses are not.
+  "preview_urls": false,
   "vars": {
     // "true" = refuse API calls that didn't come through Cloudflare Access.
-    "REQUIRE_ACCESS": "false"
+    "REQUIRE_ACCESS": "true"
   }
 }
