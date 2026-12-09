@@ -1,0 +1,156 @@
+import { useState } from 'react'
+import { addDays, dayHeading, daysBetween, MONTH_NAMES, WEEKDAY_NAMES, weekday } from '../lib/dates'
+import type { Task } from '../lib/model'
+import { byDue, useTasks } from '../lib/store'
+import { DropZone, EmptyState, TaskRow } from '../components/TaskList'
+import { AddTaskLine } from '../components/TaskEditor'
+
+function FlatList({ tasks }: { tasks: Task[] }) {
+  const { data } = useTasks()
+  return (
+    <div role="list">
+      {tasks.map((t) => {
+        const kids = data.tasks.filter((c) => c.parent_id === t.id)
+        return (
+          <TaskRow
+            key={t.id}
+            task={t}
+            showProject
+            draggable
+            childStats={kids.length ? { open: kids.filter((k) => !k.completed_at).length, total: kids.length } : undefined}
+          />
+        )
+      })}
+    </div>
+  )
+}
+
+function Overdue({ tasks }: { tasks: Task[] }) {
+  const { today, updateTask } = useTasks()
+  if (!tasks.length) return null
+  return (
+    <section className="task-group">
+      <header className="section-head">
+        <h2>Overdue</h2>
+        <span className="muted small">{tasks.length}</span>
+        <button
+          type="button"
+          className="link small push"
+          onClick={() => {
+            for (const t of tasks) updateTask(t.id, { due_date: today })
+          }}
+        >
+          Reschedule to today
+        </button>
+      </header>
+      <FlatList tasks={tasks} />
+    </section>
+  )
+}
+
+const longDate = (d: string) => `${WEEKDAY_NAMES[weekday(d)].slice(0, 3)} ${MONTH_NAMES[+d.slice(5, 7) - 1]} ${+d.slice(8)}`
+
+export function TodayView() {
+  const { data, today } = useTasks()
+  const open = data.tasks.filter((t) => !t.completed_at && t.due_date)
+  const overdue = open.filter((t) => t.due_date! < today).sort(byDue)
+  const due = open.filter((t) => t.due_date === today).sort(byDue)
+  const doneToday = data.completions.filter((c) => isLocalToday(c.completed_at, today)).length
+  return (
+    <div className="tasks-page">
+      <header className="tasks-head">
+        <h1>Today</h1>
+        <span className="muted small">
+          {overdue.length + due.length} to do{doneToday ? ` · ${doneToday} done` : ''}
+        </span>
+      </header>
+      <Overdue tasks={overdue} />
+      <section className="task-group">
+        {overdue.length > 0 && (
+          <header className="section-head">
+            <h2>{longDate(today)} · Today</h2>
+          </header>
+        )}
+        <FlatList tasks={due} />
+        <AddTaskLine defaults={{ due_date: today }} />
+      </section>
+      {!overdue.length && !due.length && <EmptyState title="Nothing due today" hint="Enjoy it, or plan ahead in Upcoming." />}
+    </div>
+  )
+}
+
+const isLocalToday = (iso: string, today: string) => {
+  const d = new Date(iso)
+  const local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return local === today
+}
+
+export function UpcomingView() {
+  const { data, today, updateTask } = useTasks()
+  const [days, setDays] = useState(14)
+  const open = data.tasks.filter((t) => !t.completed_at && t.due_date)
+  const overdue = open.filter((t) => t.due_date! < today).sort(byDue)
+  const end = addDays(today, days)
+  const later = open.filter((t) => t.due_date! >= end).sort(byDue)
+  const dates = Array.from({ length: days }, (_, i) => addDays(today, i))
+  return (
+    <div className="tasks-page">
+      <header className="tasks-head">
+        <h1>Upcoming</h1>
+      </header>
+      <Overdue tasks={overdue} />
+      {dates.map((d) => {
+        const list = open.filter((t) => t.due_date === d).sort(byDue)
+        return (
+          <DropZone
+            key={d}
+            className="task-group day"
+            onDropTask={(id) => {
+              const t = data.tasks.find((x) => x.id === id)
+              if (t && t.due_date !== d) updateTask(id, { due_date: d })
+            }}
+          >
+            <header className="section-head">
+              <h2>{dayHeading(d, today)}</h2>
+              {list.length > 0 && <span className="muted small">{list.length}</span>}
+            </header>
+            <FlatList tasks={list} />
+            <AddTaskLine defaults={{ due_date: d }} />
+          </DropZone>
+        )
+      })}
+      <button type="button" className="add-section" onClick={() => setDays((n) => n + 14)}>
+        <span>Show 2 more weeks</span>
+      </button>
+      {later.length > 0 && (
+        <section className="task-group">
+          <header className="section-head">
+            <h2>Later</h2>
+            <span className="muted small">{later.length}</span>
+          </header>
+          <FlatList tasks={later} />
+        </section>
+      )}
+      <p className="hint">Tip: drag a task onto another day to move it. {daysBetween(today, end)} days shown.</p>
+    </div>
+  )
+}
+
+/** Tasks matching a filter, sorted by date: labels, assigned to me, search. */
+export function FilterView({ title, filter, empty, defaults }: { title: string; filter: (t: Task) => boolean; empty: string; defaults?: Partial<Task> }) {
+  const { data } = useTasks()
+  const list = data.tasks.filter((t) => !t.completed_at && filter(t)).sort(byDue)
+  return (
+    <div className="tasks-page">
+      <header className="tasks-head">
+        <h1>{title}</h1>
+        <span className="muted small">{list.length || ''}</span>
+      </header>
+      <section className="task-group">
+        <FlatList tasks={list} />
+        {defaults && <AddTaskLine defaults={defaults} />}
+      </section>
+      {!list.length && <EmptyState title={empty} />}
+    </div>
+  )
+}

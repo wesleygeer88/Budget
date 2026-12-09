@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { modules } from '../modules/registry'
 
@@ -13,7 +13,20 @@ function useSignedIn() {
   return email
 }
 
+/** Each module's Provider (if any) wraps the whole app. */
+function Providers({ children }: { children: ReactNode }) {
+  return modules.reduceRight<ReactNode>((inner, m) => (m.Provider ? <m.Provider key={m.id}>{inner}</m.Provider> : inner), children)
+}
+
 export function Shell() {
+  return (
+    <Providers>
+      <ShellLayout />
+    </Providers>
+  )
+}
+
+function ShellLayout() {
   const email = useSignedIn()
   return (
     <div className="shell">
@@ -25,11 +38,15 @@ export function Shell() {
               <NavLink to={m.path} className="nav-module">
                 <span aria-hidden>{m.icon}</span> {m.name}
               </NavLink>
-              {m.sections?.map((s) => (
+              {m.Sidebar ? (
+                <m.Sidebar />
+              ) : (
+                m.sections?.map((s) => (
                 <NavLink key={s.path} to={`${m.path}/${s.path}`} className="nav-section">
                   {s.label}
                 </NavLink>
-              ))}
+                ))
+              )}
             </div>
           ))}
         </nav>

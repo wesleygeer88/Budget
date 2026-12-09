@@ -1,4 +1,5 @@
 /// <reference types="@cloudflare/workers-types" />
+import { tasksApi } from './tasks'
 
 interface Env {
   DB: D1Database
@@ -35,6 +36,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
   const path = url.pathname.replace(/^\/api/, '')
 
   if (path === '/me' && req.method === 'GET') return json({ email: who })
+  if (path === '/tasks' || path.startsWith('/tasks/')) return tasksApi(req, env.DB, who, path.slice('/tasks'.length))
 
   if (path === '/budget' && req.method === 'GET') {
     const [cfg, months] = await env.DB.batch([
