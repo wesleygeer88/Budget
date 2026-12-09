@@ -10,6 +10,14 @@ A family Life App. The first module is **Budget**, rebuilt from our Google Sheet
 - **Month end:** enter what's actually in each account. The app compares the cash you hold against what the cash-only banks promise and what's held for next month, and shows **short / over**.
 - **Import:** bank/card statements (CSV or Excel) with auto-categorization that learns as you go and duplicate detection; old yearly budget sheets (.xlsx) for history.
 
+## Tasks: how it works
+A shared to-do list for both of us, separate from the budget.
+- **Inbox, Today, Upcoming**, projects with sections, sub-tasks, labels, priorities (P1–P4), assigning to a person, search, and a Completed log.
+- **Quick add** (press **Q** anywhere, or "Add task"): one line holds everything, e.g. `Pay water bill tomorrow 5pm #Home /Bills @errand p1 +Allie`.
+- **Dates in plain words**: `today`, `fri`, `next week`, `in 3 days`, `dec 25`, `5pm`; repeating: `every day`, `every mon, fri`, `every other week`, `every 15th`, `every last day`, `every! 3 days` (counts from when it's done). Repeating tasks move to their next date when completed.
+- Completing shows an **Undo**; drag tasks to reorder, between sections, or onto another day in Upcoming.
+- Date logic lives in `src/modules/tasks/lib/dates.ts` (unit tested); the API is `worker/tasks.ts`.
+
 ## Stack
 - React + TypeScript (Vite) front end
 - Cloudflare Worker (`worker/`) serves the app and a small JSON API at `/api/*`

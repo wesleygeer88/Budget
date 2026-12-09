@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 
 /**
  * A Life App module (Budget, and later others) plugs into the shell by
@@ -14,4 +14,8 @@ export interface LifeModule {
   Root: ComponentType
   /** Pages inside the module, shown in the sidebar (paths relative to `path`). */
   sections?: { path: string; label: string }[]
+  /** Wraps the whole app, so the module's sidebar and overlays can share its data. */
+  Provider?: ComponentType<{ children: ReactNode }>
+  /** Custom sidebar content shown under the module's name, instead of `sections`. */
+  Sidebar?: ComponentType
 }
