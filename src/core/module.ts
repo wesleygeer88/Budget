@@ -12,7 +12,11 @@ export interface LifeModule {
   /** Base path, e.g. "/budget". Sub-routes are handled inside `Root`. */
   path: string
   Root: ComponentType
-  /** Pages inside the module, shown in the sidebar (paths relative to `path`). */
+  /**
+   * Pages inside the module, shown in the sidebar (paths relative to `path`).
+   * The shell shows a module's sub-items (`sections` or `Sidebar`) only while the
+   * URL is inside `path`; other modules collapse to their name. Modules get this for free.
+   */
   sections?: { path: string; label: string }[]
   /** Wraps the whole app, so the module's sidebar and overlays can share its data. */
   Provider?: ComponentType<{ children: ReactNode }>
