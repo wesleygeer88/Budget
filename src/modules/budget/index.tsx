@@ -19,11 +19,10 @@ const TABS = [
 ]
 
 const SYNC_LABEL = {
-  local: 'Saved in this browser',
   connecting: 'Connecting…',
-  synced: 'Saved · shared',
+  synced: 'Saved',
   saving: 'Saving…',
-  error: "Couldn't save, retrying on next change",
+  error: "Couldn't reach the server; showing the last saved data",
 } as const
 
 function SyncPill() {

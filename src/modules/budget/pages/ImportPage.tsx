@@ -37,7 +37,7 @@ export function ImportPage() {
 }
 
 function StatementImport() {
-  const { data, addTxns } = useBudget()
+  const { data, addTxns, fetchTxns } = useBudget()
   const [fileName, setFileName] = useState('')
   const [table, setTable] = useState<Cell[][] | null>(null)
   const [map, setMap] = useState<Mapping | null>(null)
@@ -51,7 +51,7 @@ function StatementImport() {
     [table, map],
   )
 
-  const build = (t: Cell[][], m: Mapping) => {
+  const build = async (t: Cell[][], m: Mapping) => {
     const { rows: parsed } = applyMapping(t, m)
     const base = parsed.map((p, i) => {
       const kind: TxnKind = p.outflow > 0 ? 'expense' : 'income'
@@ -59,7 +59,17 @@ function StatementImport() {
       const rule = matchRule(data.rules, p.description, kind)
       return { key: i, date: p.date, description: p.description, amount, kind, categoryId: rule?.categoryId ?? '', include: true, duplicate: false, chosen: false }
     })
-    const dupes = findDuplicates(data.txns, base)
+    // Compare with what's already saved over the same dates.
+    const dates = base.map((r) => r.date).filter(Boolean).sort()
+    let existing: Txn[] = []
+    if (dates.length) {
+      try {
+        existing = await fetchTxns(dates[0], dates[dates.length - 1])
+      } catch {
+        setError("Couldn't check for duplicates; the server didn't answer.")
+      }
+    }
+    const dupes = findDuplicates(existing, base)
     setRows(base.map((r) => (dupes.has(r) ? { ...r, duplicate: true, include: false } : r)))
   }
 
@@ -73,7 +83,7 @@ function StatementImport() {
       setFileName(f.name)
       setTable(t)
       setMap(m)
-      build(t, m)
+      await build(t, m)
     } catch (e) {
       setError(`Couldn't read that file: ${(e as Error).message}`)
     }
@@ -83,7 +93,7 @@ function StatementImport() {
     if (!table || !map) return
     const m = { ...map, ...patch }
     setMap(m)
-    build(table, m)
+    void build(table, m)
   }
 
   const patchRow = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)))
@@ -221,8 +231,9 @@ function StatementImport() {
 }
 
 function LegacyImportCard() {
-  const { data, update } = useBudget()
+  const { data, importLegacyYear } = useBudget()
   const [year, setYear] = useState(2026)
+  const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<LegacyImport | null>(null)
   const [buf, setBuf] = useState<ArrayBuffer | null>(null)
   const [useSetup, setUseSetup] = useState(false)
@@ -245,20 +256,29 @@ function LegacyImportCard() {
     }
   }
 
-  const alreadyHasYear = data.txns.some((t) => t.source === 'legacy' && t.date.startsWith(String(result?.year)))
+  const alreadyHasYear = !!result && data.legacyYears.includes(result.year)
 
-  const commit = () => {
+  const commit = async () => {
     if (!result || !buf) return
     const final = useSetup ? readLegacyWorkbook(buf, result.year, data.categories, true) : result
-    update((d) => ({
-      ...d,
+    setBusy(true)
+    setError('')
+    try {
       // Re-importing a year replaces that year's sheet data.
-      txns: [...d.txns.filter((t) => !(t.source === 'legacy' && t.date.startsWith(String(final.year)))), ...final.txns],
-      categories: useSetup ? final.categories : mergeNew(d.categories, final.categories),
-      rules: learnFromHistory(d.rules, final.txns),
-    }))
-    setDone(`Added ${final.txns.length} transactions from ${final.months.length} months of ${final.year}.`)
-    setResult(null)
+      await importLegacyYear({
+        year: final.year,
+        txns: final.txns,
+        categories: final.categories,
+        replaceCategories: useSetup,
+        rules: learnFromHistory(data.rules, final.txns),
+      })
+      setDone(`Added ${final.txns.length} transactions from ${final.months.length} months of ${final.year}.`)
+      setResult(null)
+    } catch (e) {
+      setError(`Couldn't import: ${(e as Error).message}`)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -291,18 +311,11 @@ function LegacyImportCard() {
             <input type="checkbox" checked={useSetup} onChange={(e) => setUseSetup(e.target.checked)} /> Also use this sheet's amounts, bank % and
             goals as my setup
           </label>
-          <button className="primary" onClick={commit}>
-            Import {result.year}
+          <button className="primary" disabled={busy} onClick={() => void commit()}>
+            {busy ? 'Importing…' : `Import ${result.year}`}
           </button>
         </div>
       )}
     </Card>
   )
 }
-
-/** Add categories that don't exist yet (by name), keep the user's existing ones untouched. */
-function mergeNew(current: Data['categories'], incoming: Data['categories']) {
-  const ids = new Set(current.map((c) => c.id))
-  return [...current, ...incoming.filter((c) => !ids.has(c.id))]
-}
-type Data = ReturnType<typeof useBudget>['data']

@@ -10,21 +10,24 @@ import { Card, KIND_LABEL } from '../components/ui'
 const num = (v: string) => (v.trim() === '' ? undefined : Number(v))
 
 export function SetupPage() {
-  const { data, update, replaceAll } = useBudget()
+  const { data, saveSettings, exportAll, restore } = useBudget()
   const [members, setMembers] = useState(data.settings.members.join(', '))
   const [confirmReset, setConfirmReset] = useState(false)
   const [restoreError, setRestoreError] = useState('')
 
-  const setSettings = (patch: Partial<BudgetData['settings']>) => update((d) => ({ ...d, settings: { ...d.settings, ...patch } }))
-
+  const [busy, setBusy] = useState('')
+  const setSettings = saveSettings
   const exportJson = async () => {
     const filename = `budget-backup-${new Date().toISOString().slice(0, 10)}.json`
-    const json = JSON.stringify(data, null, 2)
-    // Inside a claude.ai artifact, files go through the viewer's download prompt.
-    const dl = (await window.claude?.use('downloads').catch(() => null)) as { save(r: { filename: string; data: string }): Promise<unknown> } | null | undefined
-    if (dl) {
-      await dl.save({ filename, data: json }).catch(() => undefined)
+    setBusy('Preparing backup…')
+    let json: string
+    try {
+      json = JSON.stringify(await exportAll(), null, 2)
+    } catch (e) {
+      setRestoreError(`Couldn't make the backup: ${(e as Error).message}`)
       return
+    } finally {
+      setBusy('')
     }
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
@@ -37,10 +40,13 @@ export function SetupPage() {
     try {
       const parsed = JSON.parse(await f.text()) as BudgetData
       if (parsed.version !== 1 || !Array.isArray(parsed.txns)) throw new Error('not a budget backup')
-      replaceAll(parsed)
+      setBusy('Restoring…')
+      await restore(parsed)
       setRestoreError('')
     } catch (e) {
       setRestoreError(`Couldn't restore that file: ${(e as Error).message}`)
+    } finally {
+      setBusy('')
     }
   }
 
@@ -73,7 +79,7 @@ export function SetupPage() {
       <AccountsEditor />
 
       <Card title="Backup">
-        <p className="muted">Your data is saved in this browser for now. Download a backup now and then.</p>
+        <p className="muted">Your data is saved online, shared by everyone who signs in. Download a copy to keep, or restore one (this replaces everything).</p>
         <div className="row-buttons">
           <button onClick={exportJson}>Download backup</button>
           <label className="button">
@@ -85,8 +91,11 @@ export function SetupPage() {
               <button
                 className="danger"
                 onClick={() => {
-                  replaceAll(defaultData())
                   setConfirmReset(false)
+                  setBusy('Starting over…')
+                  restore(defaultData())
+                    .catch((e: Error) => setRestoreError(`Couldn't start over: ${e.message}`))
+                    .finally(() => setBusy(''))
                 }}
               >
                 Yes, erase everything
@@ -99,6 +108,7 @@ export function SetupPage() {
             </button>
           )}
         </div>
+        {busy && <p className="muted">{busy}</p>}
         {restoreError && <p className="neg">{restoreError}</p>}
       </Card>
     </div>
@@ -221,10 +231,9 @@ function NumInput({ value, onChange, disabled }: { value?: number; onChange: (v:
 }
 
 function AccountsEditor() {
-  const { data, update } = useBudget()
-  const setAccounts = (fn: (a: BudgetData['accounts']) => BudgetData['accounts']) => update((d) => ({ ...d, accounts: fn(d.accounts) }))
+  const { data, saveAccount } = useBudget()
   return (
-    <Card title="Accounts" action={<button className="small" onClick={() => setAccounts((a) => [...a, { id: newId(), name: 'New account', kind: 'cash' }])}>+ Add</button>}>
+    <Card title="Accounts" action={<button className="small" onClick={() => saveAccount({ id: newId(), name: 'New account', kind: 'cash' })}>+ Add</button>}>
       <p className="hint">Where money actually sits. You enter their balances at each month-end close.</p>
       <table className="edit">
         <tbody>
@@ -233,12 +242,12 @@ function AccountsEditor() {
             .map((a) => (
               <tr key={a.id}>
                 <td>
-                  <input value={a.name} onChange={(e) => setAccounts((all) => all.map((x) => (x.id === a.id ? { ...x, name: e.target.value } : x)))} />
+                  <input value={a.name} onChange={(e) => saveAccount({ ...a, name: e.target.value })} />
                 </td>
                 <td>
                   <select
                     value={a.kind}
-                    onChange={(e) => setAccounts((all) => all.map((x) => (x.id === a.id ? { ...x, kind: e.target.value as AccountKind } : x)))}
+                    onChange={(e) => saveAccount({ ...a, kind: e.target.value as AccountKind })}
                   >
                     <option value="cash">Cash (checking, savings, Venmo)</option>
                     <option value="invested">Invested (stocks, BTC)</option>
@@ -246,7 +255,7 @@ function AccountsEditor() {
                   </select>
                 </td>
                 <td>
-                  <button className="icon" onClick={() => setAccounts((all) => all.map((x) => (x.id === a.id ? { ...x, archived: true } : x)))}>
+                  <button className="icon" onClick={() => saveAccount({ ...a, archived: true })}>
                     ×
                   </button>
                 </td>

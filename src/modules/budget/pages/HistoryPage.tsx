@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import { useBudget } from '../lib/store'
-import { monthOf } from '../lib/calc'
 import { money0 } from '../lib/format'
 import type { CategoryKind } from '../lib/model'
 import { Card, KIND_LABEL } from '../components/ui'
@@ -11,7 +10,7 @@ const GROUPS: CategoryKind[] = ['fixed', 'semi', 'bank', 'goal']
 /** Year at a glance: spending per category per month, income, and what was left. */
 export function HistoryPage() {
   const { data } = useBudget()
-  const years = useMemo(() => [...new Set(data.txns.map((t) => Number(t.date.slice(0, 4))))].sort((a, b) => b - a), [data.txns])
+  const years = useMemo(() => [...new Set(data.totals.map((t) => Number(t.month.slice(0, 4))))].sort((a, b) => b - a), [data.totals])
   const [year, setYear] = useState<number | undefined>(years[0])
   const y = year ?? years[0]
 
@@ -19,21 +18,21 @@ export function HistoryPage() {
     const cell = new Map<string, number[]>()
     const income = Array(12).fill(0)
     const spent = Array(12).fill(0)
-    for (const t of data.txns) {
-      if (!t.date.startsWith(String(y))) continue
-      const mi = Number(monthOf(t.date).slice(5)) - 1
+    for (const t of data.totals) {
+      if (!t.month.startsWith(String(y))) continue
+      const mi = Number(t.month.slice(5)) - 1
       if (t.kind === 'income') {
-        income[mi] += t.amount
+        income[mi] += t.total
         continue
       }
-      spent[mi] += t.amount
+      spent[mi] += t.total
       const key = t.categoryId ?? '_none'
       const row = cell.get(key) ?? Array(12).fill(0)
-      row[mi] += t.amount
+      row[mi] += t.total
       cell.set(key, row)
     }
     return { cell, income, spent }
-  }, [data.txns, y])
+  }, [data.totals, y])
 
   if (!years.length) {
     return (

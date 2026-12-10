@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { useBudget } from '../lib/store'
-import { currentMonth, monthOf, monthSummary, nextMonth, prevMonth } from '../lib/calc'
+import { useBudget, useMonthTxns } from '../lib/store'
+import { activeMonths, currentMonth, monthSummary, needsCategory, nextMonth, prevMonth } from '../lib/calc'
 import { money, monthLabel, shortDate } from '../lib/format'
 import { Card, CategorySelect, Meter, Signed, Stat } from '../components/ui'
 import { QuickAdd } from '../components/QuickAdd'
@@ -8,24 +8,19 @@ import { QuickAdd } from '../components/QuickAdd'
 export function MonthPage() {
   const { data, categorize, deleteTxns } = useBudget()
   // Open on this month if it has anything, else the latest month that does.
-  const latest = data.txns.reduce((m, t) => (monthOf(t.date) > m ? monthOf(t.date) : m), '')
   const [month, setMonth] = useState(() => {
     const now = currentMonth()
-    if (data.txns.some((t) => monthOf(t.date) === now)) return now
-    return latest || (now < data.settings.startMonth ? data.settings.startMonth : now)
+    const active = activeMonths(data.totals)
+    if (active.includes(now)) return now
+    return active[active.length - 1] || (now < data.settings.startMonth ? data.settings.startMonth : now)
   })
-  // Shared data can arrive after the first render; jump to it once.
-  const [jumped, setJumped] = useState(false)
-  if (!jumped && latest && !data.txns.some((t) => monthOf(t.date) === month)) {
-    setJumped(true)
-    setMonth(latest)
-  }
+  const monthTxns = useMonthTxns(month)
   const [adding, setAdding] = useState(false)
   const [filter, setFilter] = useState('')
   const s = useMemo(() => monthSummary(data, month), [data, month])
 
-  const txns = data.txns
-    .filter((t) => monthOf(t.date) === month)
+  const uncategorized = (monthTxns ?? []).filter((t) => needsCategory(t, data.categories))
+  const txns = (monthTxns ?? [])
     .filter((t) => !filter || t.description.toLowerCase().includes(filter.toLowerCase()))
     .sort((a, b) => b.date.localeCompare(a.date))
 
@@ -56,11 +51,11 @@ export function MonthPage() {
         <Stat label="Left to split into banks" value={s.leftover} tone={s.leftover < 0 ? 'bad' : 'good'} />
       </div>
 
-      {s.uncategorized.length > 0 && (
-        <Card title={`${s.uncategorized.length} need a category`} className="attention">
+      {uncategorized.length > 0 && (
+        <Card title={`${uncategorized.length} need a category`} className="attention">
           <p className="hint">Pick one and the app remembers it for next time.</p>
           <ul className="txn-list">
-            {s.uncategorized.map((t) => (
+            {uncategorized.map((t) => (
               <li key={t.id}>
                 <span className="t-date">{shortDate(t.date)}</span>
                 <span className="t-desc">{t.description}</span>
@@ -158,8 +153,10 @@ export function MonthPage() {
         title={`Transactions (${txns.length})`}
         action={<input className="search" placeholder="Search" value={filter} onChange={(e) => setFilter(e.target.value)} />}
       >
-        {txns.length === 0 ? (
-          <p className="hint">Nothing yet. Add a transaction, or import a statement.</p>
+        {!monthTxns ? (
+          <p className="hint">Loading…</p>
+        ) : txns.length === 0 ? (
+          <p className="hint">{filter ? 'Nothing matches.' : 'Nothing yet. Add a transaction, or import a statement.'}</p>
         ) : (
           <ul className="txn-list">
             {txns.map((t) => (
