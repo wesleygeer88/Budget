@@ -18,6 +18,17 @@ A shared to-do list for both of us, separate from the budget.
 - Completing shows an **Undo**; drag tasks to reorder, between sections, or onto another day in Upcoming.
 - Date logic lives in `src/modules/tasks/lib/dates.ts` (unit tested); the API is `worker/tasks.ts`.
 
+## Routines: how it works
+Guided routines for both of us: a routine is a short list of steps, each with its own timer, played one step at a time.
+- **Today**: the next routine due ("Up next", highlighted when it's time to start), everything scheduled today with done / later / missed, and a Mine / Everyone's switch.
+- **Routine page**: emoji, name, cue ("After waking up"), days, start time, reminder, who it's for, color. Steps have an emoji, a length (`5`, `90s`, `1:30`, `1h 10m`) and notes; drag to reorder, play a single step, add from suggestions. Shows the finish time, streaks and recent runs.
+- **Player**: big countdown ring for the current step; the next step starts only when you check this one off (**Space**). It keeps counting into overtime. **Do later** (L) moves the step to the end of this run, **Skip** (S), **Pause** (P), **+1 min**, **Back**; shows what's up next, ahead/behind the plan and the expected finish. Chimes when a step's time is up; shrinks to a mini bar (Esc). Survives a page reload.
+- **Week**: a week planner with each scheduled routine placed at its start time and sized by its length; past days show done/missed.
+- **Stats**: past-year heatmap, streaks, 30-day completion, time spent, per-step time insights (average vs planned, with a one-click "use the average"), and full run history.
+- **Templates**: morning, evening wind-down, focus session, workout, leaving the house, weekly reset, bedtime.
+- Reminders show as a toast and a browser notification at the start time while the app is open in a tab.
+- Data: `routines`, `routine_steps`, `routine_runs` (one row per play), `routine_run_steps` (one row per step played) in `migrations/0004_routines.sql`; the API is `worker/routines.ts`; player and time logic in `src/modules/routines/lib/` (unit tested).
+
 ## Stack
 - React + TypeScript (Vite) front end
 - Cloudflare Worker (`worker/`) serves the app and a small JSON API at `/api/*`
