@@ -2,6 +2,7 @@
 import { json, notFound, type ModuleApi } from './http'
 import { budgetApi } from './budget'
 import { tasksApi } from './tasks'
+import { routinesApi } from './routines'
 
 interface Env {
   DB: D1Database
@@ -13,6 +14,7 @@ interface Env {
 const MODULES: Record<string, ModuleApi> = {
   budget: budgetApi,
   tasks: tasksApi,
+  routines: routinesApi,
 }
 
 /** Email of the signed-in person, set by Cloudflare Access in front of the app. */
