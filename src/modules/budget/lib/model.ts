@@ -80,6 +80,7 @@ export interface BudgetSettings {
   members: string[]
 }
 
+/** Everything, in one piece: the backup file format. */
 export interface BudgetData {
   version: 1
   settings: BudgetSettings
@@ -88,4 +89,28 @@ export interface BudgetData {
   txns: Txn[]
   closes: MonthClose[]
   rules: Rule[]
+}
+
+/** Spending or income summed for one category in one month (category undefined = uncategorized). */
+export interface MonthTotal {
+  month: MonthKey
+  kind: TxnKind
+  categoryId?: string
+  total: number
+  count: number
+}
+
+/**
+ * What the app keeps loaded: settings and the small lists in full, plus monthly totals for every month.
+ * Individual transactions are loaded a month (or a date range) at a time.
+ */
+export interface Ledger {
+  settings: BudgetSettings
+  categories: Category[]
+  accounts: Account[]
+  closes: MonthClose[]
+  rules: Rule[]
+  totals: MonthTotal[]
+  /** Years that have rows imported from an old budget sheet. */
+  legacyYears: number[]
 }

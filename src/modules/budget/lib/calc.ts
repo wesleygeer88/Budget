@@ -1,4 +1,7 @@
-import type { BudgetData, Category, MonthClose, MonthKey, Txn } from './model'
+import type { Category, Ledger, MonthClose, MonthKey, MonthTotal, Txn } from './model'
+
+/** What the budget math needs: settings, categories, accounts and the monthly totals. */
+export type Books = Pick<Ledger, 'settings' | 'categories' | 'accounts' | 'totals'>
 
 // ---------- months ----------
 
@@ -73,15 +76,56 @@ export interface MonthSummary {
   leftover: number
   /** Sum of (budget - actual) over fixed + semi lines; lands in the default bank. */
   budgetNet: number
-  uncategorized: Txn[]
+  /** Number of expenses with no (known) category. */
+  uncategorized: number
 }
 
-function txnsInMonth(data: BudgetData, m: MonthKey) {
-  return data.txns.filter((t) => monthOf(t.date) === m)
+/** Monthly totals from a list of transactions (the server does the same with SQL). */
+export function totalsFromTxns(txns: Txn[]): MonthTotal[] {
+  const map = new Map<string, MonthTotal>()
+  for (const t of txns) {
+    const month = monthOf(t.date)
+    const key = `${month}|${t.kind}|${t.categoryId ?? ''}`
+    const row = map.get(key) ?? { month, kind: t.kind, categoryId: t.categoryId, total: 0, count: 0 }
+    row.total = round2(row.total + t.amount)
+    row.count++
+    map.set(key, row)
+  }
+  return [...map.values()]
 }
 
-function sumBy(txns: Txn[], categoryId: string) {
-  return round2(txns.reduce((s, t) => (t.categoryId === categoryId ? s + t.amount : s), 0))
+interface MonthIndex {
+  /** Expense total and count per category ('' = none). */
+  expense: Map<string, { total: number; count: number }>
+  income: number
+}
+
+const indexCache = new WeakMap<MonthTotal[], Map<MonthKey, MonthIndex>>()
+
+/** Totals grouped by month, built once per totals list. */
+function byMonth(totals: MonthTotal[]): Map<MonthKey, MonthIndex> {
+  let idx = indexCache.get(totals)
+  if (idx) return idx
+  idx = new Map()
+  for (const r of totals) {
+    const m = idx.get(r.month) ?? { expense: new Map(), income: 0 }
+    if (r.kind === 'income') m.income = round2(m.income + r.total)
+    else {
+      const k = r.categoryId ?? ''
+      const e = m.expense.get(k) ?? { total: 0, count: 0 }
+      m.expense.set(k, { total: round2(e.total + r.total), count: e.count + r.count })
+    }
+    idx.set(r.month, m)
+  }
+  indexCache.set(totals, idx)
+  return idx
+}
+
+const EMPTY: MonthIndex = { expense: new Map(), income: 0 }
+
+/** Months that have at least one transaction, oldest first. */
+export function activeMonths(totals: MonthTotal[]): MonthKey[] {
+  return [...byMonth(totals).keys()].sort()
 }
 
 export function goalMonthly(g: Category): number {
@@ -95,36 +139,34 @@ function goalActive(g: Category, m: MonthKey) {
   return !!g.startMonth && !!g.endMonth && m >= g.startMonth && m <= g.endMonth
 }
 
-const active = (data: BudgetData, kind: Category['kind']) =>
+const active = (data: Books, kind: Category['kind']) =>
   data.categories.filter((c) => c.kind === kind && !c.archived)
 
-export function monthSummary(data: BudgetData, m: MonthKey): MonthSummary {
-  const thisMonth = txnsInMonth(data, m)
-  const expenses = thisMonth.filter((t) => t.kind === 'expense')
-  const lastMonthIncome = txnsInMonth(data, prevMonth(m)).filter((t) => t.kind === 'income')
-  const income = round2(lastMonthIncome.reduce((s, t) => s + t.amount, 0))
-  const incomeReceived = round2(
-    thisMonth.filter((t) => t.kind === 'income').reduce((s, t) => s + t.amount, 0),
-  )
+export function monthSummary(data: Books, m: MonthKey): MonthSummary {
+  const idx = byMonth(data.totals)
+  const thisMonth = idx.get(m) ?? EMPTY
+  const income = (idx.get(prevMonth(m)) ?? EMPTY).income
+  const incomeReceived = thisMonth.income
+  const sumBy = (categoryId: string) => thisMonth.expense.get(categoryId)?.total ?? 0
 
   const fixed: LineResult[] = active(data, 'fixed').map((c) => {
     const budget = c.amount ?? 0
-    const hasTxns = expenses.some((t) => t.categoryId === c.id)
+    const hasTxns = (thisMonth.expense.get(c.id)?.count ?? 0) > 0
     // A fixed bill with no matching transaction is assumed paid as forecast.
-    const actual = hasTxns ? sumBy(expenses, c.id) : budget
+    const actual = hasTxns ? sumBy(c.id) : budget
     return { category: c, budget, actual, net: round2(budget - actual) }
   })
 
   const semi: LineResult[] = active(data, 'semi').map((c) => {
     const budget =
       c.percentOfIncome != null ? round2((income * c.percentOfIncome) / 100) : (c.amount ?? 0)
-    const actual = sumBy(expenses, c.id)
+    const actual = sumBy(c.id)
     return { category: c, budget, actual, net: round2(budget - actual) }
   })
 
   const goals: GoalResult[] = active(data, 'goal').map((c) => {
     const monthly = goalActive(c, m) ? goalMonthly(c) : 0
-    const spent = sumBy(expenses, c.id)
+    const spent = sumBy(c.id)
     return { category: c, monthly, spent, change: round2(monthly - spent) }
   })
 
@@ -149,12 +191,13 @@ export function monthSummary(data: BudgetData, m: MonthKey): MonthSummary {
 
   const banks: BankResult[] = bankCats.map((c) => {
     const allocation = allocations.get(c.id) ?? 0
-    const spent = sumBy(expenses, c.id)
+    const spent = sumBy(c.id)
     return { category: c, allocation, spent, change: round2(allocation - spent) }
   })
 
   const known = new Set(data.categories.map((c) => c.id))
-  const uncategorized = expenses.filter((t) => !t.categoryId || !known.has(t.categoryId))
+  let uncategorized = 0
+  for (const [id, e] of thisMonth.expense) if (!id || !known.has(id)) uncategorized += e.count
 
   return {
     month: m,
@@ -176,12 +219,12 @@ export function monthSummary(data: BudgetData, m: MonthKey): MonthSummary {
 // ---------- balances over time ----------
 
 /** End-of-month balance of every bank and goal, counting from the budget's start month. */
-export function balancesAt(data: BudgetData, m: MonthKey): Map<string, number> {
+export function balancesAt(data: Books, m: MonthKey): Map<string, number> {
   const bal = new Map<string, number>()
   for (const c of data.categories) {
     if (c.kind === 'bank' || c.kind === 'goal') bal.set(c.id, c.openingBalance ?? 0)
   }
-  const active = new Set(data.txns.map((t) => monthOf(t.date)))
+  const active = byMonth(data.totals)
   for (const month of monthRange(data.settings.startMonth, m)) {
     // A month with nothing recorded (and no income from the month before) was not budgeted; skip it
     // so empty months don't pretend fixed bills were paid out of nothing.
@@ -221,7 +264,7 @@ export interface Reconciliation {
   byBank: { category: Category; balance: number }[]
 }
 
-export function reconcile(data: BudgetData, close: Pick<MonthClose, 'month' | 'balances' | 'cardsOwed'>): Reconciliation {
+export function reconcile(data: Books, close: Pick<MonthClose, 'month' | 'balances' | 'cardsOwed'>): Reconciliation {
   const m = close.month
   let cash = 0
   let invested = 0
@@ -252,4 +295,9 @@ export function reconcile(data: BudgetData, close: Pick<MonthClose, 'month' | 'b
     totalShortOver: round2(cash + invested - cardsOwed - reservedForNextMonth - totalPromised),
     byBank,
   }
+}
+
+/** True when an expense still needs a category (none, or one that no longer exists). */
+export function needsCategory(t: Txn, categories: Category[]): boolean {
+  return t.kind === 'expense' && (!t.categoryId || !categories.some((c) => c.id === t.categoryId))
 }

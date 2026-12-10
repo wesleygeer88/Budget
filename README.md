@@ -21,7 +21,7 @@ A shared to-do list for both of us, separate from the budget.
 ## Stack
 - React + TypeScript (Vite) front end
 - Cloudflare Worker (`worker/`) serves the app and a small JSON API at `/api/*`
-- Cloudflare D1 database (`migrations/`), shared by everyone who signs in
+- Cloudflare D1 database (`migrations/`), shared by everyone who signs in. Every record is its own row (one per transaction, category, account, rule, task...), money in whole cents. The Budget loads settings plus monthly totals, and transactions one month at a time, so it stays fast with decades of history.
 - Cloudflare Access in front of the app for sign-in (the Worker reads the signed-in email)
 - GitHub Actions deploys `main` (`.github/workflows/deploy.yml`), applying new migrations first
 
@@ -34,12 +34,13 @@ A shared to-do list for both of us, separate from the budget.
 ## Structure
 - `src/core/`: the app shell (navigation, layout) and the `LifeModule` contract
 - `src/modules/`: one folder per module; register new ones in `src/modules/registry.ts`
-- `src/modules/budget/lib/calc.ts`: all budget math (unit tested in `calc.test.ts`)
+- `src/modules/budget/lib/calc.ts`: all budget math, worked from monthly totals (unit tested in `calc.test.ts`)
+- `worker/`: one API file per module (`budget.ts`, `tasks.ts`) mounted under `/api/<module>/`, sharing helpers in `http.ts`
 
 ## Develop
 ```bash
 npm install
 npm start      # full app + local database at http://localhost:8787
-npm run dev    # front end only (data stays in the browser)
+npm run dev    # front end only (no data; use npm start for the full app)
 npm test
 ```

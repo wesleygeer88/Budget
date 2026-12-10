@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { addMonths, balancesAt, goalMonthly, monthCount, monthSummary, reconcile } from './calc'
-import type { BudgetData, Category, Txn } from './model'
+import { addMonths, balancesAt as balancesAtBooks, goalMonthly, monthCount, monthSummary as monthSummaryBooks, reconcile as reconcileBooks, totalsFromTxns } from './calc'
+import type { BudgetData, Category, MonthClose, MonthKey, Txn } from './model'
+
+// The math works on monthly totals; these wrappers build them from plain transactions.
+const books = (d: BudgetData) => ({ ...d, totals: totalsFromTxns(d.txns) })
+const monthSummary = (d: BudgetData, m: MonthKey) => monthSummaryBooks(books(d), m)
+const balancesAt = (d: BudgetData, m: MonthKey) => balancesAtBooks(books(d), m)
+const reconcile = (d: BudgetData, c: Pick<MonthClose, 'month' | 'balances' | 'cardsOwed'>) => reconcileBooks(books(d), c)
 
 const c = (id: string, kind: Category['kind'], extra: Partial<Category> = {}): Category => ({ id, name: id, kind, ...extra })
 let n = 0
@@ -73,7 +79,7 @@ describe('monthSummary', () => {
     expect(bank('general').allocation).toBe(380)
   })
   it('flags uncategorized spending', () => {
-    expect(s.uncategorized).toHaveLength(1)
+    expect(s.uncategorized).toBe(1)
   })
   it('goal monthly amount spreads the target over its months', () => {
     expect(goalMonthly(d.categories.find((x) => x.id === 'baby')!)).toBe(100)
