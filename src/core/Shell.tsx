@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { modules } from '../modules/registry'
 
 function useSignedIn() {
@@ -26,29 +26,40 @@ export function Shell() {
   )
 }
 
+/** True when the current URL is inside the module's base path (e.g. /tasks or /tasks/today). */
+function isInside(pathname: string, base: string) {
+  return pathname === base || pathname.startsWith(`${base}/`)
+}
+
 function ShellLayout() {
   const email = useSignedIn()
+  const { pathname } = useLocation()
   return (
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">Life App</div>
         <nav>
-          {modules.map((m) => (
-            <div key={m.id} className="nav-group">
-              <NavLink to={m.path} className="nav-module">
-                <span aria-hidden>{m.icon}</span> {m.name}
-              </NavLink>
-              {m.Sidebar ? (
-                <m.Sidebar />
-              ) : (
-                m.sections?.map((s) => (
-                <NavLink key={s.path} to={`${m.path}/${s.path}`} className="nav-section">
-                  {s.label}
+          {modules.map((m) => {
+            // Only the section you're in shows its sub-items; the others collapse to their name.
+            const open = isInside(pathname, m.path)
+            return (
+              <div key={m.id} className={open ? 'nav-group open' : 'nav-group'}>
+                <NavLink to={m.path} className="nav-module">
+                  <span aria-hidden>{m.icon}</span> {m.name}
                 </NavLink>
-                ))
-              )}
-            </div>
-          ))}
+                {open &&
+                  (m.Sidebar ? (
+                    <m.Sidebar />
+                  ) : (
+                    m.sections?.map((s) => (
+                      <NavLink key={s.path} to={`${m.path}/${s.path}`} className="nav-section">
+                        {s.label}
+                      </NavLink>
+                    ))
+                  ))}
+              </div>
+            )
+          })}
         </nav>
         {email && <div className="who">{email}</div>}
       </aside>

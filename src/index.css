@@ -59,7 +59,8 @@ body { margin: 0; background: var(--bg); color: var(--fg); }
   display: flex; flex-direction: column; padding: 20px 12px; gap: 16px;
 }
 .brand { font-weight: 700; font-size: 18px; padding: 0 10px; letter-spacing: -0.01em; }
-.sidebar nav { display: flex; flex-direction: column; gap: 12px; flex: 1; }
+.sidebar nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.nav-group.open { margin: 6px 0; }
 .nav-group { display: flex; flex-direction: column; gap: 2px; }
 .sidebar a { color: var(--muted); text-decoration: none; border-radius: 8px; padding: 7px 10px; font-size: 14px; }
 .sidebar a:hover { background: var(--chip); color: var(--fg); }
