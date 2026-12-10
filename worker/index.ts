@@ -3,11 +3,14 @@ import { json, notFound, type ModuleApi } from './http'
 import { budgetApi } from './budget'
 import { tasksApi } from './tasks'
 import { routinesApi } from './routines'
+import { houseApi } from './house'
 
 interface Env {
   DB: D1Database
   ASSETS: Fetcher
   REQUIRE_ACCESS?: string
+  /** Secret, set in Cloudflare: lets the House assistant call Claude. */
+  ANTHROPIC_API_KEY?: string
 }
 
 /** Each module's API lives under /api/<module>/ in its own file, with its own tables. */
@@ -15,6 +18,7 @@ const MODULES: Record<string, ModuleApi> = {
   budget: budgetApi,
   tasks: tasksApi,
   routines: routinesApi,
+  house: houseApi,
 }
 
 /** Email of the signed-in person, set by Cloudflare Access in front of the app. */
@@ -30,7 +34,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === '/me' && req.method === 'GET') return json({ email: who })
   const [, name] = path.split('/')
   const mod = Object.hasOwn(MODULES, name) ? MODULES[name] : undefined
-  if (mod) return mod(req, env.DB, who, path.slice(name.length + 1))
+  if (mod) return mod(req, env.DB, who, path.slice(name.length + 1), env)
   return notFound()
 }
 
