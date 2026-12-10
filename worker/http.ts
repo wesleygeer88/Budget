@@ -32,5 +32,10 @@ export async function readJson(req: Request, max = 100_000): Promise<Json | Resp
 
 /** Every module's API gets the same arguments. */
 export interface ModuleApi {
-  (req: Request, db: D1Database, who: string | null, path: string): Promise<Response>
+  (req: Request, db: D1Database, who: string | null, path: string, env?: ModuleEnv): Promise<Response>
+}
+
+/** Worker secrets a module may need. */
+export interface ModuleEnv {
+  ANTHROPIC_API_KEY?: string
 }

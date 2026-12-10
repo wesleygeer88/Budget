@@ -1,0 +1,219 @@
+import { useState } from 'react'
+import { Empty, Field, ItemSelect, PlaceSelect, Sheet, TxnPicker } from '../components/ui'
+import { STATUSES, type Job, type JobKind, type JobStatus } from '../lib/model'
+import { money, placePath } from '../lib/places'
+import { useHouse } from '../lib/store'
+
+/** Repairs (what broke, who fixed it, what it cost) and projects (plans, budgets, costs). */
+export function JobsPage() {
+  const { data } = useHouse()
+  const [tab, setTab] = useState<JobKind | 'all'>('all')
+  const [edit, setEdit] = useState<Partial<Job> | null>(null)
+  const list = data.jobs.filter((j) => tab === 'all' || j.kind === tab)
+  const spent = (id: string) => data.jobTxns.filter((t) => t.job_id === id).reduce((a, t) => a + (t.kind === 'income' ? -t.amount_cents : t.amount_cents), 0)
+  const open = list.filter((j) => j.status !== 'done')
+  const done = list.filter((j) => j.status === 'done')
+
+  const row = (j: Job) => {
+    const cost = spent(j.id)
+    const who = data.contacts.find((c) => c.id === j.contact_id)?.name
+    const what = [data.items.find((i) => i.id === j.item_id)?.name, placePath(data.places, j.place_id)].filter(Boolean).join(' · ')
+    return (
+      <li key={j.id}>
+        <button type="button" className="hs-row-btn" onClick={() => setEdit(j)}>
+          <span className="hs-grow">
+            <strong>{j.title}</strong>
+            <span className="tag">{j.kind === 'repair' ? 'Repair' : 'Project'}</span>
+            {j.status !== 'done' && <span className="tag">{STATUSES.find((s) => s.id === j.status)?.label}</span>}
+            <div className="muted small">{[what, who, j.done_on ?? j.started_on, j.warranty_until ? `warranty to ${j.warranty_until}` : ''].filter(Boolean).join(' · ')}</div>
+          </span>
+          <span className="num small">
+            {cost ? money(cost) : ''}
+            {j.budget_cents ? <div className="muted">of {money(j.budget_cents)}</div> : null}
+          </span>
+        </button>
+      </li>
+    )
+  }
+
+  return (
+    <div className="hs-page">
+      <div className="hs-head">
+        <h1>Repairs and projects</h1>
+        <div className="seg hs-seg3">
+          {(['all', 'repair', 'project'] as const).map((k) => (
+            <button key={k} type="button" className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+              {k === 'all' ? 'All' : k === 'repair' ? 'Repairs' : 'Projects'}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="primary" onClick={() => setEdit({ kind: tab === 'project' ? 'project' : 'repair', status: tab === 'project' ? 'planned' : 'done' })}>
+          + Add
+        </button>
+      </div>
+      {list.length === 0 && (
+        <Empty icon="🔧" title="Nothing logged yet">
+          <p className="muted">Log a repair when something gets fixed, or plan a project with a budget. Link Budget transactions to see what it really cost.</p>
+        </Empty>
+      )}
+      {open.length > 0 && (
+        <section className="card hs-card">
+          <div className="card-head">
+            <h2>Open</h2>
+          </div>
+          <ul className="hs-list">{open.map(row)}</ul>
+        </section>
+      )}
+      {done.length > 0 && (
+        <section className="card hs-card">
+          <div className="card-head">
+            <h2>Done</h2>
+          </div>
+          <ul className="hs-list">{done.map(row)}</ul>
+        </section>
+      )}
+      {edit && <JobSheet job={edit} onClose={() => setEdit(null)} />}
+    </div>
+  )
+}
+
+function JobSheet({ job, onClose }: { job: Partial<Job>; onClose(): void }) {
+  const { data, create, patch, remove, linkTxn, unlinkTxn } = useHouse()
+  const [d, setD] = useState<Partial<Job>>({ title: '', notes: '', item_id: null, place_id: null, contact_id: null, started_on: null, done_on: null, budget_cents: null, warranty_until: null, ...job })
+  const [picking, setPicking] = useState(false)
+  const [confirm, setConfirm] = useState(false)
+  const txns = job.id ? data.jobTxns.filter((t) => t.job_id === job.id) : []
+  const total = txns.reduce((a, t) => a + (t.kind === 'income' ? -t.amount_cents : t.amount_cents), 0)
+
+  const save = () => {
+    if (!d.title?.trim()) return
+    const row = {
+      kind: d.kind ?? 'repair',
+      title: d.title.trim(),
+      status: d.status ?? 'planned',
+      item_id: d.item_id ?? null,
+      place_id: d.place_id ?? null,
+      contact_id: d.contact_id ?? null,
+      started_on: d.started_on || null,
+      done_on: d.done_on || (d.status === 'done' && !job.done_on ? new Date().toISOString().slice(0, 10) : null),
+      budget_cents: d.budget_cents ?? null,
+      warranty_until: d.warranty_until || null,
+      notes: d.notes ?? '',
+    }
+    if (job.id) patch('jobs', job.id, row)
+    else create<Job>('jobs', { ...row, created_at: new Date().toISOString() })
+    onClose()
+  }
+  const date = (k: 'started_on' | 'done_on' | 'warranty_until') => <input type="date" value={d[k] ?? ''} onChange={(e) => setD({ ...d, [k]: e.target.value || null })} />
+
+  return (
+    <Sheet
+      title={job.id ? job.title! : d.kind === 'project' ? 'New project' : 'New repair'}
+      onClose={onClose}
+      onSubmit={save}
+      footer={
+        job.id &&
+        (confirm ? (
+          <button
+            type="button"
+            className="danger"
+            onClick={() => {
+              remove('jobs', job.id!)
+              onClose()
+            }}
+          >
+            Really delete
+          </button>
+        ) : (
+          <button type="button" className="danger" onClick={() => setConfirm(true)}>
+            Delete
+          </button>
+        ))
+      }
+    >
+      <div className="hs-form">
+        <Field label="What" wide>
+          <input autoFocus value={d.title} placeholder={d.kind === 'project' ? 'e.g. Repaint the kitchen' : 'e.g. Dishwasher not draining'} onChange={(e) => setD({ ...d, title: e.target.value })} required />
+        </Field>
+        <Field label="Type">
+          <select value={d.kind} onChange={(e) => setD({ ...d, kind: e.target.value as JobKind })}>
+            <option value="repair">Repair</option>
+            <option value="project">Project</option>
+          </select>
+        </Field>
+        <Field label="Status">
+          <select value={d.status} onChange={(e) => setD({ ...d, status: e.target.value as JobStatus })}>
+            {STATUSES.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Thing">
+          <ItemSelect value={d.item_id ?? null} onChange={(v) => setD({ ...d, item_id: v })} />
+        </Field>
+        <Field label="Where">
+          <PlaceSelect value={d.place_id ?? null} onChange={(v) => setD({ ...d, place_id: v })} empty="Anywhere" />
+        </Field>
+        <Field label="Who did it">
+          <select value={d.contact_id ?? ''} onChange={(e) => setD({ ...d, contact_id: e.target.value || null })}>
+            <option value="">Us / nobody yet</option>
+            {data.contacts.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+                {c.trade ? ` (${c.trade})` : ''}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label={d.kind === 'project' ? 'Budget' : 'Quote'}>
+          <input
+            type="number"
+            min={0}
+            step="0.01"
+            value={d.budget_cents == null ? '' : d.budget_cents / 100}
+            onChange={(e) => setD({ ...d, budget_cents: e.target.value === '' ? null : Math.round(Number(e.target.value) * 100) })}
+          />
+        </Field>
+        <Field label="Started">{date('started_on')}</Field>
+        <Field label="Finished">{date('done_on')}</Field>
+        <Field label="Warranty on the work until">{date('warranty_until')}</Field>
+        <Field label="Notes" wide>
+          <textarea rows={3} value={d.notes} onChange={(e) => setD({ ...d, notes: e.target.value })} />
+        </Field>
+      </div>
+      {job.id ? (
+        <div className="hs-facts">
+          <div className="small">
+            <strong>Costs from Budget</strong> {total ? <span>· {money(total)}</span> : null}
+          </div>
+          {txns.map((t) => (
+            <div key={t.txn_id} className="hs-inline small">
+              <span className="muted">{t.date}</span>
+              <span className="hs-grow">{t.description}</span>
+              <span className="num">{money(t.amount_cents)}</span>
+              <button type="button" className="icon" aria-label="Unlink" onClick={() => unlinkTxn(job.id!, t.txn_id)}>
+                ✕
+              </button>
+            </div>
+          ))}
+          <button type="button" className="link small" onClick={() => setPicking(true)}>
+            + Link a Budget transaction
+          </button>
+        </div>
+      ) : (
+        <p className="muted small">Save first, then link the Budget transactions that paid for it.</p>
+      )}
+      {picking && (
+        <TxnPicker
+          onClose={() => setPicking(false)}
+          onPick={(t) => {
+            linkTxn(job.id!, t.id)
+            setPicking(false)
+          }}
+        />
+      )}
+    </Sheet>
+  )
+}
