@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import type { Category, CategoryKind, TxnKind } from '../lib/model'
 import { useBudget } from '../lib/store'
 import { money } from '../lib/format'
@@ -53,9 +53,21 @@ export function CategorySelect({
   )
 }
 
-export function Card({ title, action, children, className }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
+export function Card({
+  title,
+  action,
+  children,
+  className,
+  ref,
+}: {
+  title?: ReactNode
+  action?: ReactNode
+  children: ReactNode
+  className?: string
+  ref?: Ref<HTMLElement>
+}) {
   return (
-    <section className={`card ${className ?? ''}`}>
+    <section ref={ref} className={`card ${className ?? ''}`}>
       {(title || action) && (
         <header className="card-head">
           {title && <h2>{title}</h2>}

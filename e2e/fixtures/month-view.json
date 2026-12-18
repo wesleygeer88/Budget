@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "settings": { "startMonth": "2025-01", "members": [] },
+  "categories": [
+    { "id": "fixed-rent", "name": "Rent", "kind": "fixed", "amount": 1000 },
+    { "id": "fixed-phone", "name": "Phone", "kind": "fixed", "amount": 60 },
+    { "id": "semi-groceries", "name": "Groceries", "kind": "semi", "amount": 500 },
+    { "id": "semi-fuel", "name": "Fuel", "kind": "semi", "amount": 150 },
+    { "id": "bank-travel", "name": "Travel", "kind": "bank", "sharePct": 20, "needsCash": true, "cap": 2000 },
+    { "id": "bank-leftovers", "name": "Leftovers", "kind": "bank", "isDefault": true, "needsCash": true },
+    { "id": "goal-car", "name": "New car", "kind": "goal", "target": 12000, "startMonth": "2025-01", "endMonth": "2030-12", "openingBalance": 3000 },
+    { "id": "income-pay", "name": "Paycheck", "kind": "income" }
+  ],
+  "accounts": [{ "id": "acct-checking", "name": "Checking", "kind": "cash" }],
+  "txns": [
+    { "id": "t-pay-feb", "date": "2025-02-28", "amount": 3000, "description": "Paycheck", "kind": "income", "categoryId": "income-pay", "source": "manual" },
+    { "id": "t-rent", "date": "2025-03-01", "amount": 1000, "description": "Rent for March", "kind": "expense", "categoryId": "fixed-rent", "source": "manual" },
+    { "id": "t-groc-1", "date": "2025-03-03", "amount": 82.15, "description": "Corner Market", "kind": "expense", "categoryId": "semi-groceries", "source": "manual" },
+    { "id": "t-fuel-1", "date": "2025-03-05", "amount": 40, "description": "Fill-up", "kind": "expense", "categoryId": "semi-fuel", "source": "manual" },
+    { "id": "t-groc-2", "date": "2025-03-10", "amount": 54.3, "description": "Fresh Foods", "kind": "expense", "categoryId": "semi-groceries", "source": "manual" },
+    { "id": "t-travel-1", "date": "2025-03-12", "amount": 220, "description": "Train tickets", "kind": "expense", "categoryId": "bank-travel", "source": "manual" },
+    { "id": "t-groc-3", "date": "2025-03-17", "amount": 61.05, "description": "Corner Market", "kind": "expense", "categoryId": "semi-groceries", "source": "manual" },
+    { "id": "t-car-1", "date": "2025-03-20", "amount": 150, "description": "Car dealer deposit", "kind": "expense", "categoryId": "goal-car", "source": "manual" },
+    { "id": "t-pay-mar", "date": "2025-03-28", "amount": 3000, "description": "Paycheck", "kind": "income", "categoryId": "income-pay", "source": "manual" }
+  ],
+  "closes": [],
+  "rules": []
+}

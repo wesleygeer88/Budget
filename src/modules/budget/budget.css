@@ -44,6 +44,29 @@ td { padding: 6px; border-top: 1px solid var(--border); vertical-align: top; }
 .meter-fill.warn { background: var(--warn); }
 .meter-fill.over { background: var(--bad); }
 
+/* Month page. Phones stack the cards; wide screens put Everyday spending and Fixed bills side by side with
+   Savings banks across the full width below (see the 900px block). Click a category row (MonthPage PickRow)
+   to show only its transactions in the list below. */
+.month-grid { display: flex; flex-direction: column; gap: 12px; }
+.lines tr.pickable { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.lines tr.pickable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: hover) { .lines tr.pickable:hover > td { background: color-mix(in srgb, var(--fg) 4%, transparent); } }
+.lines tr.pickable.picked > td { background: color-mix(in srgb, var(--accent) 13%, transparent); }
+.lines tr.pickable.picked > td:first-child { box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; }
+.txn-card { scroll-margin-top: 56px; }
+/* Phones: the four-column Savings banks table gets a little tighter so the Change column isn't cut off
+   (it can still scroll sideways on the narrowest screens). */
+@media (max-width: 899px) {
+  .bank-lines { font-size: 13px; }
+  .bank-lines th, .bank-lines td { padding-left: 4px; padding-right: 4px; }
+}
+.txn-tip { margin: 0 0 6px; }
+.txn-filter {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px;
+  padding: 4px 4px 4px 10px; border-radius: 8px; font-size: 14px;
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
 .txn-list { list-style: none; margin: 0; padding: 0; }
 .txn-list li {
   display: grid; grid-template-columns: 52px 1fr auto; grid-template-areas: "date desc amt" "cat cat del";
@@ -121,7 +144,10 @@ table.history tr.em td { font-weight: 600; }
   .subnav a { display: none; }
   .subnav { margin: 0 0 4px; padding: 0; position: static; justify-content: flex-end; }
   .page { padding-bottom: 32px; }
-  .month-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+  .month-grid { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+  .month-grid > .wide { grid-column: 1 / -1; }
+  .bank-lines th.num, .bank-lines td.num { width: 18%; }
+  .txn-card { scroll-margin-top: 16px; }
   .fab { right: 32px; bottom: 32px; }
 }
 

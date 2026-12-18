@@ -7,6 +7,7 @@ A family Life App. The first module is **Budget**, rebuilt from our Google Sheet
 - Each month: income − fixed bills − everyday budgets (Tithing = 10% of income) − savings-goal payments = **leftover**.
 - The leftover is split across **savings banks by %**. The default bank (General) gets any unassigned %, plus whatever was under- or overspent in everyday categories.
 - Spending categorized to a bank comes out of that bank. Balances roll over automatically from the budget's start month.
+- **Month page:** Everyday spending and Fixed bills sit side by side, with Savings banks (and goals) across the full width below; phones stack them in that order. Click or tap any category row to show only its transactions in the list below (the page scrolls down to it). **Show all**, or clicking the row again, brings everything back, and the pick stays when you change months.
 - **Month end:** enter what's actually in each account. The app compares the cash you hold against what the cash-only banks promise and what's held for next month, and shows **short / over**.
 - **Import:** bank/card statements (CSV or Excel) with auto-categorization that learns as you go and duplicate detection; old yearly budget sheets (.xlsx) for history.
 
