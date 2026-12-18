@@ -24,3 +24,7 @@ dist-ssr
 *.sw?
 .wrangler
 .dev.vars
+
+# Browser checks
+test-results
+playwright-report

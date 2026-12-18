@@ -22,8 +22,8 @@ const barLabel = (v: number) => money(v).replace('-', '−')
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
 
 /**
- * One bar per row with its amount printed at the bar's end. Bars grow right from a zero line when
- * positive and left (in red) when negative.
+ * One row per item: the name with its amount beside it, then a bar underneath. Bars grow right from a
+ * zero line when positive and left (in red) when negative.
  * - scale "shared": every row uses the same scale, so bars compare across rows (banks).
  * - scale "row": each row runs from zero to its own track (goals, each against its target).
  */
@@ -33,10 +33,6 @@ export function BarList({ items, scale, label }: { items: BarItem[]; scale: 'sha
   const sharedMin = Math.min(0, ...items.map((i) => i.value))
   const sharedMax = Math.max(0, ...items.map((i) => Math.max(i.value, i.track ?? 0, i.marker ?? 0)))
   const anyNeg = items.some((i) => i.value < 0)
-  // Room beside the bars for the amounts, sized to the longest one on each side (in ch: digits are 1ch wide).
-  const longest = (vals: number[]) => Math.max(0, ...vals.map((v) => barLabel(v).length))
-  const gl = anyNeg ? `calc(${longest(items.filter((i) => i.value < 0).map((i) => i.value))}ch + 10px)` : '0px'
-  const gr = `calc(${longest(items.filter((i) => i.value >= 0).map((i) => i.value))}ch + 10px)`
 
   const show = (item: BarItem, el: HTMLElement, clientX?: number) => {
     const r = el.getBoundingClientRect()
@@ -46,10 +42,9 @@ export function BarList({ items, scale, label }: { items: BarItem[]; scale: 'sha
   }
 
   return (
-    <div className="bar-list" role="list" aria-label={label} style={{ '--gl': gl, '--gr': gr } as CSSProperties}>
+    <div className="bar-list" role="list" aria-label={label}>
       {scale === 'shared' && anyNeg && (
-        <div className="bar-row bar-key" aria-hidden>
-          <div />
+        <div className="bar-key" aria-hidden>
           <div className="bar-plot" style={{ '--z': (0 - sharedMin) / (sharedMax - sharedMin || 1) } as CSSProperties}>
             <span className="bar-key-neg">← Below zero</span>
             <span className="bar-key-pos">Saved →</span>
@@ -79,22 +74,24 @@ export function BarList({ items, scale, label }: { items: BarItem[]; scale: 'sha
             role="listitem"
             tabIndex={0}
             aria-label={aria}
-            onMouseEnter={(e) => show(item, e.currentTarget, e.clientX)}
-            onMouseMove={(e) => show(item, e.currentTarget, e.clientX)}
-            onMouseLeave={() => setTip(null)}
+            // Mouse: details follow the pointer. Touch: a tap focuses the row, and the details stay until
+            // you tap somewhere else (phones send a fake "pointer left" right after a tap, so ignore touch here).
+            onPointerEnter={(e) => e.pointerType === 'mouse' && show(item, e.currentTarget, e.clientX)}
+            onPointerMove={(e) => e.pointerType === 'mouse' && show(item, e.currentTarget, e.clientX)}
+            onPointerLeave={(e) => e.pointerType === 'mouse' && setTip(null)}
             onFocus={(e) => show(item, e.currentTarget)}
             onBlur={() => setTip(null)}
           >
             <div className="bar-head">
-              <div className="bar-name">{item.name}</div>
-              {item.meta && <div className="bar-meta">{item.meta}</div>}
+              <span className="bar-name">{item.name}</span>
+              <span className={`bar-amount ${neg ? 'neg' : v > 0 ? 'pos' : ''}`}>{barLabel(v)}</span>
+              {item.meta && <span className="bar-meta">{item.meta}</span>}
             </div>
             <div className="bar-plot" style={vars}>
               <div className="bar-zero" />
               {item.track != null && item.track > 0 && <div className="bar-track" />}
               {v !== 0 && <div className={`bar-fill ${neg ? 'neg' : 'pos'}`} />}
               {item.marker != null && item.marker > 0 && <div className="bar-marker" />}
-              <span className={`bar-value ${neg ? 'to-left' : 'to-right'}`}>{barLabel(v)}</span>
             </div>
           </div>
         )
