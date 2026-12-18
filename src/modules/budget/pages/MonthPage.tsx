@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
 import { useBudget, useMonthTxns } from '../lib/store'
 import { activeMonths, currentMonth, monthSummary, needsCategory, nextMonth, prevMonth } from '../lib/calc'
-import { money, monthLabel, shortDate } from '../lib/format'
+import { money, monthLabel, shortDate, today } from '../lib/format'
+import { isUtility } from '../lib/utilities'
 import { Card, CategorySelect, Meter, Signed, Stat } from '../components/ui'
 import { QuickAdd } from '../components/QuickAdd'
 import { ImportDialog } from '../components/ImportDialog'
+import { LogButton } from '../components/LogButton'
 
 export function MonthPage() {
   const { data, categorize, deleteTxns } = useBudget()
@@ -19,7 +21,11 @@ export function MonthPage() {
   const [adding, setAdding] = useState(false)
   const [importing, setImporting] = useState(false)
   const [filter, setFilter] = useState('')
+  // Which utility row's Log box is open, as "month|categoryId" (so it closes when the month changes).
+  const [logging, setLogging] = useState<string | null>(null)
   const s = useMemo(() => monthSummary(data, month), [data, month])
+  // Log saves on today's date in the current month, else on the 1st of the month on screen.
+  const logDate = month === currentMonth() ? today() : `${month}-01`
 
   const uncategorized = (monthTxns ?? []).filter((t) => needsCategory(t, data.categories))
   const txns = (monthTxns ?? [])
@@ -75,23 +81,38 @@ export function MonthPage() {
       )}
 
       <div className="month-grid">
-      <Card title="Everyday spending">
+      <Card title="Everyday spending" className="semi-card">
         <table className="lines">
           <tbody>
-            {s.semi.map((l) => (
-              <tr key={l.category.id}>
-                <td>
-                  {l.category.name}
-                  <Meter used={l.actual} total={l.budget} />
-                </td>
-                <td className="num">
-                  {money(l.actual)} <span className="muted">/ {money(l.budget)}</span>
-                </td>
-                <td className="num">
-                  <Signed value={l.net} />
-                </td>
-              </tr>
-            ))}
+            {s.semi.map((l) => {
+              const utility = isUtility(l.category)
+              const logKey = `${month}|${l.category.id}`
+              return (
+                <tr key={l.category.id}>
+                  <td>
+                    {l.category.name}
+                    <Meter used={l.actual} total={l.budget} />
+                  </td>
+                  <td className={utility ? 'num log-cell' : 'num'}>
+                    <span className="figure">
+                      {money(l.actual)} <span className="muted">/ {money(l.budget)}</span>
+                    </span>
+                    {utility && (
+                      <LogButton
+                        category={l.category}
+                        date={logDate}
+                        open={logging === logKey}
+                        onOpen={() => setLogging(logKey)}
+                        onClose={() => setLogging((k) => (k === logKey ? null : k))}
+                      />
+                    )}
+                  </td>
+                  <td className="num">
+                    <Signed value={l.net} />
+                  </td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
         <p className="hint">Whatever is left over (or overspent) here moves into your default bank at month end.</p>
