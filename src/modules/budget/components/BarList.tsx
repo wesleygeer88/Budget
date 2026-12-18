@@ -8,7 +8,7 @@ export interface BarItem {
   /** Short line beside the amount. */
   meta?: ReactNode
   value: number
-  /** What a full bar means: a bank's full size or a goal's target. No full size = no bar. */
+  /** What a full bar means: a bank's full size or a goal's target. With none, the bar is all green above zero. */
   full?: number
   /** Dashed tick at this amount: where a goal should be by now. */
   marker?: number
@@ -22,8 +22,9 @@ const amountLabel = (v: number) => money(v).replace('-', '−')
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
 
 /**
- * One row per item: the name with its amount beside it, then a bar underneath. Every bar is the same
- * width and fills to how much of its full size is saved. Below zero, the bar is empty and turns red.
+ * One row per item: the name with its amount beside it, then a gray bar underneath, the same width on every
+ * row. It fills green to how much of the full size is saved; with no full size it is all green above zero.
+ * At or below zero the bar is empty.
  */
 export function BarList({ items, label }: { items: BarItem[]; label: string }) {
   const [tip, setTip] = useState<{ item: BarItem; x: number; y: number; below: boolean } | null>(null)
@@ -40,8 +41,9 @@ export function BarList({ items, label }: { items: BarItem[]; label: string }) {
       {items.map((item) => {
         const v = item.value
         const full = item.full ?? 0
+        const fill = full > 0 ? clamp01(v / full) : v > 0 ? 1 : 0
         const vars = {
-          '--fill': full > 0 ? clamp01(v / full) : 0,
+          '--fill': fill,
           '--m': full > 0 ? clamp01((item.marker ?? 0) / full) : 0,
         } as CSSProperties
         const aria = `${item.name}: ${money(v)}. ${item.details.map(([k, d]) => `${k} ${d}`).join('. ')}`
@@ -65,12 +67,10 @@ export function BarList({ items, label }: { items: BarItem[]; label: string }) {
               <span className={`bar-amount ${v < 0 ? 'neg' : v > 0 ? 'pos' : ''}`}>{amountLabel(v)}</span>
               {item.meta && <span className="bar-meta">{item.meta}</span>}
             </div>
-            {full > 0 && (
-              <div className={`bar-track ${v < 0 ? 'below' : ''}`} style={vars}>
-                {v > 0 && <div className="bar-fill" />}
-                {item.marker != null && item.marker > 0 && <div className="bar-marker" />}
-              </div>
-            )}
+            <div className={`bar-track ${v < 0 ? 'below' : ''}`} style={vars}>
+              {fill > 0 && <div className="bar-fill" />}
+              {item.marker != null && item.marker > 0 && <div className="bar-marker" />}
+            </div>
           </div>
         )
       })}

@@ -41,12 +41,12 @@ test('Each bank shows its amount next to its name, in setup order', async ({ pag
   }
 })
 
-test('Every bar is the same size and fills to how full the bank is', async ({ page }) => {
+test('Every bank has a same-size bar that fills to how full the bank is', async ({ page }) => {
   await page.goto('/budget/banks')
   const rows = page.getByRole('list', { name: 'Savings bank balances' }).getByRole('listitem')
   await expect(rows).toHaveCount(4)
 
-  // Home repairs is below zero: an empty red bar.
+  // Home repairs is below zero: an empty bar.
   await expect(rows.nth(0).locator('.bar-track.below')).toBeVisible()
   await expect(rows.nth(0).locator('.bar-fill')).toHaveCount(0)
 
@@ -56,14 +56,24 @@ test('Every bar is the same size and fills to how full the bank is', async ({ pa
   expect(track && fill).toBeTruthy()
   expect(fill!.width / track!.width).toBeCloseTo(0.25, 2)
 
-  // Fun money has no full size, so no bar.
-  await expect(rows.nth(2).locator('.bar-track')).toHaveCount(0)
+  // Fun money has no full size and is above zero: an all-green bar.
   await expect(rows.nth(2).locator('.bar-meta')).toContainText('no full size')
+  const funTrack = await rows.nth(2).locator('.bar-track').boundingBox()
+  const funFill = await rows.nth(2).locator('.bar-fill').boundingBox()
+  expect(funFill!.width).toBeCloseTo(funTrack!.width, 0)
 
-  // All bars on the page (banks and goals) are the same width.
+  // Leftovers has no full size and is below zero: an empty bar.
+  await expect(rows.nth(3).locator('.bar-track.below')).toBeVisible()
+  await expect(rows.nth(3).locator('.bar-fill')).toHaveCount(0)
+
+  // Every bank and goal has a bar, all the same width.
   const widths = await page.locator('.bar-track').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)))
-  expect(widths.length).toBe(3) // Home repairs, Travel and the New car goal
+  expect(widths.length).toBe(5) // 4 banks + the New car goal
   expect(new Set(widths).size).toBe(1)
+
+  // No red bars: every bar is the same gray behind the green.
+  const colors = await page.locator('.bar-track').evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundColor))
+  expect(new Set(colors).size).toBe(1)
 })
 
 test('Pointing at or tapping a bank shows its details', async ({ page, isMobile }) => {

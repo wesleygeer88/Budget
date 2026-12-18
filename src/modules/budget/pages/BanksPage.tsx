@@ -125,8 +125,8 @@ export function BanksPage() {
           <>
             <BarList items={bankBars} label="Savings bank balances" />
             <p className="hint">
-              Each bar fills up as the bank gets closer to its full size. A red bar means the bank is below zero. Point at
-              or tap a bank for details.
+              Each bar fills up as the bank gets closer to its full size. A bank with no full size gets a full bar when
+              it's above zero. An empty bar means the bank is at or below zero. Point at or tap a bank for details.
             </p>
           </>
         ) : (
