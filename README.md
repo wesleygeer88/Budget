@@ -10,6 +10,7 @@ A family Life App. The first module is **Budget**, rebuilt from our Google Sheet
 - **Month page:** Everyday spending and Fixed bills sit side by side, with Savings banks (and goals) across the full width below; phones stack them in that order. Click or tap any category row to show only its transactions in the list below (the page scrolls down to it). **Show all**, or clicking the row again, brings everything back, and the pick stays when you change months.
 - **Month end:** enter what's actually in each account. The app compares the cash you hold against what the cash-only banks promise and what's held for next month, and shows **short / over**.
 - **Import:** bank/card statements (CSV or Excel) with auto-categorization that learns as you go and duplicate detection; old yearly budget sheets (.xlsx) for history.
+- **Log** (Month page, Everyday spending): Electric, Gas and Water each have a small **Log** button (on phones, just under the amount). Type a bill amount and press **Add** (or Enter): it's added to that line for the month on screen right away, and listed under Transactions as "Electric bill" (or Gas, Water bill), where × removes it. A bill logged here and also imported from a bank statement would count twice, so leave it out of the import. The rows are found by name (`src/modules/budget/lib/utilities.ts`).
 
 ## Tasks: how it works
 A shared to-do list for both of us, separate from the budget.

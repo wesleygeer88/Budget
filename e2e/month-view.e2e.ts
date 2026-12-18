@@ -154,6 +154,28 @@ test('Changing a transaction category in the list still works while a category i
   await expect(txnRows(page).filter({ hasText: 'Fresh Foods' })).toHaveCount(1)
 })
 
+test('Pressing Log on Electric, Gas or Water does not change the filter', async ({ page, request, isMobile }) => {
+  // e2e/fixtures/month.json: Electric, Gas and Water (with Log buttons) and Groceries, nothing spent yet.
+  await loadBudget(request, 'month')
+  await page.goto('/budget/month')
+  const electric = row(everyday(page), 'Electric')
+  await press(electric.getByRole('button', { name: 'Log Electric' }), isMobile)
+  const amount = page.getByRole('textbox', { name: 'Amount for Electric' })
+  await expect(amount).toBeFocused()
+  await amount.fill('84.12')
+  await press(page.getByRole('button', { name: 'Add', exact: true }), isMobile)
+  await expect(amount).toHaveCount(0)
+  await expect(electric).toContainText('$84.12 / $100.00')
+  await expect(page.locator('tr.picked')).toHaveCount(0)
+  await expect(transactions(page).locator('.txn-filter')).toHaveCount(0)
+
+  // The rest of the row still picks Electric.
+  await press(electric.getByRole('cell').first(), isMobile)
+  await expect(electric).toHaveAttribute('aria-current', 'true')
+  await expect(txnRows(page)).toHaveCount(1)
+  await expect(txnRows(page).first()).toContainText('Electric bill')
+})
+
 test('The Month page buttons still work', async ({ page, isMobile }) => {
   await open(page)
 

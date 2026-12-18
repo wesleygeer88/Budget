@@ -94,6 +94,29 @@ export function totalsFromTxns(txns: Txn[]): MonthTotal[] {
   return [...map.values()]
 }
 
+/**
+ * Monthly totals with some new transactions counted in. The app uses this to show a new entry in the
+ * figures at once; the server's totals replace it when they arrive. Doesn't change `totals`.
+ */
+export function addToTotals(totals: MonthTotal[], txns: Txn[]): MonthTotal[] {
+  if (!txns.length) return totals
+  const key = (month: MonthKey, kind: Txn['kind'], categoryId?: string) => `${month}|${kind}|${categoryId ?? ''}`
+  const next = [...totals]
+  const at = new Map(next.map((r, i) => [key(r.month, r.kind, r.categoryId), i]))
+  for (const t of txns) {
+    const month = monthOf(t.date)
+    const k = key(month, t.kind, t.categoryId)
+    const i = at.get(k)
+    if (i === undefined) {
+      at.set(k, next.length)
+      next.push({ month, kind: t.kind, ...(t.categoryId ? { categoryId: t.categoryId } : {}), total: round2(t.amount), count: 1 })
+    } else {
+      next[i] = { ...next[i], total: round2(next[i].total + t.amount), count: next[i].count + 1 }
+    }
+  }
+  return next
+}
+
 interface MonthIndex {
   /** Expense total and count per category ('' = none). */
   expense: Map<string, { total: number; count: number }>
