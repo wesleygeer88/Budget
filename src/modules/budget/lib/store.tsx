@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Account, BudgetData, BudgetSettings, Category, Ledger, MonthClose, MonthKey, Rule, Txn } from './model'
 import { defaultData } from './defaults'
 import { learnRule } from './rules'
-import { monthOf } from './calc'
+import { addToTotals, monthOf } from './calc'
 
 /**
  * Budget data lives on the server (/api/budget, one database row per transaction, category, account...).
@@ -219,6 +219,8 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
           const add = txns.filter((t) => monthOf(t.date) === m)
           return add.length ? sortTxns([...l, ...add]) : l
         })
+        // Count them into the figures right away; the server's totals replace these once it answers.
+        setData((d) => (d ? { ...d, totals: addToTotals(d.totals, txns) } : d))
         const newRules = rules ? changedRules(data.rules, rules) : []
         if (rules) setRules(rules)
         void send('POST', '/txns', { txns, rules: newRules }, true)

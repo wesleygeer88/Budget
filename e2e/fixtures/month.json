@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "settings": { "startMonth": "2025-01", "members": [] },
+  "categories": [
+    { "id": "fixed-rent", "name": "Rent", "kind": "fixed", "amount": 1000 },
+    { "id": "semi-electric", "name": "Electric", "kind": "semi", "amount": 100 },
+    { "id": "semi-gas", "name": "Gas", "kind": "semi", "amount": 150 },
+    { "id": "semi-water", "name": "Water", "kind": "semi", "amount": 50 },
+    { "id": "semi-groceries", "name": "Groceries", "kind": "semi", "amount": 500 },
+    { "id": "bank-travel", "name": "Travel", "kind": "bank", "sharePct": 20, "needsCash": true, "cap": 2000 },
+    { "id": "bank-leftovers", "name": "Leftovers", "kind": "bank", "isDefault": true, "needsCash": true },
+    { "id": "income-pay", "name": "Paycheck", "kind": "income" }
+  ],
+  "accounts": [{ "id": "acct-checking", "name": "Checking", "kind": "cash" }],
+  "txns": [],
+  "closes": [],
+  "rules": []
+}

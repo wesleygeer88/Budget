@@ -129,3 +129,43 @@ describe('empty months', () => {
     expect(balancesAt(d, '2027-06').get('vacation')).toBe(950)
   })
 })
+
+import { addToTotals } from './calc'
+describe('addToTotals', () => {
+  const base = totalsFromTxns([t('2027-01-03', 400, 'groceries'), t('2027-01-05', 600, 'tithing')])
+
+  it('adds a new entry to its month and category at once', () => {
+    const next = addToTotals(base, [t('2027-01-10', 84.12, 'groceries')])
+    const g = next.find((r) => r.month === '2027-01' && r.kind === 'expense' && r.categoryId === 'groceries')!
+    expect(g.total).toBe(484.12)
+    expect(g.count).toBe(2)
+  })
+
+  it('starts a new total for a month or category that had none, and keeps income and uncategorized apart', () => {
+    const next = addToTotals(base, [
+      t('2027-02-01', 50, 'groceries'),
+      t('2027-01-20', 4000, 'pay', 'income'),
+      t('2027-01-21', 12, undefined),
+    ])
+    expect(next).toHaveLength(base.length + 3)
+    expect(next.find((r) => r.month === '2027-02')).toMatchObject({ kind: 'expense', categoryId: 'groceries', total: 50, count: 1 })
+    expect(next.find((r) => r.kind === 'income')).toMatchObject({ month: '2027-01', total: 4000 })
+    expect(next.find((r) => r.kind === 'expense' && !r.categoryId)).toMatchObject({ total: 12, count: 1 })
+  })
+
+  it('leaves the totals it was given untouched', () => {
+    const copy = JSON.parse(JSON.stringify(base))
+    addToTotals(base, [t('2027-01-10', 84.12, 'groceries')])
+    expect(base).toEqual(copy)
+    expect(addToTotals(base, [])).toBe(base)
+  })
+
+  it('gives the same month figures as totals counted from scratch', () => {
+    const before = [t('2026-12-15', 5000, 'pay', 'income'), t('2027-01-03', 400, 'groceries'), t('2027-01-05', 600, 'tithing')]
+    const added = [t('2027-01-10', 84.12, 'groceries'), t('2027-01-11', 100, 'vacation'), t('2027-01-12', -20, 'groceries')]
+    const d = data(before)
+    const quick = monthSummaryBooks({ ...d, totals: addToTotals(totalsFromTxns(before), added) }, '2027-01')
+    const full = monthSummaryBooks({ ...d, totals: totalsFromTxns([...before, ...added]) }, '2027-01')
+    expect(quick).toEqual(full)
+  })
+})
