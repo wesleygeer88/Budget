@@ -39,9 +39,31 @@ test('Each bank shows its amount next to its name, in setup order', async ({ pag
     await expect(row.locator('.bar-amount')).toHaveText(amount)
     await expect(row.locator('.bar-meta')).toContainText(meta)
   }
-  // Below-zero banks get a red bar going left; the others a green bar going right.
-  await expect(rows.nth(0).locator('.bar-fill.neg')).toBeVisible()
-  await expect(rows.nth(1).locator('.bar-fill.pos')).toBeVisible()
+})
+
+test('Every bar is the same size and fills to how full the bank is', async ({ page }) => {
+  await page.goto('/budget/banks')
+  const rows = page.getByRole('list', { name: 'Savings bank balances' }).getByRole('listitem')
+  await expect(rows).toHaveCount(4)
+
+  // Home repairs is below zero: an empty red bar.
+  await expect(rows.nth(0).locator('.bar-track.below')).toBeVisible()
+  await expect(rows.nth(0).locator('.bar-fill')).toHaveCount(0)
+
+  // Travel has 500 of 2,000: a quarter full.
+  const track = await rows.nth(1).locator('.bar-track').boundingBox()
+  const fill = await rows.nth(1).locator('.bar-fill').boundingBox()
+  expect(track && fill).toBeTruthy()
+  expect(fill!.width / track!.width).toBeCloseTo(0.25, 2)
+
+  // Fun money has no full size, so no bar.
+  await expect(rows.nth(2).locator('.bar-track')).toHaveCount(0)
+  await expect(rows.nth(2).locator('.bar-meta')).toContainText('no full size')
+
+  // All bars on the page (banks and goals) are the same width.
+  const widths = await page.locator('.bar-track').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)))
+  expect(widths.length).toBe(3) // Home repairs, Travel and the New car goal
+  expect(new Set(widths).size).toBe(1)
 })
 
 test('Pointing at or tapping a bank shows its details', async ({ page, isMobile }) => {
