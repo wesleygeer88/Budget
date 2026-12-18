@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 import { bad, DATE, ID, json, MONTH, notFound, now, readJson, type Json, type ModuleApi } from './http'
+import { readReceipt } from './receiptAi'
 
 /**
  * Budget API under /api/budget. Each transaction, category, account, rule and month-end close is its own row
@@ -361,9 +362,16 @@ function replaceAll(db: D1Database, data: Json, who: string | null): D1PreparedS
 
 // ---------- router ----------
 
-export const budgetApi: ModuleApi = async (req, db, who, path) => {
+export const budgetApi: ModuleApi = async (req, db, who, path, env) => {
   const method = req.method
   const url = new URL(req.url)
+
+  // Read a receipt photo or PDF. Returns what it says; nothing is saved until the person confirms.
+  if (path === '/receipt' && method === 'POST') {
+    const body = await readJson(req, 21_000_000)
+    if (body instanceof Response) return body
+    return readReceipt(body, db, env?.ANTHROPIC_API_KEY)
+  }
 
   if (path === '' && method === 'GET') return json(await loadBooks(db))
 
