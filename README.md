@@ -60,4 +60,9 @@ npm install
 npm start      # full app + local database at http://localhost:8787
 npm run dev    # front end only (no data; use npm start for the full app)
 npm test
+npm run e2e    # browser checks (Playwright): builds the app, runs it on a throwaway local database, clicks through pages
 ```
+
+Every pull request runs the unit tests, the build and the browser checks on GitHub (`.github/workflows/ci.yml`).
+Any change to what you see on a page comes with a browser check in `e2e/` that the page loads and its main buttons work.
+Browser checks load made-up data from `e2e/fixtures/`, never real budget data.

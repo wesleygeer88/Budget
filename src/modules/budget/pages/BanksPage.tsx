@@ -63,7 +63,7 @@ export function BanksPage() {
       name: g.name,
       meta: (
         <>
-          {money0(target)} {due} · <span className={done || status === 'on track' ? 'pos' : ''}>{status}</span>
+          of {money0(target)} {due} · <span className={done || status === 'on track' ? 'pos' : ''}>{status}</span>
         </>
       ),
       value: v,
