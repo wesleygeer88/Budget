@@ -44,14 +44,26 @@ export function guessMapping(rows: Cell[][]): Mapping {
   const debit = find((h) => has(h, 'debit', 'withdraw', 'outflow'))
   const credit = find((h) => has(h, 'credit', 'deposit', 'inflow'))
   const split = amount < 0 && (debit >= 0 || credit >= 0)
+  const amountCol = split ? -1 : amount >= 0 ? amount : 2
+  // Bank downloads show spending as negative; most card downloads show purchases as positive and
+  // payments/refunds as negative. Whichever sign most rows have is the spending.
+  let pos = 0
+  let neg = 0
+  if (amountCol >= 0) {
+    for (const r of rows.slice(headerRow + 1)) {
+      const a = parseAmount(r[amountCol] ?? null)
+      if (a !== null && a > 0) pos++
+      else if (a !== null && a < 0) neg++
+    }
+  }
   return {
     headerRow,
     date,
     description: description >= 0 ? description : 1,
-    amount: split ? -1 : amount >= 0 ? amount : 2,
+    amount: amountCol,
     debit,
     credit,
-    negativeIsSpending: true,
+    negativeIsSpending: !(pos > neg),
   }
 }
 

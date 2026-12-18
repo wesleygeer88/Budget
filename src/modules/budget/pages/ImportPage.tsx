@@ -7,6 +7,7 @@ import { newId } from '../lib/id'
 import { money, shortDate } from '../lib/format'
 import type { Txn, TxnKind } from '../lib/model'
 import { Card, CategorySelect } from '../components/ui'
+import { ReceiptImport } from '../components/ReceiptImport'
 
 interface Row {
   key: number
@@ -24,19 +25,19 @@ export function ImportPage() {
   return (
     <div className="page">
       <h1>Import</h1>
-      <StatementImport />
-      <LegacyImportCard />
-      <Card title="Receipts">
-        <p className="muted">
-          Coming next: snap a receipt and have it read the store, total and date for you. That needs the shared online
-          version of the app, which is the next step after v1.
-        </p>
+      <Card title="Receipt">
+        <ReceiptImport />
       </Card>
+      <Card title="Bank or card statement">
+        <StatementImport />
+      </Card>
+      <LegacyImportCard />
     </div>
   )
 }
 
-function StatementImport() {
+/** Card/bank statement import. Used on the Import page and in the Import dialog. */
+export function StatementImport({ bare = false }: { bare?: boolean }) {
   const { data, addTxns, fetchTxns } = useBudget()
   const [fileName, setFileName] = useState('')
   const [table, setTable] = useState<Cell[][] | null>(null)
@@ -138,7 +139,7 @@ function StatementImport() {
     )
 
   return (
-    <Card title="Bank or card statement">
+    <div className={bare ? 'statement-import' : ''}>
       <p className="muted">Download a CSV or Excel file from your bank or card website and drop it here. You review everything before it's added.</p>
       <input type="file" accept=".csv,.xlsx,.xls,text/csv" onChange={(e) => onFile(e.target.files?.[0])} />
       {error && <p className="neg">{error}</p>}
@@ -226,7 +227,7 @@ function StatementImport() {
           )}
         </>
       )}
-    </Card>
+    </div>
   )
 }
 

@@ -4,6 +4,7 @@ import { activeMonths, currentMonth, monthSummary, needsCategory, nextMonth, pre
 import { money, monthLabel, shortDate } from '../lib/format'
 import { Card, CategorySelect, Meter, Signed, Stat } from '../components/ui'
 import { QuickAdd } from '../components/QuickAdd'
+import { ImportDialog } from '../components/ImportDialog'
 
 export function MonthPage() {
   const { data, categorize, deleteTxns } = useBudget()
@@ -16,6 +17,7 @@ export function MonthPage() {
   })
   const monthTxns = useMonthTxns(month)
   const [adding, setAdding] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [filter, setFilter] = useState('')
   const s = useMemo(() => monthSummary(data, month), [data, month])
 
@@ -38,9 +40,14 @@ export function MonthPage() {
             ›
           </button>
         </div>
-        <button className="primary add-txn" onClick={() => setAdding(true)}>
-          + Add transaction
-        </button>
+        <div className="month-actions">
+          <button className="import-btn" onClick={() => setImporting(true)}>
+            Import
+          </button>
+          <button className="primary add-txn" onClick={() => setAdding(true)}>
+            + Add transaction
+          </button>
+        </div>
       </div>
 
       <div className="stats">
@@ -185,6 +192,7 @@ export function MonthPage() {
       <button className="fab" onClick={() => setAdding(true)} aria-label="Add transaction">
         +
       </button>
+      {importing && <ImportDialog onClose={() => setImporting(false)} />}
       {adding && <QuickAdd onClose={() => setAdding(false)} defaultDate={month === currentMonth() ? undefined : `${month}-01`} />}
     </div>
   )

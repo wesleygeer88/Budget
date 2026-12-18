@@ -199,3 +199,33 @@ table.history tr.em td { font-weight: 600; }
   .bar-key .bar-head { display: none; }
   .bar-zero { top: 0; bottom: 0; }
 }
+
+/* Import button + dialog (receipt or statement) */
+.month-actions { display: flex; gap: 8px; align-items: center; }
+.import-btn { font-weight: 600; }
+.import-sheet { max-height: 92vh; overflow-y: auto; }
+.import-head { display: flex; align-items: center; gap: 8px; }
+.import-head .import-title { display: block; flex: 1; }
+.import-head button.icon { font-size: 24px; }
+.import-choices { display: grid; gap: 10px; }
+.import-choice {
+  display: grid; grid-template-columns: 40px 1fr; grid-template-rows: auto auto; column-gap: 12px; text-align: left;
+  justify-content: stretch; padding: 14px; border-radius: 12px;
+}
+.import-choice:hover { border-color: var(--accent); }
+.import-choice .import-icon { grid-row: span 2; font-size: 28px; align-self: center; }
+.import-choice .muted { font-size: 13px; }
+.file-pick { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 8px; padding: 10px 14px; font-weight: 600; background: var(--accent); color: var(--on-accent); margin-top: 8px; }
+.file-pick input { display: none; }
+.receipt-reading { display: flex; gap: 12px; align-items: center; }
+.receipt-review { display: grid; gap: 12px; }
+.receipt-thumb { max-width: 100%; max-height: 220px; border-radius: 8px; border: 1px solid var(--border); object-fit: contain; }
+.receipt-reading .receipt-thumb { max-height: 120px; }
+.receipt-items li { grid-template-areas: "desc desc amt" "cat cat cat"; }
+.warn-box { background: color-mix(in srgb, var(--warn) 18%, transparent); border: 1px solid var(--warn); border-radius: 8px; padding: 8px 10px; font-size: 13px; margin: 0; }
+@media (min-width: 900px) {
+  .sheet.wide { max-width: 860px; }
+  .receipt-review:has(.receipt-thumb-link) { grid-template-columns: 220px 1fr; align-items: start; }
+  .receipt-review .receipt-thumb { max-height: 70vh; }
+  .receipt-items li { grid-template-columns: 1fr 100px 200px; grid-template-areas: "desc amt cat"; }
+}
