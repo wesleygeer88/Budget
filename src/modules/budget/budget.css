@@ -138,6 +138,68 @@ table.history tr.em td { font-weight: 600; }
 }
 .sheet button.ghost { font-size: 16px; }
 
+/* Banks & goals: one bar per row, its amount at the bar's end. --gl/--gr leave room for the amounts,
+   --z is where zero sits, --a/--b the bar's ends, --t the light track's end, --m the dashed marker (0..1). */
+.banks-summary { margin-bottom: 0; }
+.card-total { font-size: 16px; }
+.bar-list { display: flex; flex-direction: column; margin: 4px 0 2px; }
+.bar-row {
+  display: grid; grid-template-columns: minmax(140px, 250px) 1fr; column-gap: 16px; align-items: stretch;
+  padding: 7px 8px; margin: 0 -8px; border-radius: 8px; outline: none;
+}
+.bar-row:not(.bar-key):hover, .bar-row:focus-visible { background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.bar-row:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.bar-key { padding-top: 0; padding-bottom: 2px; }
+.bar-name { font-size: 14px; font-weight: 500; }
+.bar-meta { font-size: 12px; color: var(--muted); margin-top: 1px; }
+.bar-plot {
+  --px: calc(100% - var(--gl) - var(--gr));
+  position: relative; min-height: 26px; font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.bar-key .bar-plot { min-height: 16px; color: var(--muted); font-size: 11px; }
+.bar-key-neg, .bar-key-pos { position: absolute; bottom: 0; white-space: nowrap; }
+.bar-key-neg { right: calc(var(--gr) + var(--px) * (1 - var(--z)) + 6px); }
+.bar-key-pos { left: calc(var(--gl) + var(--px) * var(--z) + 6px); }
+.bar-zero {
+  position: absolute; top: -7px; bottom: -7px; width: 1px;
+  left: calc(var(--gl) + var(--px) * var(--z)); background: color-mix(in srgb, var(--fg) 30%, transparent);
+}
+.bar-track, .bar-fill { position: absolute; top: 50%; height: 18px; transform: translateY(-50%); }
+.bar-track {
+  left: calc(var(--gl) + var(--px) * var(--z)); width: calc(var(--px) * (var(--t) - var(--z)));
+  background: color-mix(in srgb, var(--good) 16%, var(--surface)); border-radius: 0 4px 4px 0;
+}
+.bar-fill.pos {
+  left: calc(var(--gl) + var(--px) * var(--z)); width: max(2px, calc(var(--px) * (var(--b) - var(--z))));
+  background: var(--good); border-radius: 0 4px 4px 0;
+}
+.bar-fill.neg {
+  right: calc(var(--gr) + var(--px) * (1 - var(--z))); width: max(2px, calc(var(--px) * (var(--z) - var(--a))));
+  background: var(--bad); border-radius: 4px 0 0 4px;
+}
+.bar-marker {
+  position: absolute; top: 50%; height: 26px; transform: translateY(-50%);
+  left: calc(var(--gl) + var(--px) * var(--m)); border-left: 1.5px dashed var(--muted);
+}
+.bar-value { position: absolute; top: 50%; transform: translateY(-50%); white-space: nowrap; font-weight: 600; }
+.bar-value.to-right { left: calc(var(--gl) + var(--px) * var(--b) + 6px); }
+.bar-value.to-left { right: calc(var(--gr) + var(--px) * (1 - var(--a)) + 6px); }
+.bar-tip {
+  position: fixed; z-index: 30; transform: translate(-50%, -100%); pointer-events: none;
+  background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 8px 10px; font-size: 12px; min-width: 200px; max-width: 280px;
+}
+.bar-tip.below { transform: translate(-50%, 0); }
+.bar-tip dl { margin: 4px 0 0; display: grid; gap: 2px; }
+.bar-tip dl div { display: flex; justify-content: space-between; gap: 12px; }
+.bar-tip dt { color: var(--muted); }
+.bar-tip dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 599px) {
+  .bar-row { grid-template-columns: 1fr; row-gap: 4px; }
+  .bar-key .bar-head { display: none; }
+  .bar-zero { top: 0; bottom: 0; }
+}
+
 /* Import button + dialog (receipt or statement) */
 .month-actions { display: flex; gap: 8px; align-items: center; }
 .import-btn { font-weight: 600; }

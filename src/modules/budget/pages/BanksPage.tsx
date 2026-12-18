@@ -1,9 +1,13 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useBudget } from '../lib/store'
-import { balancesAt, currentMonth, goalExpected, prevMonth, reconcile } from '../lib/calc'
-import { money, monthLabel } from '../lib/format'
-import { Card, Meter, Signed, Stat } from '../components/ui'
+import { balancesAt, currentMonth, goalExpected, goalMonthly, prevMonth, reconcile } from '../lib/calc'
+import { money, money0, monthLabel } from '../lib/format'
+import { Card, Signed, Stat } from '../components/ui'
+import { BarList, type BarItem } from '../components/BarList'
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+const shortMonth = (m: string) => monthLabel(m, { month: 'short', year: 'numeric' })
 
 export function BanksPage() {
   const { data } = useBudget()
@@ -15,12 +19,79 @@ export function BanksPage() {
 
   const banks = data.categories.filter((c) => c.kind === 'bank' && !c.archived)
   const goals = data.categories.filter((c) => c.kind === 'goal' && !c.archived)
-  const total = [...banks, ...goals].reduce((s, c) => s + (bal.get(c.id) ?? 0), 0)
+  const balance = (id: string) => bal.get(id) ?? 0
+  const banksTotal = round2(banks.reduce((s, c) => s + balance(c.id), 0))
+  const goalsTotal = round2(goals.reduce((s, c) => s + balance(c.id), 0))
+  const belowZero = banks.filter((c) => balance(c.id) < 0).length
+
+  const bankBars: BarItem[] = banks.map((b) => {
+    const v = balance(b.id)
+    const meta = [
+      b.needsCash ? 'Cash' : 'Can invest',
+      b.isDefault ? 'gets leftovers' : null,
+      b.cap ? `full at ${money0(b.cap)}` : null,
+      b.cap && v > 0 ? `${Math.round((v / b.cap) * 100)}% full` : null,
+    ]
+    const details: [string, string][] = [['Balance', money(v)]]
+    if (b.cap) {
+      details.push(['Full at', money(b.cap)])
+      details.push(v < b.cap ? ['To fill', money(b.cap - v)] : ['Over full by', money(v - b.cap)])
+    }
+    details.push(['Share of leftovers', `${b.sharePct ?? 0}% a month`])
+    if (b.isDefault) details.push(['Also gets', 'unassigned share and under/overspending'])
+    details.push(['Kept as', b.needsCash ? 'cash' : 'cash or investments'])
+    return { id: b.id, name: b.name, meta: meta.filter(Boolean).join(' · '), value: v, track: b.cap, details }
+  })
+
+  const goalBars: BarItem[] = goals.map((g) => {
+    const v = balance(g.id)
+    const target = g.target ?? 0
+    const expected = goalExpected(g, asOf)
+    const done = target > 0 && v + 0.5 >= target
+    const pastDue = !!g.endMonth && g.endMonth < asOf
+    const status = done ? 'reached' : v + 0.5 >= expected ? 'on track' : `${money0(expected - v)} behind`
+    const due = g.endMonth ? `by ${shortMonth(g.endMonth)}` : 'no end date'
+    const details: [string, string][] = [
+      ['Saved', money(v)],
+      ['Target', money(target)],
+    ]
+    if (!done && g.startMonth && g.endMonth) details.push(['Should have by now', money(expected)])
+    if (g.endMonth) details.push([pastDue ? 'Was due' : 'Due', monthLabel(g.endMonth)])
+    if (g.startMonth && g.endMonth) details.push(['Adds each month', money(goalMonthly(g))])
+    return {
+      id: g.id,
+      name: g.name,
+      meta: (
+        <>
+          {money0(target)} {due} · <span className={done || status === 'on track' ? 'pos' : ''}>{status}</span>
+        </>
+      ),
+      value: v,
+      track: target,
+      marker: !done && expected > 0 && expected < target ? expected : undefined,
+      details,
+    }
+  })
 
   return (
     <div className="page">
       <h1>Banks & goals</h1>
       <p className="muted">Balances through {monthLabel(asOf)}, including this month so far.</p>
+
+      <div className="stats banks-summary">
+        <Stat
+          label="Savings banks"
+          value={banksTotal}
+          tone={banksTotal < 0 ? 'bad' : 'neutral'}
+          hint={belowZero ? `${belowZero} of ${banks.length} below zero` : `${banks.length} banks`}
+        />
+        {goals.length > 0 && (
+          <>
+            <Stat label="Savings goals" value={goalsTotal} hint={`${goals.length} ${goals.length === 1 ? 'goal' : 'goals'}`} />
+            <Stat label="Banks and goals together" value={round2(banksTotal + goalsTotal)} hint="Everything set aside" />
+          </>
+        )}
+      </div>
 
       {rec ? (
         <Card title={`Cash check (${monthLabel(rec.month)} close)`} className={rec.cashShortOver < 0 ? 'attention' : ''}>
@@ -49,58 +120,26 @@ export function BanksPage() {
         </Card>
       )}
 
-      <Card title="Savings banks" action={<strong>{money(total)}</strong>}>
-        <table className="lines">
-          <tbody>
-            {banks.map((b) => {
-              const v = bal.get(b.id) ?? 0
-              return (
-                <tr key={b.id}>
-                  <td>
-                    {b.name}
-                    {b.isDefault && <span className="tag">default</span>}
-                    <span className={`tag ${b.needsCash ? 'cash' : 'inv'}`}>{b.needsCash ? 'cash' : 'can invest'}</span>
-                    {b.cap ? <Meter used={v} total={b.cap} /> : null}
-                  </td>
-                  <td className="num">
-                    <Signed value={v} />
-                    {b.cap ? <div className="muted small">{Math.round((v / b.cap) * 100)}% of {money(b.cap)}</div> : null}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+      <Card title="Savings banks" action={<strong className="card-total"><Signed value={banksTotal} /></strong>}>
+        {banks.length ? (
+          <>
+            <BarList items={bankBars} scale="shared" label="Savings bank balances" />
+            <p className="hint">
+              All banks share one scale. The light bar behind a bank is its full size. Point at or tap a bank for details.
+            </p>
+          </>
+        ) : (
+          <p className="muted">No banks yet. Add them in Setup.</p>
+        )}
       </Card>
 
       {goals.length > 0 && (
-        <Card title="Savings goals">
-          <table className="lines">
-            <tbody>
-              {goals.map((g) => {
-                const v = bal.get(g.id) ?? 0
-                const expected = goalExpected(g, asOf)
-                return (
-                  <tr key={g.id}>
-                    <td>
-                      {g.name}
-                      <Meter used={v} total={g.target ?? 0} />
-                      <div className="muted small">
-                        {g.endMonth ? `by ${monthLabel(g.endMonth, { month: 'short', year: 'numeric' })}` : 'no end date'}
-                        {' · '}
-                        {v + 0.5 >= expected ? 'on track' : `${money(expected - v)} behind`}
-                      </div>
-                    </td>
-                    <td className="num">
-                      {money(v)} <div className="muted small">of {money(g.target ?? 0)}</div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+        <Card title="Savings goals" action={<strong className="card-total"><Signed value={goalsTotal} /></strong>}>
+          <BarList items={goalBars} scale="row" label="Savings goal progress" />
+          <p className="hint">Each bar runs to the goal's target. The dashed line is where it should be by now.</p>
         </Card>
       )}
+
       {lastClose && lastClose.month < prevMonth(now) && (
         <p className="hint">Last close was {monthLabel(lastClose.month)}. Close newer months to keep the cash check current.</p>
       )}
