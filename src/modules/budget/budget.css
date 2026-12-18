@@ -138,8 +138,8 @@ table.history tr.em td { font-weight: 600; }
 }
 .sheet button.ghost { font-size: 16px; }
 
-/* Banks & goals: a row per bank (name, amount, then a bar), with lines between rows. Every bar is the
-   same width; --fill (0..1) is how much of its full size is saved, --m where a goal should be by now. */
+/* Banks & goals: a row per bank (name, amount, then a bar), with lines between rows. Every row has a gray
+   bar of the same width; --fill (0..1) is how much of it is green, --m where a goal should be by now. */
 .banks-summary { margin-bottom: 0; }
 .card-total { font-size: 16px; }
 .bar-list { display: flex; flex-direction: column; margin-top: 4px; }
@@ -152,9 +152,8 @@ table.history tr.em td { font-weight: 600; }
 .bar-meta { font-size: 12px; color: var(--muted); }
 .bar-track {
   position: relative; height: 18px; margin-top: 8px; border-radius: 4px;
-  background: color-mix(in srgb, var(--good) 16%, var(--surface));
+  background: var(--chip);
 }
-.bar-track.below { background: color-mix(in srgb, var(--bad) 22%, var(--surface)); }
 .bar-fill { position: absolute; inset: 0 auto 0 0; width: max(4px, calc(100% * var(--fill))); background: var(--good); border-radius: 4px; }
 .bar-marker { position: absolute; top: -4px; bottom: -4px; left: calc(100% * var(--m)); border-left: 1.5px dashed var(--muted); }
 .bar-tip {
