@@ -29,7 +29,7 @@ export function BanksPage() {
     const meta = [
       b.needsCash ? 'Cash' : 'Can invest',
       b.isDefault ? 'gets leftovers' : null,
-      b.cap ? `full at ${money0(b.cap)}` : null,
+      b.cap ? `full at ${money0(b.cap)}` : 'no full size',
       b.cap && v > 0 ? `${Math.round((v / b.cap) * 100)}% full` : null,
     ]
     const details: [string, string][] = [['Balance', money(v)]]
@@ -40,7 +40,7 @@ export function BanksPage() {
     details.push(['Share of leftovers', `${b.sharePct ?? 0}% a month`])
     if (b.isDefault) details.push(['Also gets', 'unassigned share and under/overspending'])
     details.push(['Kept as', b.needsCash ? 'cash' : 'cash or investments'])
-    return { id: b.id, name: b.name, meta: meta.filter(Boolean).join(' · '), value: v, track: b.cap, details }
+    return { id: b.id, name: b.name, meta: meta.filter(Boolean).join(' · '), value: v, full: b.cap, details }
   })
 
   const goalBars: BarItem[] = goals.map((g) => {
@@ -67,7 +67,7 @@ export function BanksPage() {
         </>
       ),
       value: v,
-      track: target,
+      full: target,
       marker: !done && expected > 0 && expected < target ? expected : undefined,
       details,
     }
@@ -123,9 +123,10 @@ export function BanksPage() {
       <Card title="Savings banks" action={<strong className="card-total"><Signed value={banksTotal} /></strong>}>
         {banks.length ? (
           <>
-            <BarList items={bankBars} scale="shared" label="Savings bank balances" />
+            <BarList items={bankBars} label="Savings bank balances" />
             <p className="hint">
-              All banks share one scale. The light bar behind a bank is its full size. Point at or tap a bank for details.
+              Each bar fills up as the bank gets closer to its full size. A red bar means the bank is below zero. Point at
+              or tap a bank for details.
             </p>
           </>
         ) : (
@@ -135,8 +136,8 @@ export function BanksPage() {
 
       {goals.length > 0 && (
         <Card title="Savings goals" action={<strong className="card-total"><Signed value={goalsTotal} /></strong>}>
-          <BarList items={goalBars} scale="row" label="Savings goal progress" />
-          <p className="hint">Each bar runs to the goal's target. The dashed line is where it should be by now.</p>
+          <BarList items={goalBars} label="Savings goal progress" />
+          <p className="hint">Each bar fills up toward the goal's target. The dashed line is where it should be by now.</p>
         </Card>
       )}
 
