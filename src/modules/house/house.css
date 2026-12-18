@@ -77,7 +77,7 @@ button.link { background: none; border: none; color: var(--accent); padding: 0; 
 .hs-msg.error { border-color: var(--bad); color: var(--bad); }
 .hs-msg img { display: block; max-width: 220px; max-height: 220px; border-radius: 8px; margin-bottom: 6px; }
 .hs-changes { list-style: none; margin: 6px 0 0; padding: 0; font-size: 13px; color: var(--good); }
-.hs-compose { position: sticky; bottom: 0; background: var(--bg); padding: 8px 0 12px; display: flex; flex-direction: column; gap: 6px; }
+.hs-compose { position: sticky; bottom: var(--bottom-bar, 0px); background: var(--bg); padding: 8px 0 12px; display: flex; flex-direction: column; gap: 6px; }
 .hs-compose-row { display: flex; gap: 8px; }
 .hs-photo-preview { display: flex; align-items: flex-start; gap: 4px; }
 .hs-photo-preview img { max-height: 90px; border-radius: 8px; }
@@ -86,7 +86,7 @@ button.link { background: none; border: none; color: var(--accent); padding: 0; 
 .hs-hits a:hover { background: var(--chip); }
 
 .hs-toast {
-  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--fg); color: var(--bg);
+  position: fixed; left: 50%; bottom: calc(24px + var(--bottom-bar, 0px)); transform: translateX(-50%); background: var(--fg); color: var(--bg);
   padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 40; box-shadow: 0 6px 20px rgba(0,0,0,.25);
 }
 

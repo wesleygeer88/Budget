@@ -98,7 +98,7 @@ table.history tr.group td { font-weight: 600; color: var(--muted); padding-top: 
 table.history tr.em td { font-weight: 600; }
 
 .fab {
-  position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
+  position: fixed; right: 16px; bottom: calc(16px + var(--bottom-bar, 0px));
   width: 56px; height: 56px; border-radius: 50%; font-size: 28px; background: var(--accent); color: var(--on-accent);
   border: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); z-index: 10;
 }

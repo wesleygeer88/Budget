@@ -69,8 +69,29 @@ body { margin: 0; background: var(--bg); color: var(--fg); }
 .sidebar a.nav-section.active { background: var(--chip); color: var(--fg); font-weight: 500; }
 .who { font-size: 12px; color: var(--muted); padding: 0 10px; overflow-wrap: anywhere; }
 .content { flex: 1; min-width: 0; padding: 24px 32px; max-width: 1200px; }
+/* Phone bottom bar for switching sections. --bottom-bar is the space it takes, so fixed things (buttons, toasts) sit above it. */
+:root { --bottom-bar: 0px; }
+.tabbar { display: none; }
 @media (max-width: 899px) {
+  :root { --bottom-bar: calc(58px + env(safe-area-inset-bottom)); }
+  html { -webkit-text-size-adjust: 100%; }
+  body { overscroll-behavior-y: none; }
   .shell { flex-direction: column; }
   .sidebar { display: none; }
-  .content { padding: 12px 16px; }
+  .content {
+    padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + var(--bottom-bar)) calc(16px + env(safe-area-inset-left));
+  }
+  .tabbar {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 15;
+    height: var(--bottom-bar); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background: var(--surface); border-top: 1px solid var(--border);
+  }
+  .tabbar a {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    color: var(--muted); text-decoration: none; font-size: 11px; font-weight: 500;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tabbar a.active { color: var(--accent); }
+  .tabbar-icon { font-size: 20px; line-height: 1; filter: grayscale(1); opacity: .65; }
+  .tabbar a.active .tabbar-icon { filter: none; opacity: 1; }
 }

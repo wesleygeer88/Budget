@@ -29,6 +29,12 @@ Guided routines for both of us: a routine is a short list of steps, each with it
 - Reminders show as a toast and a browser notification at the start time while the app is open in a tab.
 - Data: `routines`, `routine_steps`, `routine_runs` (one row per play), `routine_run_steps` (one row per step played) in `migrations/0004_routines.sql`; the API is `worker/routines.ts`; player and time logic in `src/modules/routines/lib/` (unit tested).
 
+## On our phones
+The app installs like a normal app (no app store). Open the app's address and sign in, then:
+- **iPhone (Safari):** Share button → **Add to Home Screen** → Add.
+- **Android (Chrome):** ⋮ menu → **Add to Home screen** → **Install**.
+It opens full screen with its own icon. On phones a bottom bar switches between sections; each section keeps its own tabs at the top. Install pieces: `public/manifest.webmanifest`, the icons in `public/`, and the tags in `index.html`.
+
 ## Stack
 - React + TypeScript (Vite) front end
 - Cloudflare Worker (`worker/`) serves the app and a small JSON API at `/api/*`

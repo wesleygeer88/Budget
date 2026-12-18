@@ -233,7 +233,7 @@ button.field-btn {
 .detail-side .pop-wrap { display: flex; }
 
 /* ---------- toasts ---------- */
-.toasts { position: fixed; left: 24px; bottom: 24px; z-index: 50; display: flex; flex-direction: column; gap: 8px; }
+.toasts { position: fixed; left: 24px; bottom: calc(24px + var(--bottom-bar, 0px)); z-index: 50; display: flex; flex-direction: column; gap: 8px; }
 .toast {
   display: flex; align-items: center; gap: 14px; background: #262624; color: #f2f2ef; padding: 10px 14px; border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); font-size: 14px;
