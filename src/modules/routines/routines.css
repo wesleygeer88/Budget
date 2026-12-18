@@ -290,6 +290,6 @@ button.rt-done:active { transform: scale(0.97); }
   .rt-step-actions { opacity: 1; }
   .rt-avg { display: none; }
   .rt-week { overflow-x: auto; grid-template-columns: 44px repeat(7, minmax(90px, 1fr)); }
-  .rt-mini { right: 12px; left: 12px; bottom: 12px; }
+  .rt-mini { right: 12px; left: 12px; bottom: calc(12px + var(--bottom-bar, 0px)); }
   .rt-notes { margin-left: 0; width: 100%; }
 }

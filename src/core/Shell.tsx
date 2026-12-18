@@ -63,6 +63,15 @@ function ShellLayout() {
         </nav>
         {email && <div className="who">{email}</div>}
       </aside>
+      {/* On phones the sidebar is hidden; this bottom bar switches sections (each section has its own top tabs). */}
+      <nav className="tabbar" aria-label="Sections">
+        {modules.map((m) => (
+          <NavLink key={m.id} to={m.path} className={isInside(pathname, m.path) ? 'active' : undefined}>
+            <span aria-hidden className="tabbar-icon">{m.icon}</span>
+            <span>{m.name}</span>
+          </NavLink>
+        ))}
+      </nav>
       <main className="content">
         <Routes>
           <Route path="/" element={<Navigate to={modules[0].path} replace />} />
