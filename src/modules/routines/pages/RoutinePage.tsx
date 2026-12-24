@@ -4,20 +4,22 @@ import { draggingId, hasMouse, setDragging, useDropTarget, useTouchDrag, type Dr
 import { useConfirm } from '../../../core/feedback'
 import { NotFound } from '../../../core/NotFound'
 import { Popover } from '../../../core/Popover'
+import { BreakDialog } from '../components/BreakDialog'
 import { ColorPicker, DaysPicker, EmojiButton, InlineText, colorOf } from '../components/bits'
 import { RunList } from '../components/Runs'
-import { completionRate, finishTime, runsFor, stepCount, streaks, totalSec } from '../lib/derive'
-import type { Step } from '../lib/model'
+import { breakNow, breaksOf, completionRate, daysOff, finishTime, runsFor, stepCount, streaks, totalSec } from '../lib/derive'
+import type { Routine, Step } from '../lib/model'
 import { useRoutines } from '../lib/store'
 import { STEP_LIBRARY } from '../lib/templates'
-import { describeDays, formatTime, humanDuration, parseDuration, shortDuration } from '../lib/time'
+import { addDays, describeDays, formatTime, humanDuration, parseDuration, shortDay, shortDuration } from '../lib/time'
 
 export function RoutinePage() {
   const { id } = useParams()
-  const { data, today, stepsOf, updateRoutine, deleteRoutine, restoreRoutine, duplicateRoutine, startRoutine, nameOf } = useRoutines()
+  const { data, today, stepsOf, updateRoutine, deleteRoutine, restoreRoutine, duplicateRoutine, startRoutine, nameOf, mine } = useRoutines()
   const navigate = useNavigate()
   const confirm = useConfirm()
   const [settings, setSettings] = useState(false)
+  const [breaking, setBreaking] = useState(false)
   const r = data.routines.find((x) => x.id === id)
   if (!r) {
     const gone = data.deleted.find((d) => d.id === id)
@@ -43,9 +45,12 @@ export function RoutinePage() {
   const steps = stepsOf(r.id)
   const total = totalSec(steps)
   const fin = finishTime(r, steps)
-  const runs = runsFor(data.runs, data.me)
-  const st = streaks(runs, r, today)
-  const rate = completionRate(runs, r, today)
+  // A routine that belongs to someone shows how it's going for them.
+  const who = r.owner ?? data.me
+  const runs = runsFor(data.runs, who)
+  const off = daysOff(breaksOf(data.breaks, r, who))
+  const st = streaks(runs, r, today, off)
+  const rate = completionRate(runs, r, addDays(today, -29), today, today, off)
   const recent = data.runs.filter((x) => x.routine_id === r.id).slice(0, 5)
   const schedule = describeDays(r.days_mask)
 
@@ -87,6 +92,11 @@ export function RoutinePage() {
         >
           Duplicate
         </button>
+        {mine(r) && (
+          <button type="button" className="small" onClick={() => setBreaking(true)}>
+            Take a break
+          </button>
+        )}
         <button type="button" className="small" onClick={() => updateRoutine(r.id, { archived: !r.archived })}>
           {r.archived ? 'Unarchive' : 'Archive'}
         </button>
@@ -94,6 +104,9 @@ export function RoutinePage() {
           Delete
         </button>
       </div>
+
+      <Breaks r={r} />
+      {breaking && <BreakDialog routine={r} onClose={() => setBreaking(false)} />}
 
       {settings && (
         <div className="card rt-settings">
@@ -115,11 +128,30 @@ export function RoutinePage() {
               <span>Start time</span>
               <input type="time" value={r.start_time ?? ''} onChange={(e) => updateRoutine(r.id, { start_time: e.target.value || null })} />
             </label>
-            <label className="rt-check">
-              <input type="checkbox" checked={r.remind} onChange={(e) => updateRoutine(r.id, { remind: e.target.checked })} disabled={!r.start_time} />
-              Remind me at the start time
+            <label className="rt-field">
+              <span>Reminder</span>
+              <select
+                value={r.remind ? r.remind_before : ''}
+                disabled={!r.start_time}
+                onChange={(e) => updateRoutine(r.id, e.target.value === '' ? { remind: false } : { remind: true, remind_before: Number(e.target.value) })}
+              >
+                <option value="">No reminder</option>
+                {[...new Set([0, 5, 10, 15, 30, 60, r.remind_before])]
+                  .sort((a, b) => a - b)
+                  .map((m) => (
+                    <option key={m} value={m}>
+                      {m ? `${humanDuration(m * 60)} before` : 'At the start time'}
+                    </option>
+                  ))}
+              </select>
             </label>
           </div>
+          <label className="rt-check">
+            <input type="checkbox" checked={r.auto_next} onChange={(e) => updateRoutine(r.id, { auto_next: e.target.checked })} />
+            <span>
+              Start the next step by itself when a step's time is up <span className="muted small">(otherwise it waits for ✓ Done)</span>
+            </span>
+          </label>
           <div className="rt-field-row">
             <label className="rt-field">
               <span>For</span>
@@ -173,6 +205,38 @@ export function RoutinePage() {
       )}
     </div>
   )
+}
+
+/** The break going on now, and days off still to come. */
+function Breaks({ r }: { r: Routine }) {
+  const { data, today, mine, nameOf, endBreak, cancelBreak } = useRoutines()
+  const list = breaksOf(data.breaks, r, r.owner ?? data.me).filter((b) => b.to_date >= today)
+  // Several can overlap: the one that lasts longest says it all.
+  const longest = breakNow(data.breaks, r, r.owner ?? data.me, today)
+  const planned = list.filter((b) => b.from_date > today && !(longest && b.to_date <= longest.to_date))
+  const coming = [...(longest ? [longest] : []), ...planned.sort((a, b) => a.from_date.localeCompare(b.from_date))]
+  return coming.map((b) => {
+    const now = b === longest
+    const oneDay = b.from_date === b.to_date
+    const text = !now
+      ? `Day${oneDay ? '' : 's'} off planned: ${shortDay(b.from_date)}${oneDay ? '' : ` to ${shortDay(b.to_date)}`}.`
+      : oneDay
+        ? 'Skipped today.'
+        : `On a break until ${shortDay(b.to_date)}.`
+    return (
+      <div key={b.id} className="rt-notice">
+        <span>
+          🌴 {!mine(r) && `${nameOf(r.owner)}: `}
+          {text}
+        </span>
+        {mine(r) && (
+          <button type="button" className="small" onClick={() => (now ? endBreak([r.id]) : cancelBreak(b.id))}>
+            {!now ? 'Call it off' : oneDay ? 'Do it today after all' : 'End the break'}
+          </button>
+        )}
+      </div>
+    )
+  })
 }
 
 function StepList({ routineId, steps }: { routineId: string; steps: Step[] }) {

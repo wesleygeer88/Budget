@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Routine, Step } from './model'
-import { addTime, aheadBy, backStep, completeStep, doLater, isFinished, jumpTo, pause, resume, runPayload, skipStep, startPlay, stepRemaining } from './player'
+import { addTime, aheadBy, backStep, catchUp, completeStep, doLater, follow, isFinished, jumpTo, pause, resume, runPayload, skipStep, startPlay, stepClock, stepRemaining } from './player'
 
 const routine = { id: 'r1', name: 'Morning', emoji: '☀️' } as Routine
 const step = (id: string, min: number): Step => ({ id, routine_id: 'r1', name: id, emoji: '', duration_sec: min * 60, notes: '', position: 0 })
@@ -101,5 +101,91 @@ describe('playing a routine', () => {
       ['stretch', 'not_reached', 40],
       ['shower', 'not_reached', 0],
     ])
+  })
+})
+
+describe('steps that follow each other by themselves', () => {
+  const auto = { ...routine, auto_next: true } as Routine
+  const names = (p: { queue: { name: string }[] }) => p.queue.map((q) => q.name)
+
+  it('waits for Done unless the routine is set to', () => {
+    const p = startPlay(routine, steps, 0)
+    expect(catchUp(p, s(1000))).toBe(p)
+  })
+  it('a step is done when its time is up, also when several went by at once', () => {
+    let p = startPlay(auto, steps, 0)
+    expect(catchUp(p, s(59))).toBe(p)
+    // The phone slept through the first two: each took exactly its time.
+    p = catchUp(p, s(400))
+    expect(names(p)).toEqual(['shower'])
+    expect(p.results.map((r) => r.actual_sec)).toEqual([60, 300])
+    expect(stepRemaining(p, s(400))).toBe(560)
+    p = catchUp(p, s(5000))
+    expect(isFinished(p)).toBe(true)
+    expect(runPayload(p, s(5000))).toMatchObject({ status: 'done', finished_at: new Date(s(960)).toISOString() })
+  })
+  it('stands still while paused', () => {
+    let p = pause(startPlay(auto, steps, 0), s(50))
+    expect(catchUp(p, s(500))).toBe(p)
+    p = resume(p, s(500))
+    expect(names(catchUp(p, s(509)))).toHaveLength(3)
+    expect(names(catchUp(p, s(511)))).toHaveLength(2)
+  })
+  it('a step gone back to waits for Done, or for the minutes added to it', () => {
+    let p = catchUp(startPlay(auto, steps, 0), s(70))
+    p = backStep(p, s(70))
+    expect(names(catchUp(p, s(100)))).toEqual(['water', 'stretch', 'shower'])
+    p = addTime(p, 60)
+    expect(names(catchUp(p, s(129)))[0]).toBe('water')
+    expect(names(catchUp(p, s(131)))[0]).toBe('stretch')
+  })
+  it('waits on a step without a time, which just counts up and is never behind', () => {
+    const p = startPlay(auto, [step('meditate', 0), step('water', 1)], 0)
+    expect(catchUp(p, s(500))).toBe(p)
+    expect(stepClock(p, s(500))).toEqual({ sec: 500, over: false, untimed: true })
+    expect(aheadBy(completeStep(p, s(500)), s(510))).toBe(0)
+    expect(stepClock(completeStep(p, s(500)), s(570))).toEqual({ sec: -10, over: true, untimed: false })
+  })
+  it('turned on while a step is over time: that one still waits', () => {
+    let p = follow(startPlay(routine, steps, 0), auto, steps, s(90))
+    expect(names(catchUp(p, s(100)))[0]).toBe('water')
+    p = completeStep(p, s(100))
+    expect(names(catchUp(p, s(401)))[0]).toBe('shower')
+    // And turned off again, everything waits.
+    p = follow(p, routine, steps, s(110))
+    expect(names(catchUp(p, s(401)))[0]).toBe('stretch')
+  })
+})
+
+describe('changing a routine while it plays', () => {
+  const names = (p: { queue: { name: string }[] }) => p.queue.map((q) => q.name)
+
+  it('nothing changed: the same run', () => {
+    const p = startPlay(routine, steps, 0)
+    expect(follow(p, routine, steps, s(5))).toBe(p)
+  })
+  it('new steps join in their place, deleted ones go, others move', () => {
+    const p = completeStep(startPlay(routine, steps, 0), s(30))
+    expect(names(p)).toEqual(['stretch', 'shower'])
+    expect(names(follow(p, routine, [steps[0], steps[1], step('floss', 2), steps[2], step('dress', 5)], s(40)))).toEqual(['stretch', 'floss', 'shower', 'dress'])
+    expect(names(follow(p, routine, [steps[0], steps[1]], s(40)))).toEqual(['stretch'])
+    const long = startPlay(routine, [...steps, step('dress', 5)], 0)
+    expect(names(follow(long, routine, [steps[0], step('dress', 5), steps[2], steps[1]], s(1)))).toEqual(['water', 'dress', 'shower', 'stretch'])
+  })
+  it('the step being done stays when it is deleted, and one put off stays last', () => {
+    const p = doLater(startPlay(routine, steps, 0), s(5))
+    expect(names(p)).toEqual(['stretch', 'shower', 'water'])
+    expect(names(follow(p, routine, [steps[0], steps[2]], s(6)))).toEqual(['stretch', 'shower', 'water'])
+  })
+  it('follows a new length, keeping the minutes added for this run', () => {
+    let p = addTime(startPlay(routine, steps, 0), 60)
+    p = follow(p, { ...routine, name: 'Early' }, [{ ...steps[0], duration_sec: 90, name: 'Drink water' }, steps[1], { ...steps[2], duration_sec: 300 }], s(5))
+    expect(p.routineName).toBe('Early')
+    expect(p.queue[0]).toMatchObject({ name: 'Drink water', planned_sec: 150 })
+    expect(p.queue[2].planned_sec).toBe(300)
+  })
+  it('playing one step only stays one step', () => {
+    const p = startPlay(routine, steps, 0, 'stretch')
+    expect(names(follow(p, routine, steps, s(5)))).toEqual(['stretch'])
   })
 })

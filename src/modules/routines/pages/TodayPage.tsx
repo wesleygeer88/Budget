@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Popover } from '../../../core/Popover'
+import { BreakDialog } from '../components/BreakDialog'
 import { colorOf } from '../components/bits'
-import { byTime, finishTime, runsFor, scheduledOn, stepCount, streaks, todayState, totalSec, type TodayState } from '../lib/derive'
-import type { Routine } from '../lib/model'
+import { breakNow, breaksOf, byTime, daysOff, finishTime, runsFor, scheduledOn, stepCount, streaks, todayState, totalSec, type TodayState } from '../lib/derive'
+import type { Break, Routine } from '../lib/model'
 import { useNow, useRoutines } from '../lib/store'
-import { formatTime, humanDuration, minutesOf } from '../lib/time'
+import { addDays, formatTime, humanDuration, minutesOf, shortDay } from '../lib/time'
 
 const STATE_LABEL: Record<TodayState, string> = {
   done: 'Done',
@@ -13,6 +15,7 @@ const STATE_LABEL: Record<TodayState, string> = {
   later: 'Later',
   missed: 'Missed',
   anytime: 'Any time',
+  off: 'Day off',
 }
 
 function NotifyPrompt() {
@@ -32,15 +35,22 @@ export function TodayPage() {
   const { data, today, stepsOf, startRoutine, mine, play } = useRoutines()
   const now = useNow(30000)
   const [everyone, setEveryone] = useState(false)
+  /** The break window: for one routine, or for all of them. */
+  const [breaking, setBreaking] = useState<Routine | 'all' | null>(null)
   const d = new Date(now)
   const nowMin = d.getHours() * 60 + d.getMinutes()
   const myRuns = runsFor(data.runs, data.me)
   const list = data.routines.filter((r) => !r.archived && (everyone || mine(r)))
   const todays = list.filter((r) => scheduledOn(r, today)).sort(byTime)
   const others = list.filter((r) => !scheduledOn(r, today)).sort(byTime)
-  const stateOf = (r: Routine) => todayState(r, stepsOf(r.id), everyone ? data.runs : myRuns, today, nowMin)
+  const breakOf = (r: Routine) => breakNow(data.breaks, r, r.owner ?? data.me, today)
+  const stateOf = (r: Routine) => todayState(r, stepsOf(r.id), everyone ? data.runs : myRuns, today, nowMin, !!breakOf(r))
   const next = todays.find((r) => ['now', 'later', 'partial', 'anytime'].includes(stateOf(r)))
   const doneCount = todays.filter((r) => stateOf(r) === 'done').length
+  // Days off aren't part of what's left to do, and go to the end of the list.
+  const off = todays.filter((r) => stateOf(r) === 'off')
+  const toDo = todays.length - off.length
+  const row = (r: Routine, state = stateOf(r)) => <RoutineRow key={r.id} r={r} state={state} away={breakOf(r)} onBreak={() => setBreaking(r)} />
 
   return (
     <div className="rt-page">
@@ -55,8 +65,26 @@ export function TodayPage() {
             Everyone's
           </button>
         </div>
+        {data.routines.length > 0 && (
+          <Popover button="⋯" className="icon" title="More" align="right">
+            {(close) => (
+              <div className="menu">
+                <button
+                  type="button"
+                  onClick={() => {
+                    close()
+                    setBreaking('all')
+                  }}
+                >
+                  🌴 Take a break from all my routines…
+                </button>
+              </div>
+            )}
+          </Popover>
+        )}
       </div>
       <NotifyPrompt />
+      <Away />
 
       {!data.routines.length ? (
         <div className="card rt-empty">
@@ -73,31 +101,56 @@ export function TodayPage() {
           {todays.length > 0 && (
             <section>
               <h2 className="rt-sub">
-                Scheduled today <span className="muted">{doneCount}/{todays.length} done</span>
+                Scheduled today{' '}
+                {toDo > 0 && (
+                  <span className="muted">
+                    {doneCount}/{toDo} done
+                  </span>
+                )}
               </h2>
-              <div className="rt-today-bar" aria-hidden>
-                <span style={{ width: `${(doneCount / todays.length) * 100}%` }} />
-              </div>
-              <ul className="rt-list">
-                {todays.map((r) => (
-                  <RoutineRow key={r.id} r={r} state={stateOf(r)} />
-                ))}
-              </ul>
+              {toDo > 0 && (
+                <div className="rt-today-bar" aria-hidden>
+                  <span style={{ width: `${(doneCount / toDo) * 100}%` }} />
+                </div>
+              )}
+              <ul className="rt-list">{[...todays.filter((r) => !off.includes(r)), ...off].map((r) => row(r))}</ul>
             </section>
           )}
           {others.length > 0 && (
             <section>
               <h2 className="rt-sub">Not scheduled today</h2>
-              <ul className="rt-list">
-                {others.map((r) => (
-                  <RoutineRow key={r.id} r={r} state={stateOf(r) === 'done' || stateOf(r) === 'partial' ? stateOf(r) : 'anytime'} />
-                ))}
-              </ul>
+              <ul className="rt-list">{others.map((r) => row(r, ['done', 'partial', 'off'].includes(stateOf(r)) ? stateOf(r) : 'anytime'))}</ul>
             </section>
           )}
           {!todays.length && <p className="muted">Nothing is scheduled for today. Pick days for a routine on its page, or start one any time.</p>}
         </>
       )}
+      {breaking && <BreakDialog routine={breaking === 'all' ? undefined : breaking} onClose={() => setBreaking(null)} />}
+    </div>
+  )
+}
+
+/** On a break of more than a day: from what, until when, and a way back. */
+function Away() {
+  const { data, today, mine, endBreak } = useRoutines()
+  const away = data.routines
+    .filter((r) => !r.archived && mine(r))
+    .flatMap((r) => {
+      const b = breakNow(data.breaks, r, data.me, today)
+      return b && b.from_date !== b.to_date ? [{ r, b }] : []
+    })
+  if (!away.length) return null
+  const names = away.length > 3 ? `${away.length} routines` : away.map((x) => x.r.name).join(away.length === 2 ? ' and ' : ', ')
+  const until = away[0].b.to_date
+  return (
+    <div className="rt-notice">
+      <span>
+        🌴 On a break from {names}
+        {away.every((x) => x.b.to_date === until) && `, back ${shortDay(addDays(until, 1))}`}.
+      </span>
+      <button type="button" className="small" onClick={() => endBreak(away.map((x) => x.r.id))}>
+        End the break
+      </button>
     </div>
   )
 }
@@ -106,7 +159,7 @@ function UpNext({ routine: r, state, nowMin, onStart }: { routine: Routine; stat
   const { stepsOf, data, today } = useRoutines()
   const steps = stepsOf(r.id)
   const fin = finishTime(r, steps)
-  const st = streaks(runsFor(data.runs, data.me), r, today)
+  const st = streaks(runsFor(data.runs, data.me), r, today, daysOff(breaksOf(data.breaks, r, data.me)))
   let when = 'Whenever you are ready'
   if (r.start_time) {
     const diff = minutesOf(r.start_time) - nowMin
@@ -134,9 +187,11 @@ function UpNext({ routine: r, state, nowMin, onStart }: { routine: Routine; stat
   )
 }
 
-function RoutineRow({ r, state }: { r: Routine; state: TodayState }) {
-  const { stepsOf, startRoutine, nameOf } = useRoutines()
+function RoutineRow({ r, state, away, onBreak }: { r: Routine; state: TodayState; away?: Break; onBreak(): void }) {
+  const { stepsOf, startRoutine, nameOf, mine, today, takeBreak, endBreak } = useRoutines()
   const steps = stepsOf(r.id)
+  const skipped = away && away.from_date === away.to_date
+  const label = state === 'done' ? '✓ Done' : state === 'off' ? (skipped ? 'Skipped' : 'On a break') : STATE_LABEL[state]
   return (
     <li className={`rt-row state-${state}`} style={{ ['--rt-color' as string]: colorOf(r.color) }}>
       <span className="rt-row-time">{r.start_time ? formatTime(r.start_time) : '—'}</span>
@@ -144,14 +199,38 @@ function RoutineRow({ r, state }: { r: Routine; state: TodayState }) {
       <Link to={`/routines/r/${r.id}`} className="rt-row-main">
         <span className="rt-row-name">{r.name}</span>
         <span className="muted small">
+          {r.start_time && <span className="rt-row-at">{formatTime(r.start_time)} · </span>}
           {stepCount(steps.length)} · {humanDuration(totalSec(steps))}
           {r.owner && <> · {nameOf(r.owner)}</>}
         </span>
       </Link>
-      <span className={`rt-state ${state}`}>{state === 'done' ? '✓ Done' : STATE_LABEL[state]}</span>
+      <span className={`rt-state ${state}`}>{label}</span>
       <button type="button" className="small rt-play" onClick={() => startRoutine(r.id)} disabled={!steps.length} title="Start">
         ▶
       </button>
+      {mine(r) && (
+        <Popover button="⋯" className="icon" title={`More for ${r.name}`} align="right">
+          {(close) => {
+            const item = (text: string, run: () => void) => (
+              <button
+                type="button"
+                onClick={() => {
+                  close()
+                  run()
+                }}
+              >
+                {text}
+              </button>
+            )
+            return (
+              <div className="menu">
+                {away ? item(skipped ? 'Do it today after all' : 'End the break', () => endBreak([r.id])) : state !== 'done' && item('Skip today', () => takeBreak([r.id], today, today))}
+                {item('Take a break…', onBreak)}
+              </div>
+            )
+          }}
+        </Popover>
+      )}
     </li>
   )
 }

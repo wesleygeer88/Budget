@@ -219,7 +219,7 @@ situation('A17', 'On Android, Back closes the window on top, not the page', 'pho
           if (all.includes(this)) all.splice(all.indexOf(this), 1)
         }
       },
-      pressBack: () => (all.length ? void all[all.length - 1].dispatchEvent(new Event('cancel', { cancelable: true })) : history.back()),
+      pressBack: () => (all.length ? void all[all.length - 1].dispatchEvent(new Event('cancel', { cancelable: true })) : void setTimeout(() => history.back())),
     })
   })
   const back = () => page.evaluate(() => (window as unknown as { pressBack(): void }).pressBack())

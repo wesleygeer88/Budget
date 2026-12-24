@@ -1,7 +1,7 @@
 # Real-life situations
 
 Things W and Allie would really do in the app, each one an automatic browser check with made-up data (`e2e/situations/`).
-**180 situations: 180 work now. 128 of them were tried on the app as it was, and 63 of those worked.**
+**189 situations: 189 work now. 128 of them were tried on the app as it was, and 63 of those worked.**
 
 "First time" is how it went on the app as it was when the situation was written ("new" came with the change that made it
 work). "Not yet" is a bug to fix or a feature to build (`e2e/situations/not-yet.ts`); everything marked "works" is checked again on
@@ -154,6 +154,15 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | R21 | A bedtime routine that runs past midnight counts for the evening it began | computer | works | works |
 | R22 | Deleted a step by mistake: Undo | computer and phone | failed | works |
 | R23 | Look something up in the middle of a routine: the player makes room and keeps counting | computer | new | works |
+| R24 | It pours: skip the walk today without breaking the streak, then go after all | computer and phone | new | works |
+| R25 | A week away: a break from every routine, no reminders, and back a day early | computer and phone | new | works |
+| R26 | Hands full: the next step starts by itself, even after the phone slept | computer and phone | new | works |
+| R27 | Sounds halfway and the name of each step out loud, kept for next time | computer and phone | new | works |
+| R28 | A step was forgotten: change the routine while it plays | computer and phone | new | works |
+| R29 | The shower took twice as long: change the plan as soon as the routine is done | computer and phone | new | works |
+| R30 | A heads-up 10 minutes before the bedtime routine | computer and phone | new | works |
+| R31 | Did this week go better than last week? Stats for 7 days, 28 days or a year | computer and phone | new | works |
+| R32 | A routine that is Ann's shows Ann's streak, whoever looks at it | computer | new | works |
 
 ## House
 

@@ -24,7 +24,9 @@ export function Popover({
     const onDown = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false)
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
+      // Only this panel closes, not what's behind it too.
       e.stopPropagation()
+      e.preventDefault()
       setOpen(false)
     }
     document.addEventListener('mousedown', onDown)
@@ -41,7 +43,10 @@ export function Popover({
     const wide = document.documentElement.clientWidth
     const over = box.right > wide - 8 ? wide - 8 - box.right : box.left < 8 ? 8 - box.left : 0
     if (over) panel.current.style.transform = `translateX(${over}px)`
-    if (box.bottom > window.innerHeight - 8 && ref.current.getBoundingClientRect().top > box.height + 12) panel.current.classList.add('up')
+    // On a phone the bar with the sections covers the bottom.
+    const bar = document.querySelector('.tabbar')?.getBoundingClientRect()
+    const floor = bar?.height ? bar.top : window.innerHeight
+    if (box.bottom > floor - 8 && ref.current.getBoundingClientRect().top > box.height + 12) panel.current.classList.add('up')
   }, [open])
   return (
     <span className="pop-wrap" ref={ref}>

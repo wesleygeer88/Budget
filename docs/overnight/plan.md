@@ -18,7 +18,8 @@ tests, Help, What's new and notes; merge when both checks are green.
 - [x] Tasks: board view, sorting and grouping, deadlines
 - [x] Budget: Split, Move money, Transactions page, a page per bank, links from History, own order of categories
 - [x] Search over the whole app (Ctrl+K), Android's Back button, shortcuts on the app's icon
-- [ ] Routines features
+- [x] Routines: days off, steps that start by themselves, sounds, changing it while it plays, earlier reminders, longer stats
+- [ ] Tasks: daily and weekly goals, reminders for tasks with a time
 - [ ] Second round of situations
 - [ ] Morning summary for W: what's new, what was fixed, how the situations went, what needs W
 
@@ -54,7 +55,10 @@ tests, Help, What's new and notes; merge when both checks are green.
 - Completed tasks can be shown for the last 30 days only; Completed has the rest.
 
 **Routines**
-- The next step never starts by itself unless you turn that on.
+- The next step never starts by itself unless you turn that on, per routine. Then a step that runs out counts as done with exactly its time.
+- A day off is one person's: a routine you share goes on for the other. It keeps the streak but doesn't add to it.
+- Steps without a set time have no plan, so they never count as behind.
+- Changing a routine while it's being played changes the run too; the step being done stays, even when it's deleted.
 - Any step can be picked from the list while playing; the ones skipped over come right after it.
 - Starting another routine while one runs asks first, and what was done so far goes into the history.
 - Deleted routines, steps and runs are only marked, so they can come back with their history.

@@ -1,38 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Dialog } from '../../../core/Dialog'
 import { dialogOpen, useBack } from '../../../core/dialogKeys'
-import type { Run } from '../lib/model'
-import { addTime, aheadBy, backStep, completeStep, doLater, isFinished, jumpTo, pause, remainingPlanned, resume, skipStep, stepElapsed, stepRemaining } from '../lib/player'
-import { useNow, useRoutines } from '../lib/store'
+import { Popover } from '../../../core/Popover'
+import { addTime, aheadBy, backStep, catchUp, completeStep, doLater, isFinished, jumpTo, pause, remainingPlanned, resume, skipStep, stepClock, stepElapsed, stepRemaining } from '../lib/player'
+import { chime, say, useSounds, type Sound } from '../lib/sounds'
+import { useNow, useRoutines, type Ended } from '../lib/store'
 import { clock, humanDuration, shortDuration } from '../lib/time'
 import { colorOf } from './bits'
-
-/** A short two-note chime when a step's time is up. */
-function chime() {
-  try {
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
-    const ctx = new Ctx()
-    ;[880, 1175].forEach((f, i) => {
-      const o = ctx.createOscillator()
-      const g = ctx.createGain()
-      o.frequency.value = f
-      o.type = 'sine'
-      const t = ctx.currentTime + i * 0.22
-      g.gain.setValueAtTime(0.0001, t)
-      g.gain.exponentialRampToValueAtTime(0.25, t + 0.02)
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6)
-      o.connect(g).connect(ctx.destination)
-      o.start(t)
-      o.stop(t + 0.65)
-    })
-    setTimeout(() => ctx.close(), 1500)
-  } catch {
-    /* no sound available */
-  }
-}
-
-const SOUND_KEY = 'life-app.routines.sound'
 
 /** Keep the screen from going dark while `on`. */
 function useScreenOn(on: boolean) {
@@ -61,11 +36,18 @@ function useScreenOn(on: boolean) {
   }, [on])
 }
 
+const SOUNDS: [Sound, string][] = [
+  ['end', "Sound when a step's time is up"],
+  ['half', 'Soft sound halfway'],
+  ['say', "Say each step's name"],
+]
+
 /** The routine being played: full screen, or shrunk to a bar at the bottom. */
 export function PlayerOverlay() {
   const { play, endPlay } = useRoutines()
   const [small, setSmall] = useState(false)
-  const [summary, setSummary] = useState<Run | null>(null)
+  const [summary, setSummary] = useState<Ended | null>(null)
+  const sounds = useSounds()
 
   useEffect(() => {
     if (play) setSmall(false)
@@ -87,39 +69,85 @@ export function PlayerOverlay() {
     }
   }, [play, endPlay])
 
-  if (summary) return <Summary run={summary} onClose={() => setSummary(null)} />
+  if (summary) return <Summary ended={summary} onClose={() => setSummary(null)} />
   if (!play || isFinished(play)) return null
-  return small ? <MiniPlayer onExpand={() => setSmall(false)} /> : <Player onShrink={() => setSmall(true)} onStop={(save) => setSummary(endPlay(save))} />
+  return (
+    <>
+      <Ticker on={sounds.on} />
+      {small ? (
+        <MiniPlayer onExpand={() => setSmall(false)} />
+      ) : (
+        <Player sounds={sounds} onShrink={() => setSmall(true)} onStop={(save) => setSummary(endPlay(save))} />
+      )}
+    </>
+  )
 }
 
-function Player({ onShrink, onStop }: { onShrink(): void; onStop(save: boolean): void }) {
-  const { play, setPlay, data } = useRoutines()
+/** While a routine is being played, shrunk or not: its sounds, and going on to the next step when it does that by itself. */
+function Ticker({ on }: { on: Record<Sound, boolean> }) {
+  const { play, setPlay } = useRoutines()
+  const now = useNow(250)
+  const p = play!
+  const cur = p.queue[0]
+  /** The step and the time left when last looked, to notice the moments it passes. */
+  const last = useRef<{ key: string; left: number } | null>(null)
+
+  useEffect(() => {
+    const after = catchUp(p, now)
+    if (after === p) return
+    setPlay((x) => catchUp(x, now))
+    if (on.end) chime('end')
+    const next = after.queue[0]
+    if (next) notify(`${next.emoji} ${next.name}`, 'The next step has started.')
+  }, [now]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!cur) return
+    const left = stepRemaining(p, now)
+    const before = last.current
+    last.current = { key: cur.key, left }
+    if (before?.key !== cur.key) {
+      // A step that just began, not one found on opening the app again. The chime goes first.
+      if (on.say && now - p.stepStartedAt < 3000) setTimeout(() => say(cur.name), before && on.end && p.autoFrom != null ? 900 : 0)
+      return
+    }
+    const half = cur.planned_sec / 2
+    if (on.half && cur.planned_sec >= 60 && before.left > half && left <= half) chime('half')
+    if (cur.planned_sec > 0 && before.left > 0 && left <= 0 && p.autoFrom == null) {
+      if (on.end) chime('end')
+      notify(`${cur.emoji} ${cur.name}: time's up`, 'Check it off to start the next step.')
+    }
+  }, [now, cur?.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  return null
+}
+
+/** Tell someone who's in another tab or app, if they allowed notifications. */
+function notify(title: string, body: string) {
+  if (document.visibilityState === 'visible' || !('Notification' in window) || Notification.permission !== 'granted') return
+  try {
+    new Notification(title, { body, tag: 'routine-step' })
+  } catch {
+    /* Android only shows these through a service worker */
+  }
+}
+
+function Player({ sounds, onShrink, onStop }: { sounds: ReturnType<typeof useSounds>; onShrink(): void; onStop(save: boolean): void }) {
+  const { play, setPlay, data, updateRoutine } = useRoutines()
+  const navigate = useNavigate()
   const now = useNow(250)
   const [confirmStop, setConfirmStop] = useState(false)
-  const [sound, setSound] = useState(() => localStorage.getItem(SOUND_KEY) !== 'off')
-  const chimed = useRef<string | null>(null)
   const body = useRef<HTMLDivElement>(null)
   const p = play!
   const cur = p.queue[0]
-  const left = stepRemaining(p, now)
+  const { sec, over, untimed } = stepClock(p, now)
   const routine = data.routines.find((r) => r.id === p.routineId)
   const color = colorOf(routine?.color ?? 'green')
   const paused = p.pausedAt !== null
   useScreenOn(!paused)
   useBack(onShrink)
 
-  // Chime once when the current step's time runs out; notify too if the tab is in the background.
-  useEffect(() => {
-    if (!cur || left > 0 || paused || chimed.current === cur.key || cur.planned_sec === 0) return
-    chimed.current = cur.key
-    if (sound) chime()
-    if (document.visibilityState !== 'visible' && 'Notification' in window && Notification.permission === 'granted') {
-      new Notification(`${cur.emoji} ${cur.name}: time's up`, { body: 'Check it off to start the next step.', tag: 'routine-step' })
-    }
-  }, [left, cur, paused, sound])
-
   // The time left in the browser tab, for when you're in another one.
-  const tabTitle = `${clock(left)} · ${cur?.name ?? ''}`
+  const tabTitle = `${clock(sec)} · ${cur?.name ?? ''}`
   useEffect(() => {
     const before = document.title
     return () => {
@@ -152,7 +180,6 @@ function Player({ onShrink, onStop }: { onShrink(): void; onStop(save: boolean):
   if (!cur) return null
   const total = p.results.length + p.queue.length
   const frac = cur.planned_sec ? Math.min(1, stepElapsed(p, now) / 1000 / cur.planned_sec) : 1
-  const over = left < 0
   const ahead = aheadBy(p, now)
   const endsAt = new Date(now + remainingPlanned(p, now) * 1000)
   const R = 120
@@ -176,18 +203,44 @@ function Player({ onShrink, onStop }: { onShrink(): void; onStop(save: boolean):
             · Step {p.results.length + 1} of {total}
           </span>
         </div>
-        <button
-          type="button"
-          className="icon"
-          title={sound ? 'Sound on' : 'Sound off'}
-          aria-label={sound ? 'Turn sound off' : 'Turn sound on'}
-          onClick={() => {
-            localStorage.setItem(SOUND_KEY, sound ? 'off' : 'on')
-            setSound(!sound)
-          }}
-        >
-          {sound ? '🔔' : '🔕'}
-        </button>
+        <Popover button="⋯" className="icon" title="Sounds and settings" align="right">
+          {(close) => (
+            <div className="menu">
+              {SOUNDS.map(([key, label]) => (
+                <label key={key} className="menu-check">
+                  <input
+                    type="checkbox"
+                    checked={sounds.on[key]}
+                    onChange={(e) => {
+                      sounds.set(key, e.target.checked)
+                      // Hearing it right away shows what it does, and phones only talk after a press.
+                      if (e.target.checked) key === 'say' ? say(cur.name) : chime(key)
+                    }}
+                  />
+                  {label}
+                </label>
+              ))}
+              {routine && (
+                <>
+                  <label className="menu-check">
+                    <input type="checkbox" checked={routine.auto_next} onChange={(e) => updateRoutine(routine.id, { auto_next: e.target.checked })} />
+                    Start the next step by itself
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      close()
+                      onShrink()
+                      navigate(`/routines/r/${routine.id}`)
+                    }}
+                  >
+                    ✎ Edit the routine
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </Popover>
         <button type="button" className="small" onClick={() => setConfirmStop(true)}>
           End
         </button>
@@ -208,9 +261,9 @@ function Player({ onShrink, onStop }: { onShrink(): void; onStop(save: boolean):
             <div className="rt-ring-inner">
               <div className="rt-step-emoji">{cur.emoji || '•'}</div>
               <div className="rt-time" aria-live="off">
-                {clock(left)}
+                {clock(sec)}
               </div>
-              <div className="rt-time-label">{paused ? 'Paused' : over ? 'over time' : `of ${shortDuration(cur.planned_sec)}`}</div>
+              <div className="rt-time-label">{paused ? 'Paused' : over ? 'over time' : untimed ? 'no set time' : `of ${shortDuration(cur.planned_sec)}`}</div>
             </div>
           </div>
           <h1 className="rt-step-name">
@@ -249,7 +302,9 @@ function Player({ onShrink, onStop }: { onShrink(): void; onStop(save: boolean):
 
         <aside className="rt-upnext">
           <h2>Up next</h2>
-          {p.queue.length < 2 ? <p className="muted small">This is the last step.</p> : <p className="muted small">Press a step to do it now.</p>}
+          <p className="muted small">
+            {p.queue.length < 2 ? 'This is the last step.' : p.autoFrom != null ? 'The next one starts by itself. Press a step to do it now.' : 'Press a step to do it now.'}
+          </p>
           <ol>
             {p.queue.slice(1).map((s) => (
               <li key={s.key}>
@@ -259,7 +314,7 @@ function Player({ onShrink, onStop }: { onShrink(): void; onStop(save: boolean):
                     {s.name}
                     {s.postponed && <span className="rt-tag">later</span>}
                   </span>
-                  <span className="d">{shortDuration(Math.max(0, s.planned_sec - s.carried_ms / 1000))}</span>
+                  <span className="d">{s.planned_sec > 0 && shortDuration(Math.max(0, s.planned_sec - s.carried_ms / 1000))}</span>
                 </button>
               </li>
             ))}
@@ -272,7 +327,7 @@ function Player({ onShrink, onStop }: { onShrink(): void; onStop(save: boolean):
                   <li key={r.id} className={r.outcome}>
                     <span className="e">{r.outcome === 'skipped' ? '⏭' : '✓'}</span>
                     <span className="n">{r.name}</span>
-                    <span className={`d ${r.outcome === 'done' && r.actual_sec > r.planned_sec ? 'bad' : ''}`}>{r.outcome === 'done' ? shortDuration(r.actual_sec) : 'skipped'}</span>
+                    <span className={`d ${r.outcome === 'done' && r.planned_sec && r.actual_sec > r.planned_sec ? 'bad' : ''}`}>{r.outcome === 'done' ? shortDuration(r.actual_sec) : 'skipped'}</span>
                   </li>
                 ))}
               </ol>
@@ -309,7 +364,7 @@ function MiniPlayer({ onExpand }: { onExpand(): void }) {
   const now = useNow(500)
   const p = play!
   const cur = p.queue[0]
-  const left = stepRemaining(p, now)
+  const { sec, over } = stepClock(p, now)
   const routine = data.routines.find((r) => r.id === p.routineId)
   return (
     <div className="rt-mini" style={{ ['--rt-color' as string]: colorOf(routine?.color ?? 'green') }}>
@@ -321,7 +376,7 @@ function MiniPlayer({ onExpand }: { onExpand(): void }) {
             {p.routineName} · step {p.results.length + 1} of {p.results.length + p.queue.length}
           </span>
         </span>
-        <span className={`t ${left < 0 ? 'bad' : ''}`}>{p.pausedAt !== null ? '⏸ ' : ''}{clock(left)}</span>
+        <span className={`t ${over ? 'bad' : ''}`}>{p.pausedAt !== null ? '⏸ ' : ''}{clock(sec)}</span>
       </button>
       <button type="button" className="primary small" onClick={() => setPlay((x) => completeStep(x, Date.now()))}>
         ✓ Done
@@ -330,8 +385,26 @@ function MiniPlayer({ onExpand }: { onExpand(): void }) {
   )
 }
 
-function Summary({ run, onClose }: { run: Run; onClose(): void }) {
-  const diff = run.planned_sec - run.actual_sec
+/** Steps that took clearly longer or shorter than the routine plans for them, the biggest difference first. One without a set time is meant that way. */
+const offPlan = ({ steps }: Ended, planOf: (id: string | null) => number | undefined) =>
+  steps
+    .flatMap((s) => {
+      const plan = planOf(s.step_id)
+      return s.outcome === 'done' && plan && s.actual_sec >= 10 ? [{ ...s, plan, took: Math.max(15, Math.round(s.actual_sec / 15) * 15) }] : []
+    })
+    .filter((s) => Math.abs(s.took - s.plan) >= Math.max(30, s.plan * 0.2))
+    .sort((a, b) => Math.abs(b.took - b.plan) - Math.abs(a.took - a.plan))
+    .slice(0, 3)
+
+function Summary({ ended, onClose }: { ended: Ended; onClose(): void }) {
+  const { data, updateStep } = useRoutines()
+  const { run } = ended
+  // The list stays as it was while lengths are being changed.
+  const [list] = useState(() => offPlan(ended, (id) => data.steps.find((s) => s.id === id)?.duration_sec))
+  const planOf = (id: string | null) => data.steps.find((s) => s.id === id)?.duration_sec
+  // Steps without a set time have no plan to be over or under.
+  const free = ended.steps.reduce((a, s) => a + (s.planned_sec || s.outcome === 'not_reached' ? 0 : s.actual_sec), 0)
+  const diff = run.planned_sec - (run.actual_sec - free)
   const wall = Math.round((Date.parse(run.finished_at) - Date.parse(run.started_at)) / 1000)
   const done = run.status === 'done'
   return (
@@ -356,6 +429,27 @@ function Summary({ run, onClose }: { run: Run; onClose(): void }) {
         Planned {humanDuration(run.planned_sec)}, start to finish {humanDuration(wall)}
         {run.steps_skipped ? `, ${run.steps_skipped} skipped` : ''}.
       </p>
+      {list.length > 0 && (
+        <div className="rt-retime">
+          <h3>Change the plan?</h3>
+          <ul className="plain-list">
+            {list.map((s) => (
+              <li key={s.id}>
+                <span className="n">
+                  {s.emoji} {s.name} <span className="muted small">took {shortDuration(s.actual_sec)}, planned {shortDuration(s.plan)}</span>
+                </span>
+                {planOf(s.step_id) === s.took ? (
+                  <span className="good small">✓ Now {shortDuration(s.took)}</span>
+                ) : (
+                  <button type="button" className="small" onClick={() => updateStep(s.step_id!, { duration_sec: s.took })}>
+                    Use {shortDuration(s.took)}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <button type="button" className="primary" onClick={onClose} autoFocus>
         Close
       </button>

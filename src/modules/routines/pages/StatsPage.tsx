@@ -2,10 +2,17 @@ import { useLayoutEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { RunList } from '../components/Runs'
 import { colorOf } from '../components/bits'
-import { completionRate, runsFor, streaks } from '../lib/derive'
-import type { Run } from '../lib/model'
+import { breaksOf, completionRate, daysOff, runsFor, streaks } from '../lib/derive'
+import type { Routine, Run } from '../lib/model'
 import { useRoutines } from '../lib/store'
 import { addDays, humanDuration, shortDuration, weekday } from '../lib/time'
+
+/** How far back the numbers look. */
+const SPANS = [
+  { days: 7, label: '7 days' },
+  { days: 28, label: '28 days' },
+  { days: 365, label: '12 months' },
+]
 
 export function StatsPage() {
   const { data, today, stepsOf, updateStep } = useRoutines()
@@ -20,13 +27,24 @@ export function StatsPage() {
     else p.delete(k)
     setParams(p, { replace: true })
   }
-  const runs = runsFor(data.runs, who || null).filter((r) => !routineId || r.routine_id === routineId)
+  const span = SPANS.find((x) => String(x.days) === params.get('days')) ?? SPANS[1]
+  const all = runsFor(data.runs, who || null)
+  const runs = all.filter((r) => !routineId || r.routine_id === routineId)
   const done = runs.filter((r) => r.status === 'done')
-  const weekStart = addDays(today, -((weekday(today) + 6) % 7))
-  const thisWeek = done.filter((r) => r.local_date >= weekStart).length
-  const last30 = done.filter((r) => r.local_date > addDays(today, -30))
-  const timeSpent = last30.reduce((a, r) => a + r.actual_sec, 0)
   const routines = data.routines.filter((r) => !r.archived)
+  const offOf = (r: Routine) => daysOff(breaksOf(data.breaks, r, who || r.owner))
+  const from = addDays(today, 1 - span.days)
+  /** What got done from one day to another. */
+  const between = (first: string, last: string) => {
+    const list = done.filter((r) => r.local_date >= first && r.local_date <= last)
+    const rates = (routine ? [routine] : routines).filter((r) => r.days_mask).map((r) => completionRate(all, r, first, last, today, offOf(r)))
+    const planned = rates.reduce((a, x) => a + x.scheduled, 0)
+    return { count: list.length, sec: list.reduce((a, r) => a + r.actual_sec, 0), planned, pct: planned ? Math.round((rates.reduce((a, x) => a + x.done, 0) / planned) * 100) : null }
+  }
+  const nowIn = between(from, today)
+  // Only a little more than a year is kept in the browser, so 12 months has nothing before it.
+  const before = span.days < 365 && done.some((r) => r.local_date < from) ? between(addDays(from, -span.days), addDays(from, -1)) : null
+  const st = routine && streaks(runs, routine, today, offOf(routine))
 
   return (
     <div className="rt-page wide">
@@ -48,28 +66,41 @@ export function StatsPage() {
             </option>
           ))}
         </select>
+        <div className="seg rt-seg rt-span">
+          {SPANS.map((x) => (
+            <button key={x.days} type="button" className={x === span ? 'on' : ''} aria-pressed={x === span} onClick={() => set('days', String(x.days))}>
+              {x.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="rt-kpis">
         <div className="card">
-          <strong>{thisWeek}</strong>
-          <span className="muted small">finished this week</span>
+          <strong>{nowIn.count}</strong>
+          <span className="muted small">finished in {span.label}</span>
+          {before && <Change by={nowIn.count - before.count} />}
         </div>
         <div className="card">
-          <strong>{last30.length}</strong>
-          <span className="muted small">finished in 30 days</span>
+          <strong>{humanDuration(nowIn.sec)}</strong>
+          <span className="muted small">spent in {span.label}</span>
+          {before && <Change by={nowIn.sec - before.sec} words={humanDuration} />}
         </div>
-        <div className="card">
-          <strong>{humanDuration(timeSpent)}</strong>
-          <span className="muted small">spent in 30 days</span>
-        </div>
-        {routine && (
+        {nowIn.pct !== null && (
           <div className="card">
-            <strong>🔥 {streaks(runs, routine, today).current}</strong>
-            <span className="muted small">current streak (best {streaks(runs, routine, today).best})</span>
+            <strong>{nowIn.pct}%</strong>
+            <span className="muted small">of {nowIn.planned} planned</span>
+            {before?.pct != null && <Change by={nowIn.pct - before.pct} words={(n) => `${n} points`} />}
+          </div>
+        )}
+        {st && (
+          <div className="card">
+            <strong>🔥 {st.current}</strong>
+            <span className="muted small">current streak (best {st.best})</span>
           </div>
         )}
       </div>
+      {before && <p className="muted small">Compared to the {span.label} before.</p>}
 
       <h2 className="rt-sub">Past year</h2>
       <Heatmap runs={done} today={today} />
@@ -83,16 +114,15 @@ export function StatsPage() {
                 <th>Routine</th>
                 <th>Streak</th>
                 <th>Best</th>
-                <th>Last 30 days</th>
+                <th>Last {span.label}</th>
                 <th>Average time</th>
               </tr>
             </thead>
             <tbody>
               {routines.map((r) => {
-                const rr = runsFor(data.runs, who || null)
-                const st = streaks(rr, r, today)
-                const rate = completionRate(rr, r, today)
-                const mine = rr.filter((x) => x.routine_id === r.id && x.status === 'done')
+                const st = streaks(all, r, today, offOf(r))
+                const rate = completionRate(all, r, from, today, today, offOf(r))
+                const mine = all.filter((x) => x.routine_id === r.id && x.status === 'done' && x.local_date >= from)
                 const avg = mine.length ? mine.reduce((a, x) => a + x.actual_sec, 0) / mine.length : null
                 const planned = stepsOf(r.id).reduce((a, s) => a + s.duration_sec, 0)
                 return (
@@ -142,13 +172,13 @@ export function StatsPage() {
             <tbody>
               {stepsOf(routine.id).map((s) => {
                 const st = data.stepStats.find((x) => x.step_id === s.id)
-                const diff = st?.avg_sec != null ? st.avg_sec - s.duration_sec : 0
+                const diff = st?.avg_sec != null && s.duration_sec ? st.avg_sec - s.duration_sec : 0
                 return (
                   <tr key={s.id}>
                     <td>
                       {s.emoji} {s.name}
                     </td>
-                    <td>{shortDuration(s.duration_sec)}</td>
+                    <td>{s.duration_sec ? shortDuration(s.duration_sec) : '—'}</td>
                     <td className={diff > s.duration_sec * 0.15 ? 'bad' : diff < -s.duration_sec * 0.15 ? 'good' : ''}>{st?.avg_sec != null ? shortDuration(st.avg_sec) : '—'}</td>
                     <td>{st?.best_sec != null ? shortDuration(st.best_sec) : '—'}</td>
                     <td>{st ? `${st.skipped} of ${st.times}` : '—'}</td>
@@ -174,6 +204,16 @@ export function StatsPage() {
       {!runs.length && <p className="muted">No runs yet. Start a routine and it shows up here.</p>}
       <RunList runs={runs.slice(0, 60)} />
     </div>
+  )
+}
+
+/** More or less than in the days before. */
+function Change({ by, words = String }: { by: number; words?(n: number): string }) {
+  if (!by) return <span className="muted small">same as before</span>
+  return (
+    <span className={`small ${by > 0 ? 'good' : 'muted'}`}>
+      {by > 0 ? '▲' : '▼'} {words(Math.abs(by))} {by > 0 ? 'more' : 'less'}
+    </span>
   )
 }
 

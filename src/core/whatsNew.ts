@@ -15,6 +15,27 @@ export interface Change {
 export const whatsNew: Change[] = [
   {
     date: '2026-12-24',
+    section: 'Routines',
+    title: 'Skip today, or take a break',
+    text: 'Press ⋯ next to a routine on Today to skip it for a day or take a break from it, or ⋯ at the top for a break from all of yours. Days off don’t break your streak, don’t count as missed and have no reminders.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Routines',
+    title: 'Hands free: steps that follow each other by themselves',
+    text: 'Turn on “Start the next step by itself” in a routine’s settings or in the player’s new ⋯ menu. The menu also has a soft sound halfway, each step’s name out loud, and Edit the routine, which changes it while it plays.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Routines',
+    title: 'Better plans: real times, earlier reminders, longer stats',
+    text: 'When a routine is done, steps that took much longer or shorter than planned can be changed right there. Reminders can come up to an hour ahead. Stats counts 7 days, 28 days or 12 months and compares them to the days before.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
     section: 'The whole app',
     title: 'Search finds anything, from anywhere',
     text: 'Press Search at the top left, Ctrl + K, or the magnifier on a phone. One box for tasks, routines, things in the house, contractors, transactions, pages and Help. When nothing fits, it can turn what you typed into a task. It replaces the search box in the sidebar of Tasks.',

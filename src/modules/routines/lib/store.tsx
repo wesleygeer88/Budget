@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useConfirm, useToast } from '../../../core/feedback'
 import { useServerCopy } from '../../../core/useServerCopy'
-import type { Routine, RoutinesData, Run, Step } from './model'
-import { runPayload, startPlay, type PlayState } from './player'
-import { hasDay, localDate, minutesOf } from './time'
+import { breaksOf, covers, daysOff } from './derive'
+import type { Break, Routine, RoutinesData, Run, RunStep, Step } from './model'
+import { follow, runPayload, startPlay, type PlayState } from './player'
+import { addDays, hasDay, humanDuration, localDate, minutesOf, shortDay, weekday } from './time'
 
 /**
  * The routines store: a full copy of routines, steps and the last year of runs (see useServerCopy).
@@ -11,6 +12,8 @@ import { hasDay, localDate, minutesOf } from './time'
  */
 
 type NewStep = Partial<Step> & { name: string }
+/** A run that just ended, with how each step went. */
+export type Ended = { run: Run; steps: RunStep[] }
 
 interface Store {
   status: 'loading' | 'ready' | 'offline'
@@ -29,6 +32,12 @@ interface Store {
   deleteStep(id: string): void
   moveStep(id: string, toIndex: number): void
   deleteRun(id: string): void
+  /** Days off from some routines for the signed-in person, first and last day included. Shows a message with Undo. */
+  takeBreak(ids: string[], from: string, to: string): void
+  /** Back to these routines today: a break that covers today ended yesterday. */
+  endBreak(ids: string[]): void
+  /** Call off one break, past days included. */
+  cancelBreak(id: string): void
   /** Display name for an email. */
   nameOf(email: string | null): string
   /** The routine being played in this browser, if any. */
@@ -37,12 +46,12 @@ interface Store {
   /** Start playing; when another routine is being played, ask first. */
   startRoutine(id: string, onlyStepId?: string): void
   /** Save what was played (finished or stopped part way) and close the player. */
-  endPlay(save: boolean): Run | null
+  endPlay(save: boolean): Ended | null
   /** Routines shown for the signed-in person: their own plus everyone's. */
   mine(r: Routine): boolean
 }
 
-const EMPTY: RoutinesData = { version: 0, me: null, routines: [], steps: [], runs: [], stepStats: [], people: [], deleted: [] }
+const EMPTY: RoutinesData = { version: 0, me: null, routines: [], steps: [], runs: [], stepStats: [], people: [], deleted: [], breaks: [] }
 const PLAY_KEY = 'life-app.routines.playing'
 
 const Ctx = createContext<Store | null>(null)
@@ -104,6 +113,8 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
         start_time: null,
         days_mask: 0,
         remind: true,
+        remind_before: 0,
+        auto_next: false,
         owner: null,
         archived: false,
         created_by: d.me,
@@ -237,6 +248,84 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
     [send, toast],
   )
 
+  /** Reminder messages on the screen, by routine. */
+  const nudges = useRef(new Map<string, () => void>())
+
+  /** Breaks on the screen: some go, some come (or come back). */
+  const swapBreaks = useCallback((gone: string[], come: Break[]) => {
+    const out = new Set([...gone, ...come.map((b) => b.id)])
+    setData((x) => ({ ...x, breaks: [...x.breaks.filter((b) => !out.has(b.id)), ...come] }))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** “Morning”, or "3 routines". */
+  const called = useCallback((ids: string[]) => {
+    const [first] = ids
+    return ids.length === 1 ? `“${dataRef.current.routines.find((r) => r.id === first)?.name ?? 'Routine'}”` : `${ids.length} routines`
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const takeBreak = useCallback(
+    (ids: string[], from: string, to: string) => {
+      if (!ids.length) return
+      const now = localDate()
+      const breaks: Break[] = ids.map((routine_id) => ({ id: newId(), routine_id, who: dataRef.current.me, from_date: from, to_date: to }))
+      swapBreaks([], breaks)
+      send('POST', '/breaks', { breaks: breaks.map(({ who: _who, ...b }) => b) })
+      for (const id of ids) nudges.current.get(id)?.()
+      const text =
+        from === now && to === now
+          ? `${called(ids)} skipped today`
+          : to < now
+            ? `Days off from ${called(ids)} saved`
+            : from > now
+              ? `Break from ${called(ids)} from ${shortDay(from)}`
+              : `On a break from ${called(ids)} until ${shortDay(to)}`
+      const undo = () => {
+        swapBreaks(breaks.map((b) => b.id), [])
+        for (const b of breaks) send('DELETE', `/breaks/${b.id}`)
+      }
+      toast(text, { action: { label: 'Undo', run: undo } })
+    },
+    [called, send, swapBreaks, toast],
+  )
+
+  const cancelBreak = useCallback(
+    (id: string) => {
+      const b = dataRef.current.breaks.find((x) => x.id === id)
+      if (!b) return
+      swapBreaks([id], [])
+      send('DELETE', `/breaks/${id}`)
+      const undo = () => {
+        swapBreaks([], [b])
+        send('POST', `/breaks/${id}/restore`)
+      }
+      toast(`Break from ${called([b.routine_id])} called off`, { action: { label: 'Undo', run: undo } })
+    },
+    [called, send, swapBreaks, toast],
+  )
+
+  const endBreak = useCallback(
+    (ids: string[]) => {
+      const now = localDate()
+      const yesterday = addDays(now, -1)
+      const d = dataRef.current
+      const over = d.breaks.filter((b) => ids.includes(b.routine_id) && (!d.me || b.who === d.me) && covers(b, now))
+      if (!over.length) return
+      const begun = over.filter((b) => b.from_date < now)
+      const fresh = over.filter((b) => b.from_date === now)
+      swapBreaks(fresh.map((b) => b.id), begun.map((b) => ({ ...b, to_date: yesterday })))
+      for (const b of begun) send('PATCH', `/breaks/${b.id}`, { to_date: yesterday })
+      for (const b of fresh) send('DELETE', `/breaks/${b.id}`)
+      const undo = () => {
+        swapBreaks([], over)
+        for (const b of begun) send('PATCH', `/breaks/${b.id}`, { to_date: b.to_date })
+        for (const b of fresh) send('POST', `/breaks/${b.id}/restore`)
+      }
+      const back = [...new Set(over.map((b) => b.routine_id))]
+      toast(`${called(back)} ${back.length === 1 ? 'is' : 'are'} back on`, { action: { label: 'Undo', run: undo } })
+    },
+    [called, send, swapBreaks, toast],
+  )
+
   const nameOf = useCallback(
     (email: string | null) => {
       if (!email) return 'Everyone'
@@ -248,7 +337,7 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
   const setPlay = useCallback((fn: (p: PlayState) => PlayState) => setPlayState((p) => (p ? fn(p) : p)), [])
 
   const endPlay = useCallback(
-    (save: boolean): Run | null => {
+    (save: boolean): Ended | null => {
       const p = playRef.current
       setPlayState(null)
       if (!p || !save) return null
@@ -274,13 +363,10 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
       setData((x) => ({ ...x, runs: [run, ...x.runs] }))
       // Reload afterwards so the time insights include this run.
       send('POST', '/runs', payload, { reload: true })
-      return run
+      return { run, steps }
     },
     [send],
   )
-
-  /** Reminder messages on the screen, by routine. */
-  const nudges = useRef(new Map<string, () => void>())
 
   const startRoutine = useCallback(
     async (id: string, onlyStepId?: string) => {
@@ -305,27 +391,39 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
     [confirm, endPlay, toast],
   )
 
+  // The routine being played was changed (here or by someone else): the player follows.
+  const playing = play?.routineId
+  useEffect(() => {
+    if (status !== 'ready' || !playing) return
+    const r = data.routines.find((x) => x.id === playing)
+    if (r) setPlayState((p) => (p?.routineId === r.id ? follow(p, r, stepsOf(r.id), Date.now()) : p))
+  }, [status, playing, data.routines, stepsOf])
+
   const mine = useCallback((r: Routine) => !r.owner || !data.me || r.owner === data.me, [data.me])
 
-  // Reminders: while the app is open, nudge when a scheduled routine's start time comes.
+  // Reminders: while the app is open, nudge when a scheduled routine's start time comes, or some minutes before it.
   useEffect(() => {
     if (status !== 'ready') return
     const check = () => {
       const d = dataRef.current
       const now = new Date()
-      const date = localDate(now)
       const mins = now.getHours() * 60 + now.getMinutes()
       for (const r of d.routines) {
-        if (r.archived || !r.remind || !r.start_time || !hasDay(r.days_mask, now.getDay())) continue
+        if (r.archived || !r.remind || !r.start_time) continue
         if (r.owner && d.me && r.owner !== d.me) continue
+        // Minutes until it starts. The reminder for something just after midnight comes the evening before.
         const start = minutesOf(r.start_time)
-        if (mins < start || mins > start + 5) continue
+        const nextDay = start - r.remind_before < 0 && mins >= start - r.remind_before + 1440
+        const left = start - mins + (nextDay ? 1440 : 0)
+        if (left > r.remind_before || left < -5) continue
+        const date = addDays(localDate(now), nextDay ? 1 : 0)
+        if (!hasDay(r.days_mask, weekday(date)) || daysOff(breaksOf(d.breaks, r, d.me))(date)) continue
         if (d.runs.some((x) => x.routine_id === r.id && x.local_date === date && (!d.me || x.run_by === d.me))) continue
         if (playRef.current?.routineId === r.id) continue
         const key = `life-app.routines.reminded.${date}.${r.id}`
         if (localStorage.getItem(key)) continue
         localStorage.setItem(key, '1')
-        const text = `${r.emoji} Time for ${r.name}`
+        const text = left > 0 ? `${r.emoji} ${r.name} starts in ${humanDuration(left * 60)}` : `${r.emoji} Time for ${r.name}`
         const begin = () => void startRoutine(r.id)
         nudges.current.get(r.id)?.()
         nudges.current.set(r.id, toast(text, { action: { label: 'Start', run: begin }, stay: true }))
@@ -359,6 +457,9 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
       deleteStep,
       moveStep,
       deleteRun,
+      takeBreak,
+      endBreak,
+      cancelBreak,
       nameOf,
       play,
       setPlay,
@@ -366,7 +467,7 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
       endPlay,
       mine,
     }),
-    [status, data, today, stepsOf, addRoutine, updateRoutine, deleteRoutine, restoreRoutine, duplicateRoutine, addStep, updateStep, deleteStep, moveStep, deleteRun, nameOf, play, setPlay, startRoutine, endPlay, mine],
+    [status, data, today, stepsOf, addRoutine, updateRoutine, deleteRoutine, restoreRoutine, duplicateRoutine, addStep, updateStep, deleteStep, moveStep, deleteRun, takeBreak, endBreak, cancelBreak, nameOf, play, setPlay, startRoutine, endPlay, mine],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
