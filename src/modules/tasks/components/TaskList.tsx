@@ -1,11 +1,9 @@
-import { useState, type DragEvent, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import type { Task } from '../lib/model'
 import { bySort, descendants, useTasks } from '../lib/store'
 import { CheckCircle, DueChip, DuePanel, Dot, Flag, Initials, Popover, CalendarIcon } from './bits'
-
-/** The task being dragged (one drag at a time). */
-let dragging: string | null = null
-export const draggingId = () => dragging
+import { draggingId, hasMouse, setDragging, useDropTarget, useTouchDrag, type DropTarget } from './drag'
+import { Rich } from './Rich'
 
 export function TaskRow({
   task,
@@ -34,45 +32,60 @@ export function TaskRow({
   const section = task.section_id ? data.sections.find((s) => s.id === task.section_id) : null
   const labels = task.labels.map((id) => data.labels.find((l) => l.id === id)).filter(Boolean)
 
-  const onDragOver = (e: DragEvent) => {
-    if (!reorder || !dragging || dragging === task.id) return
-    if (descendants(data.tasks, dragging).some((t) => t.id === task.id)) return
-    e.preventDefault()
-    const r = e.currentTarget.getBoundingClientRect()
-    setDrop(e.clientY < r.top + r.height / 2 ? 'above' : 'below')
+  const ref = useRef<HTMLDivElement>(null)
+  const where = useRef(drop)
+  const mark = (w: typeof drop) => {
+    where.current = w
+    setDrop(w)
   }
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    const id = dragging
-    const where = drop
-    setDrop(null)
-    if (!reorder || !id || id === task.id || !where) return
-    const list = reorder.filter((t) => t.id !== id)
-    const i = list.findIndex((t) => t.id === task.id)
-    const before = where === 'above' ? list[i - 1] : list[i]
-    const after = where === 'above' ? list[i] : list[i + 1]
-    const position =
-      before && after ? (before.position + after.position) / 2 : before ? before.position + 1 : after ? after.position - 1 : 1
-    updateTask(id, { position, project_id: task.project_id, section_id: task.section_id, parent_id: task.parent_id })
+  // Dropping on the top half of a row puts the task before it, on the bottom half after it.
+  const target: DropTarget = {
+    hover(y) {
+      const id = draggingId()
+      if (!reorder || !id || id === task.id || descendants(data.tasks, id).some((t) => t.id === task.id)) return false
+      const r = ref.current!.getBoundingClientRect()
+      mark(y < r.top + r.height / 2 ? 'above' : 'below')
+      return true
+    },
+    leave: () => mark(null),
+    drop(id) {
+      const w = where.current
+      mark(null)
+      if (!reorder || id === task.id || !w) return
+      const list = reorder.filter((t) => t.id !== id)
+      const i = list.findIndex((t) => t.id === task.id)
+      const before = w === 'above' ? list[i - 1] : list[i]
+      const after = w === 'above' ? list[i] : list[i + 1]
+      const position =
+        before && after ? (before.position + after.position) / 2 : before ? before.position + 1 : after ? after.position - 1 : 1
+      updateTask(id, { position, project_id: task.project_id, section_id: task.section_id, parent_id: task.parent_id })
+    },
   }
+  const movable = (!!reorder || !!draggable) && !task.completed_at
+  useDropTarget(ref, target)
+  useTouchDrag(ref, task.id, task.content, movable)
 
   return (
     <div
+      ref={ref}
       className={`task-row ${task.completed_at ? 'completed' : ''} ${drop ? `drop-${drop}` : ''}`}
       style={{ paddingLeft: depth * 28 }}
-      draggable={(!!reorder || !!draggable) && !task.completed_at}
+      draggable={movable && hasMouse()}
       onDragStart={(e) => {
-        dragging = task.id
+        setDragging(task.id)
         e.dataTransfer.effectAllowed = 'move'
         e.dataTransfer.setData('text/plain', task.content)
       }}
-      onDragEnd={() => {
-        dragging = null
+      onDragEnd={() => setDragging(null)}
+      onDragOver={(e) => target.hover(e.clientY) && e.preventDefault()}
+      onDragLeave={target.leave}
+      onDrop={(e) => {
+        const id = draggingId()
+        if (!id || !where.current) return
+        e.preventDefault()
+        e.stopPropagation()
+        target.drop(id)
       }}
-      onDragOver={onDragOver}
-      onDragLeave={() => setDrop(null)}
-      onDrop={onDrop}
       onClick={() => openTask(task.id)}
       role="listitem"
     >
@@ -93,8 +106,14 @@ export function TaskRow({
       </span>
       <CheckCircle task={task} onToggle={() => (task.completed_at ? uncompleteTask(task.id) : completeTask(task.id))} />
       <div className="task-main">
-        <div className="task-content">{task.content}</div>
-        {task.description && <div className="task-desc">{task.description.split('\n')[0]}</div>}
+        <div className="task-content">
+          <Rich>{task.content}</Rich>
+        </div>
+        {task.description && (
+          <div className="task-desc">
+            <Rich>{task.description.split('\n')[0]}</Rich>
+          </div>
+        )}
         <div className="task-meta">
           {childStats && childStats.total > 0 && (
             <span className="meta-item" title="Sub-tasks done">
@@ -205,23 +224,38 @@ export function DropZone({
   onDropTask: (id: string) => void
 }) {
   const [over, setOver] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const target: DropTarget = {
+    hover() {
+      if (!draggingId()) return false
+      setOver(true)
+      return true
+    },
+    leave: () => setOver(false),
+    drop(id) {
+      setOver(false)
+      onDropTask(id)
+      setDragging(null)
+    },
+  }
+  useDropTarget(ref, target)
   return (
     <div
+      ref={ref}
       className={`${className ?? ''} ${over ? 'drop-into' : ''}`}
       onDragOver={(e) => {
-        if (!dragging) return
-        e.preventDefault()
-        setOver(true)
+        // A row under the pointer goes first; this is for the space around the rows.
+        if (e.defaultPrevented) setOver(false)
+        else if (target.hover(e.clientY)) e.preventDefault()
       }}
       onDragLeave={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false)
       }}
       onDrop={(e) => {
-        setOver(false)
-        if (!dragging) return
+        const id = draggingId()
+        if (!id) return
         e.preventDefault()
-        onDropTask(dragging)
-        dragging = null
+        target.drop(id)
       }}
     >
       {children}

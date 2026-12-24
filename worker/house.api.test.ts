@@ -58,4 +58,18 @@ describe('house api', () => {
     expect(t.tasks).toEqual([expect.objectContaining({ content: 'Change furnace filter', due_date: '2027-01-01' })])
     expect((await load()).maintenance[0]).toMatchObject({ name: 'Change furnace filter', due_date: '2027-01-01', times_done: 0 })
   })
+
+  it('its task deleted in Tasks leaves the item without a schedule; a new schedule makes a new task', async () => {
+    const taskId = (await load()).maintenance[0].task_id
+    await tasks('POST', `/items/${taskId}/delete`, { deletion_id: 'gone' })
+    expect((await load()).maintenance[0]).toMatchObject({ name: 'Change furnace filter', task_id: null, due_date: null })
+    await call('PATCH', '/maintenance/filter', { schedule: { due_date: '2027-02-01', due_string: 'every month', recurrence: { freq: 'month', interval: 1 } } })
+    const m = (await load()).maintenance[0]
+    expect(m).toMatchObject({ due_date: '2027-02-01' })
+    expect(m.task_id).not.toBe(taskId)
+    await call('DELETE', '/maintenance/filter')
+    const t = (await tasks('GET', '')).body as unknown as { tasks: unknown[]; deletions: { name: string }[] }
+    expect(t.tasks).toEqual([])
+    expect(t.deletions.map((d) => d.name)).toEqual(['Change furnace filter', 'Change furnace filter'])
+  })
 })

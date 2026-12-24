@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useToast } from '../../../core/feedback'
 import { useServerCopy } from '../../../core/useServerCopy'
 import { describeRecurrence, formatDue, nextDue, todayLocal } from './dates'
 import { COLORS } from './model'
-import type { Completion, Label, Project, Section, Task, TasksData } from './model'
+import type { Completion, Deletion, Label, Project, Section, Task, TasksData } from './model'
 import { normalizeName } from './quickAdd'
 
 /** The tasks store: a full copy of the open tasks (see useServerCopy) and everything you can do with them. */
@@ -20,6 +21,8 @@ interface Store {
   completeTask(id: string): void
   uncompleteTask(id: string): void
   undoCompletion(c: Completion): void
+  /** Bring back something from Recently deleted. */
+  restore(d: Deletion): void
   addProject(p: Partial<Project> & { name: string }): Project
   updateProject(id: string, patch: Partial<Project>): void
   deleteProject(id: string): void
@@ -36,12 +39,12 @@ interface Store {
   quickAdd: { open: boolean; defaults?: Partial<Task> }
   openQuickAdd(defaults?: Partial<Task>): void
   closeQuickAdd(): void
-  /** Task shown in the detail dialog. */
+  /** The task whose window is open. It's in the address (?task=…), so Back closes it and a reload keeps it. */
   openTaskId: string | null
   openTask(id: string | null): void
 }
 
-const EMPTY: TasksData = { version: 0, me: null, projects: [], sections: [], labels: [], tasks: [], completions: [], people: [] }
+const EMPTY: TasksData = { version: 0, me: null, projects: [], sections: [], labels: [], tasks: [], completions: [], people: [], deletions: [] }
 
 const Ctx = createContext<Store | null>(null)
 
@@ -71,11 +74,31 @@ function useToday() {
   return today
 }
 
+/** The open task lives in the address. Closing goes back past every task opened on the way (task, then sub-task). */
+function useOpenTask(): [string | null, (id: string | null) => void] {
+  const { search, state } = useLocation()
+  const navigate = useNavigate()
+  const id = new URLSearchParams(search).get('task')
+  const depth = (state as { taskDepth?: number } | null)?.taskDepth ?? 0
+  const open = useCallback(
+    (next: string | null) => {
+      if (next === id) return
+      if (!next && depth) return navigate(-depth)
+      const params = new URLSearchParams(search)
+      if (next) params.set('task', next)
+      else params.delete('task')
+      navigate({ search: params.toString() }, next ? { state: { taskDepth: depth + 1 } } : { replace: true })
+    },
+    [depth, id, navigate, search],
+  )
+  return [id, open]
+}
+
 export function TasksProvider({ children }: { children: ReactNode }) {
   const { data, setData, latest: dataRef, status, send } = useServerCopy<TasksData>('/tasks', EMPTY)
   const toast = useToast()
   const [quickAdd, setQuickAdd] = useState<{ open: boolean; defaults?: Partial<Task> }>({ open: false })
-  const [openTaskId, setOpenTaskId] = useState<string | null>(null)
+  const [openTaskId, openTask] = useOpenTask()
   const today = useToday()
   const undoable = useCallback((text: string, run: () => void) => toast(text, { action: { label: 'Undo', run } }), [toast])
 
@@ -136,16 +159,48 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     [send],
   )
 
-  const deleteTask = useCallback(
-    (id: string) => {
-      patchTasks((ts) => {
-        const gone = new Set([id, ...descendants(ts, id).map((t) => t.id)])
-        return ts.filter((t) => !gone.has(t.id))
+  /** Delete a task, section or project with everything in it, and offer to undo that. */
+  const remove = useCallback(
+    (kind: Deletion['kind'], id: string) => {
+      const d = dataRef.current
+      const inside = kind === 'task' ? new Set([id, ...descendants(d.tasks, id).map((t) => t.id)]) : null
+      const goes = (t: Task) => (inside ? inside.has(t.id) : kind === 'section' ? t.section_id === id : t.project_id === id)
+      const tasks = d.tasks.filter(goes)
+      const sections = d.sections.filter((s) => (kind === 'section' ? s.id === id : kind === 'project' && s.project_id === id))
+      const projects = kind === 'project' ? d.projects.filter((p) => p.id === id) : []
+      const name = kind === 'task' ? tasks[0]?.content : kind === 'section' ? sections[0]?.name : projects[0]?.name
+      if (!name) return
+      const deletion: Deletion = { id: newId(), kind, name, deleted_by: d.me, deleted_at: new Date().toISOString() }
+      const [t, s, p] = [new Set(tasks), new Set(sections), new Set(projects)]
+      setData((x) => ({
+        ...x,
+        tasks: x.tasks.filter((y) => !goes(y) && !t.has(y)),
+        sections: x.sections.filter((y) => !s.has(y)),
+        projects: x.projects.filter((y) => !p.has(y)),
+        deletions: [deletion, ...x.deletions],
+      }))
+      send('POST', `/${kind === 'task' ? 'items' : `${kind}s`}/${id}/delete`, { deletion_id: deletion.id })
+      undoable(kind === 'task' ? '1 task deleted' : `“${name}” deleted`, () => {
+        setData((x) => ({
+          ...x,
+          tasks: [...x.tasks, ...tasks],
+          sections: [...x.sections, ...sections],
+          projects: [...x.projects, ...projects],
+          deletions: x.deletions.filter((y) => y.id !== deletion.id),
+        }))
+        send('POST', `/deletions/${deletion.id}/undo`)
       })
-      setOpenTaskId((o) => (o === id ? null : o))
-      send('DELETE', `/items/${id}`)
     },
-    [send],
+    [dataRef, send, setData, undoable],
+  )
+  const deleteTask = useCallback((id: string) => remove('task', id), [remove])
+  const restore = useCallback(
+    (d: Deletion) => {
+      setData((x) => ({ ...x, deletions: x.deletions.filter((y) => y.id !== d.id) }))
+      send('POST', `/deletions/${d.id}/undo`, undefined, { reload: true })
+      toast(`“${d.name}” is back`)
+    },
+    [send, setData, toast],
   )
 
   const undoCompletion = useCallback(
@@ -153,13 +208,12 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       setData((d) => ({
         ...d,
         completions: d.completions.filter((x) => x.id !== c.id),
-        tasks: d.tasks.map((t) =>
-          t.id === c.task_id
-            ? { ...t, completed_at: null, ...(c.prev_due_date ? { due_date: c.prev_due_date, due_time: c.prev_due_time } : {}) }
-            : c.closed_ids.includes(t.id)
-              ? { ...t, completed_at: null }
-              : t,
-        ),
+        tasks: d.tasks.map((t) => {
+          if (t.id === c.task_id) return { ...t, completed_at: null, ...(c.prev_due_date ? { due_date: c.prev_due_date, due_time: c.prev_due_time } : {}) }
+          if (c.closed_ids.includes(t.id)) return { ...t, completed_at: null }
+          const was = c.reopened.find(([id]) => id === t.id)
+          return was ? { ...t, completed_at: was[1] } : t
+        }),
       }))
       send('POST', `/completions/${c.id}/undo`)
     },
@@ -174,8 +228,11 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       const at = new Date().toISOString()
       const cid = newId()
       let completion: Completion
-      if (task.recurrence) {
-        const date = nextDue(task.recurrence, task.due_date, todayLocal())
+      // A repeating task moves on, unless this was its last time.
+      const date = task.recurrence && nextDue(task.recurrence, task.due_date, todayLocal())
+      if (task.recurrence && date) {
+        const done = descendants(d.tasks, id).filter((t) => t.completed_at)
+        const reopen = new Set(done.map((t) => t.id))
         completion = {
           id: cid,
           task_id: id,
@@ -186,11 +243,12 @@ export function TasksProvider({ children }: { children: ReactNode }) {
           prev_due_date: task.due_date,
           prev_due_time: task.due_time,
           closed_ids: [],
+          reopened: done.map((t) => [t.id, t.completed_at!]),
         }
         setData((s) => ({
           ...s,
           completions: [completion, ...s.completions],
-          tasks: s.tasks.map((t) => (t.id === id ? { ...t, due_date: date } : t)),
+          tasks: s.tasks.map((t) => (t.id === id ? { ...t, due_date: date } : reopen.has(t.id) ? { ...t, completed_at: null } : t)),
         }))
         send('POST', `/items/${id}/complete`, { completion_id: cid, next_due: { date, time: task.due_time } })
         const r = task.due_string || describeRecurrence(task.recurrence)
@@ -207,6 +265,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
           prev_due_date: null,
           prev_due_time: null,
           closed_ids: kids.map((k) => k.id),
+          reopened: [],
         }
         const closed = new Set([id, ...completion.closed_ids])
         setData((s) => ({
@@ -246,18 +305,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     },
     [send],
   )
-  const deleteProject = useCallback(
-    (id: string) => {
-      setData((d) => ({
-        ...d,
-        projects: d.projects.filter((p) => p.id !== id),
-        sections: d.sections.filter((s) => s.project_id !== id),
-        tasks: d.tasks.filter((t) => t.project_id !== id),
-      }))
-      send('DELETE', `/projects/${id}`)
-    },
-    [send],
-  )
+  const deleteProject = useCallback((id: string) => remove('project', id), [remove])
   const addSection = useCallback(
     (s: Partial<Section> & { name: string; project_id: string | null }): Section => {
       const siblings = dataRef.current.sections.filter((x) => x.project_id === s.project_id)
@@ -275,13 +323,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     },
     [send],
   )
-  const deleteSection = useCallback(
-    (id: string) => {
-      setData((d) => ({ ...d, sections: d.sections.filter((s) => s.id !== id), tasks: d.tasks.filter((t) => t.section_id !== id) }))
-      send('DELETE', `/sections/${id}`)
-    },
-    [send],
-  )
+  const deleteSection = useCallback((id: string) => remove('section', id), [remove])
   const addLabel = useCallback(
     (name: string, color = 'gray'): Label => {
       const label: Label = { id: newId(), name: name.trim(), color, position: nextPosition(dataRef.current.labels) }
@@ -337,6 +379,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       completeTask,
       uncompleteTask,
       undoCompletion,
+      restore,
       addProject,
       updateProject,
       deleteProject,
@@ -352,10 +395,10 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       openQuickAdd: (defaults) => setQuickAdd({ open: true, defaults }),
       closeQuickAdd: () => setQuickAdd({ open: false }),
       openTaskId,
-      openTask: setOpenTaskId,
+      openTask,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [status, data, today, quickAdd, openTaskId],
+    [status, data, today, quickAdd, openTaskId, openTask],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

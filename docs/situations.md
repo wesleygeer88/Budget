@@ -1,7 +1,7 @@
 # Real-life situations
 
 Things W and Allie would really do in the app, each one an automatic browser check with made-up data (`e2e/situations/`).
-**128 situations: 63 worked the first time they were tried, 76 work now.**
+**128 situations: 63 worked the first time they were tried, 87 work now.**
 
 "First time" is how it went on the app as it was when the situation was written. "Not yet" is a bug to fix or a feature to
 build (`e2e/situations/not-yet.ts`); everything marked "works" is checked again on every pull request.
@@ -53,29 +53,29 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | T1 | Everything in one line: "Pay water bill tomorrow 5pm #Home /Bills @errand p1 +Ann" | computer | works | works |
 | T2 | In the car: add "Buy diapers" for today on the phone | phone | works | works |
 | T3 | Trash goes out every Tuesday: check it off and it moves to the next Tuesday | computer and phone | works | works |
-| T4 | Repeating dates read back the way they were typed | computer | failed | not yet |
+| T4 | Repeating dates read back the way they were typed | computer | failed | works |
 | T5 | "every! 10 days" counts from the day it gets done, not the day it was due | computer | works | works |
-| T6 | A daily task done two days late moves to tomorrow, not to today again | computer and phone | failed | not yet |
+| T6 | A daily task done two days late moves to tomorrow, not to today again | computer and phone | failed | works |
 | T7 | Checked off the wrong thing: Undo puts it right back | computer and phone | works | works |
-| T8 | Deleted the wrong task, with its sub-tasks: Undo brings all of it back | computer and phone | failed | not yet |
+| T8 | Deleted the wrong task, with its sub-tasks: Undo brings all of it back | computer and phone | failed | works |
 | T9 | Monday morning with a pile of overdue tasks: move them all to today | computer and phone | works | works |
 | T10 | A packing list: three sub-tasks, check two, then finish the whole thing | computer and phone | works | works |
-| T11 | Weekly cleaning has a checklist: next week every item is unchecked again | computer and phone | failed | not yet |
+| T11 | Weekly cleaning has a checklist: next week every item is unchecked again | computer and phone | failed | works |
 | T12 | Will gives Ann a task and it shows up in her "Assigned to me" | computer and phone | works | works |
 | T13 | Find a task on the phone by typing part of its name | phone | failed | works |
 | T14 | Start a new project from the phone | phone | failed | works |
 | T15 | Drag tasks into a better order with the mouse, and it sticks | computer | works | works |
-| T16 | Reorder a list with a finger: press, hold and drag | phone | failed | not yet |
-| T17 | Paste a five-line shopping list and get five tasks | computer and phone | failed | not yet |
+| T16 | Reorder a list with a finger: press, hold and drag | phone | failed | works |
+| T17 | Paste a five-line shopping list and get five tasks | computer and phone | failed | works |
 | T18 | Rename a project and its tasks stay put | computer and phone | failed | works |
-| T19 | Deleted a whole project by mistake: Undo brings back the project and every task | computer and phone | failed | not yet |
-| T20 | Words that only look like dates stay in the name | computer | failed | not yet |
-| T21 | This week the trash goes out a day later: move just this one, it still repeats | computer and phone | failed | not yet |
+| T19 | Deleted a whole project by mistake: Undo brings back the project and every task | computer and phone | failed | works |
+| T20 | Words that only look like dates stay in the name | computer | failed | works |
+| T21 | This week the trash goes out a day later: move just this one, it still repeats | computer and phone | failed | works |
 | T22 | Planning the week: add a task to a day in Upcoming | computer and phone | works | works |
 | T23 | Tag a few things @errand and see them together | computer and phone | works | works |
 | T24 | Odd names: very long, emoji, and <b>code</b> show exactly as typed | computer and phone | works | works |
 | T25 | No mouse: arrow to a task, Enter to open, Escape, then E to check it off | computer | failed | not yet |
-| T26 | A web address in a task can be clicked | computer and phone | failed | not yet |
+| T26 | A web address in a task can be clicked | computer and phone | failed | works |
 | T27 | Checked it off yesterday but it is not done: bring it back from Completed | computer and phone | works | works |
 | T28 | The internet drops while adding a task: it says so, keeps the task, and saves it once back | computer and phone | failed | works |
 | T29 | At 9 at night, today is still today | computer | works | works |
@@ -149,7 +149,7 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | A2 | On a small phone nothing makes the page slide sideways | phone | works | works |
 | A3 | Everything is readable in daylight colors | computer and phone | works | works |
 | A4 | Everything is readable at night in dark mode | computer and phone | works | works |
-| A5 | The back button closes an open task instead of leaving the page | computer and phone | failed | not yet |
+| A5 | The back button closes an open task instead of leaving the page | computer and phone | failed | works |
 | A6 | Signed out overnight: the app says to sign in again instead of showing nothing | computer and phone | failed | works |
 | A7 | Bad signal in the store: the change is kept and goes through once the signal is back | computer and phone | failed | works |
 | A8 | Find anything from anywhere with Ctrl+K | computer | failed | not yet |

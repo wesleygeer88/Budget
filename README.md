@@ -18,8 +18,9 @@ Working on it? Start with [CLAUDE.md](CLAUDE.md) (how we work, where things are,
 A shared to-do list for both of us, separate from the budget.
 - **Inbox, Today, Upcoming**, projects with sections, sub-tasks, labels, priorities (P1–P4), assigning to a person, search, and a Completed log. On phones, **Browse** has the projects, labels, search and the rest.
 - **Quick add** (press **Q** anywhere, or "Add task"): one line holds everything, e.g. `Pay water bill tomorrow 5pm #Home /Bills @errand p1 +Allie`.
-- **Dates in plain words**: `today`, `fri`, `next week`, `in 3 days`, `dec 25`, `5pm`; repeating: `every day`, `every mon, fri`, `every other week`, `every 15th`, `every last day`, `every! 3 days` (counts from when it's done). Repeating tasks move to their next date when completed.
-- Completing shows an **Undo**; drag tasks to reorder, between sections, or onto another day in Upcoming.
+- **Dates in plain words**: `today`, `fri`, `next week`, `in 3 days`, `dec 25`, `5pm`, `in 2 hours`; repeating: `every day`, `every mon, fri`, `every other month on the 15th`, `every 2nd sat`, `every last workday`, `every day until june 1`, `every! 3 days` (counts from when it's done). When completed, a repeating task moves to its next date after today and its sub-tasks open up again.
+- Paste several lines to add several tasks at once.
+- Completing and deleting show an **Undo**; deleted things stay in **Recently deleted** for 30 days. Drag tasks to reorder, between sections, or onto another day in Upcoming (press and hold on a phone).
 - Date logic lives in `src/modules/tasks/lib/dates.ts` (unit tested); the API is `worker/tasks.ts`.
 
 ## Routines: how it works

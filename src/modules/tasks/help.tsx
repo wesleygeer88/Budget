@@ -28,7 +28,12 @@ export const tasksHelp: HelpTopic[] = [
     id: 'dates',
     title: 'Dates and times you can type',
     words: 'today tomorrow next week due when calendar',
-    body: <p>today, tomorrow, fri, next week, weekend, in 3 days, jan 15, 1/15, the 20th, 5pm, noon, tomorrow at 9. Or press the calendar button on a task and pick one.</p>,
+    body: (
+      <>
+        <p>today, tomorrow, fri, next week, weekend, in 3 days, jan 15, 1/15, the 20th, end of month, 5pm, noon, tonight, in 2 hours, tomorrow at 9. Or press the calendar button on a task and pick one.</p>
+        <p>Words that only look like a date, like “chapter 3/4 of the book” or “2nd floor”, stay in the name.</p>
+      </>
+    ),
   },
   {
     id: 'repeat',
@@ -36,9 +41,37 @@ export const tasksHelp: HelpTopic[] = [
     words: 'recurring every weekly monthly daily',
     body: (
       <>
-        <p>Type how often: every day, every weekday, every tue, every other fri, every 3 weeks, every 1st, every last day, every oct 15. Checking it off moves it to the next date.</p>
-        <p>With “every! 3 months” (with a !) the next date counts from the day you check it off, instead of from the day it was due.</p>
+        <p>Type how often:</p>
+        <ul>
+          <li>every day, every weekday, every tue, every mon, wed, fri, every other fri, every 3 weeks on mon</li>
+          <li>every 1st, every 1st and 15th, every last day, every other month on the 15th</li>
+          <li>every 2nd sat, every last fri, every first workday</li>
+          <li>every oct 15, every 4th thu of november</li>
+          <li>add “at 7am”, “starting feb 1”, “until june 1” or “for 6 weeks”</li>
+        </ul>
+        <p>Checking it off moves it to the next date after today, and its sub-tasks open up again for next time. With “every! 3 months” (with a !) the next date counts from the day you check it off, instead of from the day it was due.</p>
+        <p>To move just one, pick another date (Tomorrow, or a day in the calendar): it keeps repeating. Stop repeating, in the same place, ends it.</p>
       </>
+    ),
+  },
+  {
+    id: 'paste',
+    title: 'Paste a whole list',
+    words: 'shopping several lines multiple tasks at once bulk',
+    body: (
+      <p>
+        Copy a list from a message or a note and paste it where you type a task's name. The app asks: <strong>Add 5 tasks</strong> makes one of each line (bullets and numbers are left out), <strong>Make it one task</strong> puts it all in one.
+      </p>
+    ),
+  },
+  {
+    id: 'delete',
+    title: 'Delete, and bring back',
+    words: 'trash remove recently deleted restore mistake',
+    body: (
+      <p>
+        Open a task, press ⋯ and choose Delete task. A message with Undo shows for a few seconds. After that it's in <strong>Recently deleted</strong> (from Completed, or Browse on a phone) for 30 days, and so are deleted projects and sections with everything in them.
+      </p>
     ),
   },
   {
@@ -51,7 +84,7 @@ export const tasksHelp: HelpTopic[] = [
     id: 'subtasks',
     title: 'Sub-tasks',
     words: 'checklist steps nested',
-    body: <p>Open a task and press Add sub-task. The task shows how many are done, like ☑ 1/3. Checking off a task checks off its open sub-tasks with it.</p>,
+    body: <p>Open a task and press Add sub-task. The task shows how many are done, like ☑ 1/3. Checking off a task checks off its open sub-tasks with it; when a repeating task moves to its next date, they all open up again.</p>,
   },
   {
     id: 'projects',
@@ -60,7 +93,7 @@ export const tasksHelp: HelpTopic[] = [
     body: (
       <>
         <p>A project holds tasks that belong together. On a computer, press + next to Projects; on a phone, open Browse and press Add project. The ⋯ button at the top of a project renames, recolors or deletes it, and adds sections.</p>
-        <p>On a computer, drag tasks to put them in order, into another section, or in Upcoming onto another day.</p>
+        <p>Drag tasks to put them in order, into another section, or in Upcoming onto another day. On a phone, press and hold a task until it lifts, then move it.</p>
       </>
     ),
   },

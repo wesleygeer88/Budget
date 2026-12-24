@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { findDue, formatDue, nextDue, parseDue, describeRecurrence } from './dates'
-import { parseQuickAdd } from './quickAdd'
+import { listLines, parseQuickAdd } from './quickAdd'
 
 const T = '2026-12-09' // a Wednesday
 
@@ -30,6 +30,11 @@ describe('parseDue', () => {
     ['on monday at 9:30am', '2026-12-14', '09:30'],
     ['17:45 tomorrow', '2026-12-10', '17:45'],
     ['tomorrow noon', '2026-12-10', '12:00'],
+    ['tomorrow 5 p.m.', '2026-12-10', '17:00'],
+    ['tonight', '2026-12-09', '20:00'],
+    ['fri night', '2026-12-11', '20:00'],
+    ['end of month', '2026-12-31'],
+    ['mid january', '2027-01-15'],
   ]
   for (const [text, date, time] of cases) {
     it(text, () => {
@@ -40,7 +45,13 @@ describe('parseDue', () => {
     })
   }
   it('rejects non-dates', () => {
-    for (const s of ['milk', '5', 'feb 30', 'call mom', 'every banana', '']) expect(parseDue(s, T)).toBeNull()
+    for (const s of ['milk', '5', 'feb 30', 'call mom', 'every banana', 'every 5', 'every 5th tuesday morning meeting', 'after lunch', '10 a', ''])
+      expect(parseDue(s, T), s).toBeNull()
+  })
+  it('counts minutes and hours from now', () => {
+    const now = new Date(2026, 11, 9, 22, 45)
+    expect(parseDue('in 30 min', T, now)).toMatchObject({ date: '2026-12-09', time: '23:15' })
+    expect(parseDue('in 2 hours', T, now)).toMatchObject({ date: '2026-12-10', time: '00:45' })
   })
 })
 
@@ -61,6 +72,31 @@ describe('repeating', () => {
     ['every year', '2026-12-09', 'every year'],
     ['every mar 3', '2027-03-03', 'every Mar 3'],
     ['every! 3 days', '2026-12-09', 'every! 3 days'],
+    ['after 10 days', '2026-12-09', 'every! 10 days'],
+    ['every 3rd day', '2026-12-09', 'every 3 days'],
+    ['every 3 weeks on mon', '2026-12-14', 'every 3 weeks on Mon'],
+    ['every other week on tue, thu', '2026-12-10', 'every other Tue, Thu'],
+    ['every other month on the 15th', '2026-12-15', 'every other month on the 15th'],
+    ['every 6 months on the last day', '2026-12-31', 'every 6 months on the last day'],
+    ['quarterly', '2026-12-09', 'every 3 months'],
+    ['every quarter on the 1st', '2027-01-01', 'every 3 months on the 1st'],
+    ['every 1st and 15th', '2026-12-15', 'every 1st and 15th'],
+    ['every 2, 15, 27', '2026-12-15', 'every 2nd, 15th and 27th'],
+    ['every 2nd saturday', '2026-12-12', 'every 2nd Sat'],
+    ['every last friday of the month', '2026-12-25', 'every last Fri'],
+    ['every month on the 3rd wed', '2026-12-16', 'every 3rd Wed'],
+    ['every first workday', '2027-01-01', 'every first workday'],
+    ['every last workday', '2026-12-31', 'every last workday'],
+    ['every 3 workdays', '2026-12-09', 'every 3 workdays'],
+    ['every other workday', '2026-12-09', 'every 2 workdays'],
+    ['every jan 14, apr 14 and jun 15', '2027-01-14', 'every Jan 14, Apr 14, Jun 15'],
+    ['every 4th thu of november', '2027-11-25', 'every 4th Thu of Nov'],
+    ['every other year', '2026-12-09', 'every 2 years'],
+    ['every other year on mar 3', '2027-03-03', 'every other year on Mar 3'],
+    ['every morning', '2026-12-09', 'every day'],
+    ['every mon starting feb 1', '2027-02-01', 'every Mon'],
+    ['every day until dec 24', '2026-12-09', 'every day until Dec 24 2026'],
+    ['every tue at 7am for 3 weeks', '2026-12-15', 'every Tue until Dec 29 2026'],
   ]
   for (const [text, first, desc] of cases) {
     it(text, () => {
@@ -68,8 +104,11 @@ describe('repeating', () => {
       expect(d?.recurrence).toBeDefined()
       expect(d?.date).toBe(first)
       expect(describeRecurrence(d!.recurrence!)).toBe(desc)
+      // What's shown can be typed back in and means the same.
+      expect(parseDue(desc, T)?.recurrence).toEqual(d!.recurrence)
     })
   }
+  it('"every morning" has a time', () => expect(parseDue('every morning', T)).toMatchObject({ time: '09:00', recurrence: { freq: 'day' } }))
 
   it('moves to the next date when completed', () => {
     const r = (s: string) => parseDue(s, T)!.recurrence!
@@ -85,11 +124,34 @@ describe('repeating', () => {
     expect(nextDue(r('every! 3 days'), '2026-12-01', T)).toBe('2026-12-12')
   })
 
-  it('never moves an overdue task into the past', () => {
-    const r = parseDue('every day', T)!.recurrence!
-    expect(nextDue(r, '2026-12-01', T)).toBe(T)
-    const w = parseDue('every monday', T)!.recurrence!
-    expect(nextDue(w, '2026-11-30', T)).toBe('2026-12-14')
+  it('a late one goes to the next date after today, never to today again', () => {
+    const next = (s: string, due: string) => nextDue(parseDue(s, T)!.recurrence!, due, T)
+    expect(next('every day', '2026-12-01')).toBe('2026-12-10')
+    expect(next('every monday', '2026-11-30')).toBe('2026-12-14')
+    expect(next('every wed', '2026-12-02')).toBe('2026-12-16')
+    expect(next('every other friday', '2026-11-13')).toBe('2026-12-11')
+  })
+
+  it('done early, it goes to the one after', () => {
+    expect(nextDue(parseDue('every other month on the 15th', T)!.recurrence!, '2026-12-15', T)).toBe('2027-02-15')
+    expect(nextDue(parseDue('every 1st and 15th', T)!.recurrence!, '2026-12-15', T)).toBe('2027-01-01')
+    expect(nextDue(parseDue('every 5th sat', T)!.recurrence!, '2027-01-30', T)).toBe('2027-05-29')
+    expect(nextDue(parseDue('every 3 workdays', T)!.recurrence!, '2026-12-09', T)).toBe('2026-12-14')
+    expect(nextDue(parseDue('every last workday', T)!.recurrence!, '2026-12-31', T)).toBe('2027-01-29')
+    expect(nextDue(parseDue('every jan 14, apr 14', T)!.recurrence!, '2027-01-14', T)).toBe('2027-04-14')
+    expect(nextDue(parseDue('every feb 29', T)!.recurrence!, '2028-02-29', T)).toBe('2032-02-29')
+  })
+
+  it('"every month" from the 31st stays at the end of the month', () => {
+    const r = parseDue('every month', '2026-12-31')!.recurrence!
+    expect(nextDue(r, '2027-01-31', '2027-01-31')).toBe('2027-02-28')
+    expect(nextDue(r, '2027-02-28', '2027-02-28')).toBe('2027-03-31')
+  })
+
+  it('stops after the last date', () => {
+    const r = parseDue('every monday until dec 21', T)!.recurrence!
+    expect(nextDue(r, '2026-12-14', T)).toBe('2026-12-21')
+    expect(nextDue(r, '2026-12-21', T)).toBeNull()
   })
 })
 
@@ -104,6 +166,25 @@ describe('findDue in free text', () => {
     expect(findDue('Fix the sun shade', T)).toBeNull()
     expect(findDue('Pay 5 bills', T)).toBeNull()
     expect(findDue('Ask Tom about the car', T)).toBeNull()
+    for (const s of [
+      'Read chapter 3/4 of the book club pick',
+      'Buy 1/2 gallon of milk',
+      '1/2 gallon of milk',
+      'Paint the 2nd floor bathroom',
+      '2nd coat of paint',
+      'Drink 8 a day',
+      'Thank every person who came',
+    ])
+      expect(findDue(s, T), s).toBeNull()
+  })
+  it('takes a short date where a person would mean one', () => {
+    expect(findDue('Pay rent 1/15', T)?.due.date).toBe('2027-01-15')
+    expect(findDue('1/15 dentist', T)?.due.date).toBe('2027-01-15')
+    expect(findDue('Dentist 1/15 at 3pm with Allie', T)?.due).toMatchObject({ date: '2027-01-15', time: '15:00' })
+    expect(findDue('Return the tent by 1/15 to Bob', T)?.due.date).toBe('2027-01-15')
+    expect(findDue('Pay rent the 1st', T)?.due.date).toBe('2027-01-01')
+    expect(parseQuickAdd('Pay rent 1/15 #Home p1', T).due?.due.date).toBe('2027-01-15')
+    expect(findDue('Take vitamins every other month on the 15th until jan 5 2028 at 5pm', T)?.due.recurrence).toMatchObject({ freq: 'month' })
   })
   it('finds repeating schedules', () => {
     const f = findDue('Take out trash every tuesday', T)!
@@ -129,6 +210,13 @@ describe('quick add', () => {
   })
   it('drops a dangling "on"', () => {
     expect(parseQuickAdd('Dentist on friday', T).content).toBe('Dentist')
+  })
+})
+
+describe('a pasted list', () => {
+  it('drops blank lines, bullets, numbers and boxes', () => {
+    expect(listLines('Milk\r\n\n- Eggs\n* Apples p2\n• Pears\n1. Bread\n2) Butter\n[ ] Jam\n- [x] Tea\n☐ Rice')).toEqual(['Milk', 'Eggs', 'Apples p2', 'Pears', 'Bread', 'Butter', 'Jam', 'Tea', 'Rice'])
+    expect(listLines('2 lb of flour')).toEqual(['2 lb of flour'])
   })
 })
 

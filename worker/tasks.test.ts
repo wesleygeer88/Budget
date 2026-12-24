@@ -16,7 +16,10 @@ afterAll(() => close())
 
 interface Loaded {
   version: number
-  tasks: { id: string; content: string; due_date: string | null; completed_at: string | null; project_id: string | null; labels: string[] }[]
+  projects: { id: string }[]
+  sections: { id: string }[]
+  deletions: { id: string; kind: string; name: string; deleted_by: string }[]
+  tasks: { id: string; content: string; due_date: string | null; completed_at: string | null; project_id: string | null; section_id: string | null; parent_id: string | null; labels: string[] }[]
   completions: { id: string; task_id: string; completed_by: string }[]
   people: { email: string; name: string }[]
 }
@@ -87,5 +90,72 @@ describe('tasks api', () => {
     await call('POST', '/items', { id: 'post', content: 'Post office', labels: ['l1', 'l2'] })
     await call('DELETE', '/labels/l1')
     expect((await task('post'))?.labels).toEqual(['l2'])
+  })
+
+  it('completing a repeating task opens its checked-off sub-tasks for next time; undo checks them again', async () => {
+    await call('POST', '/items', { id: 'clean', content: 'Clean the house', due_date: '2027-01-02', recurrence: { freq: 'week', interval: 1 } })
+    await call('POST', '/items', { id: 'mop', content: 'Mop', parent_id: 'clean' })
+    await call('POST', '/items', { id: 'dust', content: 'Dust', parent_id: 'clean' })
+    await call('POST', '/items/mop/complete', { completion_id: 'c-mop' })
+    const mopped = (await task('mop'))?.completed_at
+    await call('POST', '/items/clean/complete', { completion_id: 'c-clean', next_due: { date: '2027-01-09' } })
+    expect((await task('mop'))?.completed_at).toBeNull()
+    expect(await task('clean')).toMatchObject({ due_date: '2027-01-09', completed_at: null })
+    await call('POST', '/completions/c-clean/undo')
+    expect((await task('mop'))?.completed_at).toBe(mopped)
+    expect((await task('dust'))?.completed_at).toBeNull()
+    expect(await task('clean')).toMatchObject({ due_date: '2027-01-02' })
+  })
+})
+
+describe('deleting in tasks can be undone', () => {
+  it('a task goes with its sub-tasks and comes back with them', async () => {
+    await call('POST', '/items', { id: 'party', content: 'Plan birthday' })
+    await call('POST', '/items', { id: 'cake', content: 'Order cake', parent_id: 'party' })
+    await call('POST', '/items', { id: 'candles', content: 'Candles', parent_id: 'cake' })
+    for (let i = 0; i < 2; i++) expect((await call('POST', '/items/party/delete', { deletion_id: 'd1' })).status).toBe(200)
+    const d = await load()
+    expect(d.tasks.filter((t) => ['party', 'cake', 'candles'].includes(t.id))).toEqual([])
+    expect(d.deletions[0]).toMatchObject({ id: 'd1', kind: 'task', name: 'Plan birthday', deleted_by: 'will@example.com' })
+    for (let i = 0; i < 2; i++) expect((await call('POST', '/deletions/d1/undo')).status).toBe(200)
+    expect(await task('candles')).toMatchObject({ parent_id: 'cake' })
+    expect((await load()).deletions.map((x) => x.id)).not.toContain('d1')
+  })
+
+  it('a project goes with its sections and tasks and comes back with them', async () => {
+    await call('POST', '/projects', { id: 'taxes', name: 'Taxes' })
+    await call('POST', '/sections', { id: 'forms', name: 'Forms', project_id: 'taxes' })
+    await call('POST', '/items', { id: 'w2', content: 'Find W-2', project_id: 'taxes', section_id: 'forms' })
+    await call('POST', '/items', { id: 'old', content: 'Old one', project_id: 'taxes' })
+    await call('POST', '/items/old/delete', { deletion_id: 'd-old' })
+    await call('POST', '/projects/taxes/delete', { deletion_id: 'd2' })
+    let d = await load()
+    expect(d.projects.map((p) => p.id)).not.toContain('taxes')
+    expect(d.sections.map((p) => p.id)).not.toContain('forms')
+    expect(await task('w2')).toBeUndefined()
+    await call('POST', '/deletions/d2/undo')
+    d = await load()
+    expect(d.projects.map((p) => p.id)).toContain('taxes')
+    expect(await task('w2')).toMatchObject({ project_id: 'taxes', section_id: 'forms' })
+    // What had been deleted before the project stays deleted.
+    expect(await task('old')).toBeUndefined()
+  })
+
+  it('a task whose project is gone comes back in the Inbox', async () => {
+    await call('POST', '/items/w2/delete', { deletion_id: 'd3' })
+    await call('POST', '/projects/taxes/delete', { deletion_id: 'd4' })
+    await call('POST', '/deletions/d3/undo')
+    expect(await task('w2')).toMatchObject({ project_id: null, section_id: null })
+  })
+
+  it('a section goes with its tasks and comes back with them', async () => {
+    await call('POST', '/projects', { id: 'garden', name: 'Garden' })
+    await call('POST', '/sections', { id: 'spring', name: 'Spring', project_id: 'garden' })
+    await call('POST', '/items', { id: 'seeds', content: 'Seeds', project_id: 'garden', section_id: 'spring' })
+    await call('DELETE', '/sections/spring')
+    expect(await task('seeds')).toBeUndefined()
+    const { id } = (await load()).deletions.find((x) => x.name === 'Spring')!
+    await call('POST', `/deletions/${id}/undo`)
+    expect(await task('seeds')).toMatchObject({ section_id: 'spring' })
   })
 })
