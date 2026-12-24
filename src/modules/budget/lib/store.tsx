@@ -2,11 +2,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useToast } from '../../../core/feedback'
 import { api } from '../../../core/server'
 import { useServerCopy } from '../../../core/useServerCopy'
-import type { Account, BudgetData, BudgetSettings, Category, Ledger, MonthClose, MonthKey, Rule, Txn } from './model'
+import type { Account, BudgetData, BudgetSettings, Category, Found, Ledger, MonthClose, MonthKey, Move, Rule, Txn } from './model'
 import { defaultData } from './defaults'
 import { learnRule } from './rules'
 import { addToTotals, monthOf } from './calc'
-import { monthLabel } from './format'
+import { money, monthLabel } from './format'
 
 /**
  * Budget data lives on the server (/api/budget, one database row per transaction, category, account...).
@@ -25,17 +25,27 @@ export interface LegacyYearImport {
 
 export interface BudgetStore {
   data: Ledger
+  /** Goes up with every saved change (also someone else's): time to look again. */
+  version: number
   /** Transactions in a date range (inclusive), straight from the server. */
   fetchTxns(from: string, to: string): Promise<Txn[]>
+  /** Transactions from every month: `q`, `category`, `when`, `who`, `limit` (see search in worker/budget.ts). */
+  search(params: URLSearchParams): Promise<Found>
   addTxns(txns: Txn[], rules?: Rule[]): void
-  /** Change a transaction; `rules` when a category was learned with it. */
-  editTxn(before: Txn, after: Txn, rules?: Rule[]): void
+  /** Change a transaction; `rules` when a category was learned with it, `parts` when the rest of it became others. */
+  editTxn(before: Txn, after: Txn, more?: { rules?: Rule[]; parts?: Txn[] }): void
   /** Deleting shows a message with Undo. */
   deleteTxns(txns: Txn[]): void
   /** Set a transaction's category and remember it for similar descriptions. */
   categorize(t: Txn, categoryId: string): void
+  /** Move money from one bank to another, or change that. */
+  saveMove(m: Move): void
+  /** Shows a message with Undo. */
+  deleteMove(m: Move): void
   /** Save new or changed categories together (a new default bank changes two). */
   saveCategories(list: Category[]): void
+  /** Put a category somewhere else in the list: right before another one, or last. */
+  placeCategory(id: string, before: string | null): void
   saveAccount(a: Account): void
   saveSettings(patch: Partial<BudgetSettings>): void
   saveClose(c: MonthClose): void
@@ -64,6 +74,7 @@ const EMPTY: Books = {
   closes: [],
   rules: [],
   totals: [],
+  moves: [],
   legacyYears: [],
   me: null,
 }
@@ -74,7 +85,8 @@ function changedRules(prev: Rule[], next: Rule[]): Rule[] {
   return next.filter((r) => have.get(`${r.kind}|${r.pattern}`) !== r.categoryId)
 }
 
-const sortTxns = (l: Txn[]) => [...l].sort((a, b) => a.date.localeCompare(b.date))
+const byDate = (a: { date: string }, b: { date: string }) => a.date.localeCompare(b.date)
+const sortTxns = (l: Txn[]) => [...l].sort(byDate)
 
 export function BudgetProvider({ children }: { children: ReactNode }) {
   const [months, setMonths] = useState<Record<MonthKey, Txn[]>>({})
@@ -142,10 +154,13 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
       setData((d) => ({ ...d, totals: addToTotals(addToTotals(d.totals, out, -1), into) }))
     }
     const setRules = (rules: Rule[]) => setData((d) => ({ ...d, rules }))
+    const setMoves = (change: (all: Move[]) => Move[]) => setData((d) => ({ ...d, moves: change(d.moves).sort(byDate) }))
+    const nameOf = (id: string) => data.categories.find((c) => c.id === id)?.name ?? '?'
     // Totals change with these, so load the books again once they're saved.
     const andTotals = { reload: true }
     return {
       data,
+      version: data.version,
       months,
       watchMonth: (m) => {
         const w = watched.current
@@ -162,18 +177,19 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
         }
       },
       fetchTxns: async (from, to) => (await call<{ txns: Txn[] }>('GET', `/txns?from=${from}&to=${to}`)).txns,
+      search: (params) => call<Found>('GET', `/search?${params}`),
       addTxns: (txns, rules) => {
         change([], txns)
         const newRules = rules ? changedRules(data.rules, rules) : []
         if (rules) setRules(rules)
         send('POST', '/txns', { txns, rules: newRules }, andTotals)
       },
-      editTxn: (before, after, rules) => {
-        change([before], [after])
+      editTxn: (before, after, { rules, parts = [] } = {}) => {
+        change([before], [after, ...parts])
         const newRules = rules ? changedRules(data.rules, rules) : []
         if (rules) setRules(rules)
-        const { date, amount, description, kind, categoryId = null, who = null } = after
-        send('PATCH', `/txns/${before.id}`, { patch: { date, amount, description, kind, categoryId, who }, rules: newRules }, andTotals)
+        const { date, amount, description, kind, categoryId = null, who = null, batchId = null } = after
+        send('PATCH', `/txns/${before.id}`, { patch: { date, amount, description, kind, categoryId, who, batchId }, add: parts, rules: newRules }, andTotals)
       },
       deleteTxns: (txns) => {
         const ids = txns.map((t) => t.id)
@@ -190,6 +206,35 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
         const rules = learnRule(data.rules, t.description, categoryId, t.kind)
         setRules(rules)
         send('PATCH', `/txns/${t.id}`, { patch: { categoryId }, rules: changedRules(data.rules, rules) }, andTotals)
+      },
+      saveMove: (m) => {
+        const before = data.moves.find((x) => x.id === m.id)
+        setMoves((all) => [...all.filter((x) => x.id !== m.id), m])
+        if (before) return send('PATCH', `/moves/${m.id}`, { ...m, note: m.note ?? null })
+        send('POST', '/moves', m)
+        const undo = () => {
+          setMoves((all) => all.filter((x) => x.id !== m.id))
+          send('POST', '/moves/delete', { ids: [m.id] })
+        }
+        toast(`Moved ${money(m.amount)} from ${nameOf(m.from)} to ${nameOf(m.to)}`, { action: { label: 'Undo', run: undo } })
+      },
+      deleteMove: (m) => {
+        setMoves((all) => all.filter((x) => x.id !== m.id))
+        send('POST', '/moves/delete', { ids: [m.id] })
+        const undo = () => {
+          setMoves((all) => [...all, m])
+          send('POST', '/moves/restore', { ids: [m.id] })
+        }
+        toast(`Deleted the move of ${money(m.amount)} from ${nameOf(m.from)} to ${nameOf(m.to)}`, { action: { label: 'Undo', run: undo } })
+      },
+      placeCategory: (id, before) => {
+        const held = data.categories.find((c) => c.id === id)
+        if (!held || id === before) return
+        const rest = data.categories.filter((c) => c.id !== id)
+        const i = before ? rest.findIndex((c) => c.id === before) : rest.length
+        const categories = [...rest.slice(0, i), held, ...rest.slice(i)]
+        setData((d) => ({ ...d, categories }))
+        send('PUT', '/categories/order', { ids: categories.map((c) => c.id) })
       },
       saveCategories: (list) => {
         const next = new Map(list.map((c) => [c.id, c]))

@@ -1,10 +1,10 @@
-import * as XLSX from 'xlsx'
+import { spreadsheets } from './spreadsheets'
 
 export type Cell = string | number | boolean | Date | null
 
 /** Read a CSV / XLSX / XLS file into rows of cells (first sheet). */
 export async function readTable(file: File): Promise<Cell[][]> {
-  const buf = await file.arrayBuffer()
+  const [XLSX, buf] = await Promise.all([spreadsheets(), file.arrayBuffer()])
   const wb = XLSX.read(buf, { type: 'array', cellDates: true })
   const ws = wb.Sheets[wb.SheetNames[0]]
   const rows = XLSX.utils.sheet_to_json<Cell[]>(ws, { header: 1, raw: true, defval: null })

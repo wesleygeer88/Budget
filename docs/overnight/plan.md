@@ -16,7 +16,8 @@ tests, Help, What's new and notes; merge when both checks are green.
 - [x] Tasks: comments, several at once, keyboard shortcuts, Duplicate, Complete forever, Reschedule
 - [x] Tasks: saved filters, favorites, archive, sub-projects, Duplicate for projects
 - [x] Tasks: board view, sorting and grouping, deadlines
-- [ ] Budget features · find anything (Ctrl+K) · Routines features
+- [x] Budget: Split, Move money, Transactions page, a page per bank, links from History, own order of categories
+- [ ] Find anything (Ctrl+K) · Routines features
 - [ ] Second round of situations
 - [ ] Morning summary for W: what's new, what was fixed, how the situations went, what needs W
 
@@ -31,7 +32,10 @@ tests, Help, What's new and notes; merge when both checks are green.
 - Changing an amount in Setup counts from this month on; earlier months keep what they had. A choice next to it can say
   "next month" or "from the start".
 - Removing a category keeps it in the months it was used, and it can be brought back.
-- Moving money between banks is two linked entries, one out and one in. A split is one entry per category.
+- Moving money between banks is its own record, not two fake purchases: it doesn't count as spending anywhere. Moving money
+  into a goal doesn't lower what the goal gets each month. A split is one transaction per category.
+- Banks may still go below zero when money is moved out of them; the window shows it in red first.
+- The average in History leaves out the month that isn't over yet, and months without any spending.
 - "Who" is whoever is signed in; when that can't be told from the names in Setup, the last choice on that device.
 - Restore and Start over download the old budget first instead of only asking.
 

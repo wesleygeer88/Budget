@@ -1,7 +1,8 @@
-import * as XLSX from 'xlsx'
+import type { WorkSheet } from 'xlsx'
 import type { Category, CategoryKind, Txn } from '../lib/model'
 import { parseAmount, parseDate, type Cell } from './statement'
 import { newId } from '../lib/id'
+import { spreadsheets } from './spreadsheets'
 
 /**
  * Reads the family's old Google Sheets budget (2023–2026 layout):
@@ -16,10 +17,6 @@ const COL = { cat: 14, desc: 15, date: 16, amt: 17, incCat: 20, incDesc: 21, inc
 const str = (c: Cell | undefined) => (c === null || c === undefined ? '' : String(c).trim())
 const pad = (n: number) => String(n).padStart(2, '0')
 
-function grid(ws: XLSX.WorkSheet): Cell[][] {
-  return XLSX.utils.sheet_to_json<Cell[]>(ws, { header: 1, raw: true, defval: null, blankrows: true })
-}
-
 export interface LegacyImport {
   year: number
   months: string[]
@@ -32,7 +29,9 @@ export interface LegacyImport {
  * @param overwrite when true, the sheet's amounts, shares and goals replace the existing setup,
  *   and existing categories the sheet never mentions are archived.
  */
-export function readLegacyWorkbook(buf: ArrayBuffer, year: number, existing: Category[], overwrite = false): LegacyImport {
+export async function readLegacyWorkbook(buf: ArrayBuffer, year: number, existing: Category[], overwrite = false): Promise<LegacyImport> {
+  const XLSX = await spreadsheets()
+  const grid = (ws: WorkSheet) => XLSX.utils.sheet_to_json<Cell[]>(ws, { header: 1, raw: true, defval: null, blankrows: true })
   const wb = XLSX.read(buf, { type: 'array', cellDates: true })
   const warnings: string[] = []
   const categories: Category[] = existing.map((c) => ({ ...c }))

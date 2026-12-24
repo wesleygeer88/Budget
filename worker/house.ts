@@ -383,16 +383,15 @@ export const houseApi: ModuleApi = async (req, db, who, path, env) => {
 
   // Search Budget transactions to link a purchase or a job's costs.
   if (path === '/txns' && method === 'GET') {
-    const q = (new URL(req.url).searchParams.get('q') ?? '').trim().slice(0, 100)
-    const like = `%${q.replace(/[%_]/g, '')}%`
+    const q = (new URL(req.url).searchParams.get('q') ?? '').trim().toLowerCase().slice(0, 100)
     const rows = await db
       .prepare(
         `SELECT t.id, t.date, t.amount_cents, t.description, t.kind, c.name AS category
          FROM budget_txns t LEFT JOIN budget_categories c ON c.id = t.category_id
-         WHERE t.kind = 'expense' AND t.deleted_at IS NULL AND (?1 = '' OR t.description LIKE ?2 OR c.name LIKE ?2)
+         WHERE t.kind = 'expense' AND t.deleted_at IS NULL AND (?1 = '' OR instr(lower(t.description), ?1) > 0 OR instr(lower(c.name), ?1) > 0)
          ORDER BY t.date DESC LIMIT 40`,
       )
-      .bind(q, like)
+      .bind(q)
       .all()
     return json({ txns: rows.results })
   }

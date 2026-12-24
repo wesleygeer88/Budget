@@ -1,16 +1,18 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useBudget } from '../lib/store'
 import { at, balancesAt, currentMonth, goalExpected, goalMonthly, prevMonth, reconcile } from '../lib/calc'
 import { money, money0, monthLabel } from '../lib/format'
 import { Card, Signed, Stat } from '../components/ui'
 import { BarList, type BarItem } from '../components/BarList'
+import { MoveDialog } from '../components/MoveDialog'
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 const shortMonth = (m: string) => monthLabel(m, { month: 'short', year: 'numeric' })
 
 export function BanksPage() {
   const { data } = useBudget()
+  const [moving, setMoving] = useState(false)
   const now = currentMonth()
   const asOf = now < data.settings.startMonth ? data.settings.startMonth : now
   const bal = useMemo(() => balancesAt(data, asOf), [data, asOf])
@@ -76,7 +78,10 @@ export function BanksPage() {
 
   return (
     <div className="page">
-      <h1>Banks & goals</h1>
+      <div className="month-nav">
+        <h1>Banks & goals</h1>
+        {banks.length + goals.length > 1 && <button onClick={() => setMoving(true)}>Move money</button>}
+      </div>
       <p className="muted">Balances through {monthLabel(asOf)}, including this month so far.</p>
 
       <div className="stats banks-summary">
@@ -127,7 +132,8 @@ export function BanksPage() {
             <BarList items={bankBars} label="Savings bank balances" />
             <p className="hint">
               Each bar fills up as the bank gets closer to its full size. A bank with no full size gets a full bar when
-              it's above zero. An empty bar means the bank is at or below zero. Point at or tap a bank for details.
+              it's above zero. An empty bar means the bank is at or below zero. Point at or tap a bank for details, or press its
+              name to see it month by month.
             </p>
           </>
         ) : (
@@ -145,6 +151,7 @@ export function BanksPage() {
       {lastClose && lastClose.month < prevMonth(now) && (
         <p className="hint">Last close was {monthLabel(lastClose.month)}. Close newer months to keep the cash check current.</p>
       )}
+      {moving && <MoveDialog onClose={() => setMoving(false)} />}
     </div>
   )
 }

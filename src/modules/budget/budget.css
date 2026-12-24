@@ -1,5 +1,6 @@
 .page { display: flex; flex-direction: column; gap: 12px; padding-bottom: 80px; }
 .page h1 { font-size: 22px; margin: 4px 0; }
+.page > p { margin: 0; }
 .month-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
 
@@ -54,6 +55,7 @@
 .txn-list select:not(.kind) { grid-area: cat; }
 .txn-list select.kind { grid-area: kind; font-size: 12px; padding: 2px; }
 .txn-list .icon { grid-area: del; }
+.txn-list .t-kind { grid-area: cat; color: var(--muted); font-size: 13px; }
 .txn-list li.income .t-amt { color: var(--good); }
 .txn-list li.off { opacity: .5; }
 .txn-list li.dupe .tag { background: var(--warn); color: #000; }
@@ -63,6 +65,37 @@
 }
 
 .search { font-size: 14px; padding: 4px 8px; max-width: 160px; }
+
+/* Transactions: search and choose above, one card per month below. */
+.find { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.find input { grid-column: 1 / -1; }
+.find select:last-child:nth-child(4) { grid-column: 1 / -1; }
+@media (min-width: 720px) {
+  .find { grid-template-columns: minmax(0, 2fr) repeat(auto-fit, minmax(140px, 1fr)); }
+  .find input, .find select:last-child:nth-child(4) { grid-column: auto; }
+}
+
+/* Splitting a purchase: a category and an amount per line. */
+.split-parts { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px; background: var(--chip); }
+.split-part { display: flex; gap: 8px; align-items: center; }
+.split-part select { flex: 1; min-width: 0; }
+.split-part input { width: 104px; text-align: right; }
+.split-part input.auto { color: var(--muted); font-style: italic; }
+.split-foot { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; }
+.split-foot [role=status] { margin-left: auto; }
+
+/* Move money: what each bank holds, and what it will hold. */
+.holds { min-height: 1.3em; font-size: 13px; font-variant-numeric: tabular-nums; }
+.moved { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.bank-now { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; font-size: 14px; }
+.bank-now strong { font-size: 26px; font-variant-numeric: tabular-nums; }
+
+/* Setup rows can be dragged into another order. */
+.named-row { display: flex; align-items: center; gap: 4px; }
+.named-row input { flex: 1; min-width: 0; }
+table.edit tr.drop-above > td { box-shadow: inset 0 2px 0 var(--accent); }
+table.edit tr.drop-below > td { box-shadow: inset 0 -2px 0 var(--accent); }
+table.edit tr.lifted { opacity: .4; }
 .mapping { margin: 10px 0; }
 .mapping summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; }
 
@@ -92,9 +125,11 @@ table.edit td { border-top: none; padding: 3px; vertical-align: middle; }
   table.blocks select { width: 100%; }
 }
 table.history { font-size: 13px; }
-table.history td:first-child { position: sticky; left: 0; background: var(--surface); white-space: nowrap; }
-table.history tr.group td { font-weight: 600; color: var(--muted); padding-top: 12px; }
+table.history :is(td, th):first-child { position: sticky; left: 0; background: var(--surface); white-space: nowrap; }
+table.history tr.group td, .bank-lines tr.group td { font-weight: 600; color: var(--muted); padding-top: 12px; }
 table.history tr.em td { font-weight: 600; }
+table.history td a { color: inherit; text-decoration: none; }
+table.history td a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* Bigger than the 16px every field has on phones. */
 .sheet input.big-amount { font-size: 32px !important; text-align: center; font-weight: 600; }
@@ -124,7 +159,8 @@ table.history tr.em td { font-weight: 600; }
 .bar-row:hover, .bar-row:focus-visible { background: color-mix(in srgb, var(--fg) 4%, transparent); }
 .bar-row:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 .bar-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; row-gap: 2px; }
-.bar-name { font-size: 15px; font-weight: 600; }
+.bar-name { font-size: 15px; font-weight: 600; color: inherit; text-decoration: none; }
+.bar-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .bar-amount { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .bar-meta { font-size: 12px; color: var(--muted); }
 .bar-track {

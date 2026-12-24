@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { globSync, readFileSync } from 'node:fs'
-import { test as base, expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test'
+import { test as base, expect, type APIRequestContext, type Locator, type Page, type TestInfo } from '@playwright/test'
 import { NOT_YET } from './situations/not-yet'
 
 export { expect }
@@ -134,6 +134,16 @@ export const test = base.extend<{ app: App; ann: Page; crashes: string[] }>({
 
 /** The app checks for the other person's changes when you come back to it; make it check now. */
 export const comeBack = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')))
+
+/** Drag something onto something else with the mouse; `at` is how far down it lands (0 = top, 1 = bottom). */
+export async function drag(page: Page, from: Locator, to: Locator, at = 0.5) {
+  const [a, b] = [(await from.boundingBox())!, (await to.boundingBox())!]
+  await page.mouse.move(a.x + a.width / 3, a.y + a.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(b.x + b.width / 3, b.y + b.height / 2 + 6, { steps: 8 })
+  await page.mouse.move(b.x + b.width / 3, b.y + b.height * at, { steps: 4 })
+  await page.mouse.up()
+}
 
 type Where = 'computer' | 'phone' | 'both'
 type Args = Parameters<Parameters<typeof test>[2]>[0]

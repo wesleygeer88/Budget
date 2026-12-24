@@ -1,4 +1,4 @@
-import { ANN, comeBack, day, expect, id, situation, WILL, type Locator, type Page } from '../app'
+import { ANN, comeBack, day, drag, expect, id, situation, WILL, type Locator, type Page } from '../app'
 
 const row = (page: Page | Locator, name: string | RegExp) => page.getByRole('listitem').filter({ hasText: name })
 const complete = (page: Page | Locator, name: string) => row(page, name).getByRole('button', { name: 'Complete task' }).first().click()
@@ -567,16 +567,6 @@ situation('T42', 'Hands on the keyboard: G U to Upcoming, 1 for priority, T for 
   await page.keyboard.press('e')
   await expect.poll(async () => (await app.tasks()).tasks.filter((t) => t.completed_at).map((t) => t.content).sort()).toEqual(['Beta', 'Gamma'])
 })
-
-/** Drag something onto something else with the mouse; `at` is how far down it lands (0 = top, 1 = bottom). */
-async function drag(page: Page, from: Locator, to: Locator, at = 0.5) {
-  const [a, b] = [(await from.boundingBox())!, (await to.boundingBox())!]
-  await page.mouse.move(a.x + a.width / 3, a.y + a.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(b.x + b.width / 3, b.y + b.height / 2 + 6, { steps: 8 })
-  await page.mouse.move(b.x + b.width / 3, b.y + b.height * at, { steps: 4 })
-  await page.mouse.up()
-}
 
 situation('T43', 'Rename a project that a saved filter mentions, and the filter still works', 'computer', async ({ page, app }) => {
   const p = await app.project('Home')

@@ -251,7 +251,7 @@ function LegacyImportCard() {
       setYear(y)
       const b = await f.arrayBuffer()
       setBuf(b)
-      setResult(readLegacyWorkbook(b, y, data.categories))
+      setResult(await readLegacyWorkbook(b, y, data.categories))
     } catch (e) {
       setError(`Couldn't read that file: ${(e as Error).message}`)
     }
@@ -261,10 +261,10 @@ function LegacyImportCard() {
 
   const commit = async () => {
     if (!result || !buf) return
-    const final = useSetup ? readLegacyWorkbook(buf, result.year, data.categories, true) : result
     setBusy(true)
     setError('')
     try {
+      const final = useSetup ? await readLegacyWorkbook(buf, result.year, data.categories, true) : result
       // Re-importing a year replaces that year's sheet data.
       await importLegacyYear({
         year: final.year,

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addMonths, at, balancesAt as balancesAtBooks, changeCategory, goalExpected, goalMonthly, monthCount, monthSummary as monthSummaryBooks, newCategory,
+  addMonths, at, balancesAt as balancesAtBooks, bankHistory, changeCategory, goalExpected, goalMonthly, monthCount, monthSummary as monthSummaryBooks, newCategory,
   reconcile as reconcileBooks, totalsFromTxns,
 } from './calc'
 import type { BudgetData, Category, MonthClose, MonthKey, Txn } from './model'
 
 // The math works on monthly totals; these wrappers build them from plain transactions.
-const books = (d: BudgetData) => ({ ...d, totals: totalsFromTxns(d.txns) })
+const books = (d: BudgetData) => ({ ...d, moves: d.moves ?? [], totals: totalsFromTxns(d.txns) })
 const monthSummary = (d: BudgetData, m: MonthKey) => monthSummaryBooks(books(d), m)
 const balancesAt = (d: BudgetData, m: MonthKey) => balancesAtBooks(books(d), m)
 const reconcile = (d: BudgetData, c: Pick<MonthClose, 'month' | 'balances' | 'cardsOwed'>) => reconcileBooks(books(d), c)
@@ -168,7 +168,7 @@ describe('addToTotals', () => {
   it('gives the same month figures as totals counted from scratch', () => {
     const before = [t('2026-12-15', 5000, 'pay', 'income'), t('2027-01-03', 400, 'groceries'), t('2027-01-05', 600, 'tithing')]
     const added = [t('2027-01-10', 84.12, 'groceries'), t('2027-01-11', 100, 'vacation'), t('2027-01-12', -20, 'groceries')]
-    const d = data(before)
+    const d = books(data(before))
     const quick = monthSummaryBooks({ ...d, totals: addToTotals(totalsFromTxns(before), added) }, '2027-01')
     const full = monthSummaryBooks({ ...d, totals: totalsFromTxns([...before, ...added]) }, '2027-01')
     expect(quick).toEqual(full)
@@ -250,5 +250,51 @@ describe('changes in Setup count from a month', () => {
     expect([goalMonthly(raised, '2027-03'), goalMonthly(raised, '2027-04')]).toEqual([100, 200])
     expect(goalExpected(raised, '2027-03')).toBe(300)
     expect(goalExpected(raised, '2027-12')).toBe(2100)
+  })
+})
+
+describe('moving money between banks', () => {
+  const d = data([t('2026-12-15', 5000, 'pay', 'income'), t('2027-01-09', 120, 'vacation')])
+  const move = (date: string, amount: number, from: string, to: string) => ({ id: `${date}${from}${to}`, date, amount, from, to })
+  const before = balancesAt(d, '2027-01')
+
+  it('takes it out of one and puts it in the other, and nothing else changes', () => {
+    const moved = { ...d, moves: [move('2027-01-20', 200, 'general', 'vacation'), move('2027-01-21', 50.5, 'vacation', 'baby')] }
+    const after = balancesAt(moved, '2027-01')
+    expect(after.get('general')).toBe(before.get('general')! - 200)
+    expect(after.get('vacation')).toBe(before.get('vacation')! + 149.5)
+    expect(after.get('baby')).toBe(before.get('baby')! + 50.5)
+    expect(after.get('invest')).toBe(before.get('invest'))
+    const s = monthSummary(moved, '2027-01')
+    expect(s.banks.map((b) => [b.category.id, b.moved])).toEqual([['vacation', 149.5], ['invest', 0], ['general', -200]])
+    // It isn't spending, and the plan for the goal stays the same.
+    expect(s.banks[0].spent).toBe(120)
+    expect(s.goals[0]).toMatchObject({ monthly: 100, moved: 50.5, change: 150.5 })
+    expect(s.leftover).toBe(monthSummary(d, '2027-01').leftover)
+  })
+
+  it('counts in the month it happened, also when nothing else did', () => {
+    const moved = { ...d, moves: [move('2027-05-02', 30, 'general', 'vacation')] }
+    expect(balancesAt(moved, '2027-04')).toEqual(balancesAt(d, '2027-04'))
+    expect(balancesAt(moved, '2027-05').get('vacation')).toBe(before.get('vacation')! + 30)
+  })
+
+  it('a removed bank that was emptied is still in the month that happened', () => {
+    const gone = { ...d, categories: d.categories.map((x) => (x.id === 'vacation' ? changeCategory(x, { archived: true }, '2027-02') : x)) }
+    const left = balancesAt(gone, '2027-02').get('vacation')!
+    const moved = { ...gone, moves: [move('2027-02-03', left, 'vacation', 'general')] }
+    expect(balancesAt(moved, '2027-02').get('vacation')).toBe(0)
+    expect(monthSummary({ ...moved, txns: [...d.txns, t('2027-01-15', 5000, 'pay', 'income')] }, '2027-02').banks.map((b) => b.category.id)).toContain('vacation')
+  })
+
+  it("a bank's months add up to what it holds", () => {
+    const moved = { ...d, moves: [move('2027-01-20', 200, 'general', 'vacation'), move('2027-05-02', 30, 'general', 'vacation')] }
+    const months = bankHistory(books(moved), 'vacation', '2027-06')
+    expect(months.map((m) => [m.month, m.added, m.spent, m.moved, m.balance])).toEqual([
+      ['2027-01', 950, 120, 200, 1030],
+      ['2027-02', 0, 0, 0, 1030],
+      ['2027-05', 0, 0, 30, 1060],
+    ])
+    expect(months.at(-1)!.balance).toBe(balancesAt(moved, '2027-06').get('vacation'))
   })
 })

@@ -6,7 +6,7 @@ export type Mark = 'above' | 'below' | 'into' | null
 
 /**
  * Makes a row draggable up and down its list, with a mouse or a finger. Put `ref` and `props` on the row, and show
- * `mark` on it.
+ * `mark` on it. A row with fields in it is dragged by a handle: `drop` goes on the row, `drag` on a `.drag-handle` in it.
  */
 export function useSortable<E extends HTMLElement>({
   id,
@@ -70,14 +70,17 @@ export function useSortable<E extends HTMLElement>({
   }
   useDropTarget(ref, target)
   useTouchDrag(ref, id, label, enabled, ignore, kind)
-  const props = {
+  const drag = {
     draggable: enabled && hasMouse(),
     onDragStart(e: DragEvent) {
       setDragging(id, kind)
       e.dataTransfer.effectAllowed = 'move'
       e.dataTransfer.setData('text/plain', label)
+      if (ref.current && e.currentTarget !== ref.current) e.dataTransfer.setDragImage(ref.current, 10, 10)
     },
     onDragEnd: () => setDragging(null),
+  }
+  const drop = {
     onDragOver: (e: DragEvent) => void (target.hover(e.clientY) && e.preventDefault()),
     onDragLeave: () => show(null),
     onDrop(e: DragEvent) {
@@ -88,5 +91,5 @@ export function useSortable<E extends HTMLElement>({
       target.drop(held)
     },
   }
-  return { ref, mark, props }
+  return { ref, mark, drag, drop, props: { ...drag, ...drop } }
 }

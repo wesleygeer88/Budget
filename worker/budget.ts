@@ -1,6 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 import { bad, DATE, ID, json, MONTH, notFound, now, readJson, type Json, type ModuleApi } from './http'
-import { bump, commit as commitTo, versionOf } from './db'
+import { bump, commit as commitTo, insert, update, versionOf } from './db'
 import { readReceipt } from './receiptAi'
 
 /**
@@ -202,6 +202,37 @@ function txnIn(t: Json, knownCategories: Set<string>): unknown[] | Problem {
   return [t.id, t.date, t.date.slice(0, 7), amount, description ?? '', t.kind, cat, who, source, batch]
 }
 
+interface MoveRow {
+  id: string
+  date: string
+  amount_cents: number
+  from_id: string
+  to_id: string
+  note: string | null
+  who: string | null
+}
+function moveOut(r: MoveRow): Json {
+  const m: Json = { id: r.id, date: r.date, amount: r.amount_cents / 100, from: r.from_id, to: r.to_id }
+  if (r.note) m.note = r.note
+  if (r.who) m.who = r.who
+  return m
+}
+
+/** Money moved between two savings banks or goals (`kinds`: what kind each category is). */
+function moveIn(m: Json, kinds: Map<string, string>): (MoveRow & Json) | Problem {
+  if (typeof m.id !== 'string' || !ID.test(m.id)) return no('move id is not valid')
+  if (typeof m.date !== 'string' || !DATE.test(m.date)) return no('date must be YYYY-MM-DD')
+  const cents = money(m.amount, 'amount')
+  if (isProblem(cents) || cents == null || cents <= 0) return no('amount must be more than zero')
+  for (const end of [m.from, m.to]) if (typeof end !== 'string' || !['bank', 'goal'].includes(kinds.get(end) ?? '')) return no('Money moves between savings banks and goals')
+  if (m.from === m.to) return no('Choose two different banks')
+  const note = str(m.note, 'note', 200)
+  if (isProblem(note)) return note
+  const who = str(m.who, 'who', 100)
+  if (isProblem(who)) return who
+  return { id: m.id, date: m.date, amount_cents: cents, from_id: m.from as string, to_id: m.to as string, note, who }
+}
+
 function ruleIn(r: Json, knownCategories: Set<string>): unknown[] | null {
   if (typeof r.pattern !== 'string' || !r.pattern.trim() || !TXN_KINDS.includes(r.kind as string)) return null
   if (typeof r.categoryId !== 'string' || !knownCategories.has(r.categoryId)) return null
@@ -301,10 +332,31 @@ async function idSet(db: D1Database, table: 'budget_categories' | 'budget_accoun
   return new Set(r.results.map((x) => x.id))
 }
 
+async function categoryKinds(db: D1Database): Promise<Map<string, string>> {
+  const r = await db.prepare('SELECT id, kind FROM budget_categories').all<{ id: string; kind: string }>()
+  return new Map(r.results.map((c) => [c.id, c.kind]))
+}
+
+/** Mark rows as deleted, or bring them back; doing it twice changes nothing more. */
+function markDeleted(db: D1Database, table: 'budget_txns' | 'budget_moves', body: Json, deleting: boolean, who: string | null): D1PreparedStatement[] | Problem {
+  const ids = (Array.isArray(body.ids) ? body.ids : []).filter((i): i is string => typeof i === 'string' && ID.test(i))
+  if (!ids.length) return no('ids is required')
+  return bulk(
+    db,
+    (cols) =>
+      `UPDATE ${table} SET deleted_at = ?2, updated_by = ?3
+       WHERE id IN (SELECT ${cols} FROM json_each(?1)) AND deleted_at IS ${deleting ? '' : 'NOT '}NULL`,
+    ids.map((i) => [i]),
+    1,
+    deleting ? now() : null,
+    who,
+  )
+}
+
 // ---------- reads ----------
 
 async function loadBooks(db: D1Database, who: string | null = null) {
-  const [ver, settings, members, cats, accts, rules, closes, balances, totals, legacy, me] = await db.batch([
+  const [ver, settings, members, cats, accts, rules, closes, balances, totals, moves, legacy, me] = await db.batch([
     db.prepare('SELECT v FROM budget_version WHERE id = 1'),
     db.prepare('SELECT start_month FROM budget_settings WHERE id = 1'),
     db.prepare('SELECT name FROM budget_members ORDER BY position, name'),
@@ -317,6 +369,7 @@ async function loadBooks(db: D1Database, who: string | null = null) {
       `SELECT month, kind, category_id, SUM(amount_cents) AS cents, COUNT(*) AS n FROM budget_txns
        WHERE deleted_at IS NULL GROUP BY month, kind, category_id ORDER BY month`,
     ),
+    db.prepare('SELECT id, date, amount_cents, from_id, to_id, note, who FROM budget_moves WHERE deleted_at IS NULL ORDER BY date, created_at, id'),
     db.prepare(`SELECT DISTINCT CAST(substr(month, 1, 4) AS INTEGER) AS y FROM budget_txns WHERE source = 'legacy' AND deleted_at IS NULL ORDER BY y`),
     db.prepare('SELECT name FROM app_people WHERE email = ?1').bind(who),
   ])
@@ -357,6 +410,7 @@ async function loadBooks(db: D1Database, who: string | null = null) {
       total: t.cents / 100,
       count: t.n,
     })),
+    moves: (moves.results as unknown as MoveRow[]).map(moveOut),
     legacyYears: (legacy.results as { y: number }[]).map((r) => r.y),
     /** Who is looking, to fill in "who" on what they add. */
     me: who ? { email: who, name: (me.results[0] as { name: string } | undefined)?.name ?? '' } : null,
@@ -369,6 +423,59 @@ async function loadTxns(db: D1Database, from: string, to: string): Promise<Json[
     .bind(from, to)
     .all<TxnRow>()
   return r.results.map(txnOut)
+}
+
+/** Lower case the way SQLite does it (only A to Z), so both sides of a comparison agree. */
+const lower = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase())
+
+/**
+ * Transactions from any month, newest first: `q` words in the description, category or who, or an amount;
+ * `category` an id, or expense / income / none (still needs one); `when` a year or a month.
+ */
+async function search(db: D1Database, params: URLSearchParams): Promise<Json | Problem> {
+  const where = ['t.deleted_at IS NULL']
+  const values: unknown[] = []
+  const and = (sql: string, ...v: unknown[]) => {
+    where.push(sql)
+    values.push(...v)
+  }
+  const when = params.get('when') ?? ''
+  if (/^\d{4}$/.test(when)) and('t.month >= ? AND t.month <= ?', `${when}-01`, `${when}-12`)
+  else if (MONTH.test(when)) and('t.month = ?', when)
+  else if (when) return no('when must be a year or a month')
+  const category = params.get('category') ?? ''
+  if (category === 'none') and("t.kind = 'expense' AND t.category_id IS NULL")
+  else if (TXN_KINDS.includes(category)) and('t.kind = ?', category)
+  else if (category) and('t.category_id = ?', category)
+  const who = params.get('who') ?? ''
+  if (who) and('t.who = ?', who)
+  for (const word of lower((params.get('q') ?? '').slice(0, 200)).split(/\s+/).filter(Boolean).slice(0, 10)) {
+    const text = "instr(lower(t.description || ' ' || COALESCE(t.who, '') || ' ' || COALESCE(c.name, '')), ?) > 0"
+    // "84.37" is that amount; "84" is 84 dollars and any cents.
+    const amount = word.match(/^-?\$?-?(\d[\d,]*)(?:\.(\d{1,2}))?$/)
+    if (!amount) and(text, word)
+    else {
+      const from = Number(amount[1].replace(/,/g, '')) * 100 + Number((amount[2] ?? '').padEnd(2, '0'))
+      and(`(${text} OR ABS(t.amount_cents) BETWEEN ? AND ?)`, word, from, amount[2] ? from : from + 99)
+    }
+  }
+  const asked = Number(params.get('limit') ?? 100)
+  const limit = Number.isInteger(asked) && asked > 0 ? Math.min(asked, 100_000) : 100
+  const table = `FROM budget_txns t LEFT JOIN budget_categories c ON c.id = t.category_id WHERE ${where.join(' AND ')}`
+  const [rows, months] = await db.batch([
+    db.prepare(`SELECT t.* ${table} ORDER BY t.date DESC, t.created_at DESC, t.id LIMIT ${limit}`).bind(...values),
+    db
+      .prepare(
+        `SELECT t.month, COUNT(*) AS n, SUM(CASE WHEN t.kind = 'expense' THEN t.amount_cents ELSE 0 END) AS spent,
+         SUM(CASE WHEN t.kind = 'income' THEN t.amount_cents ELSE 0 END) AS income ${table} GROUP BY t.month ORDER BY t.month DESC`,
+      )
+      .bind(...values),
+  ])
+  return {
+    txns: (rows.results as unknown as TxnRow[]).map(txnOut),
+    /** Everything that fits, also what's past the limit. */
+    months: (months.results as { month: string; n: number; spent: number; income: number }[]).map((m) => ({ month: m.month, count: m.n, spent: m.spent / 100, income: m.income / 100 })),
+  }
 }
 
 // ---------- whole-budget replace (restore a backup, start over) ----------
@@ -397,6 +504,13 @@ function replaceAll(db: D1Database, data: Json, who: string | null): D1PreparedS
     if (isProblem(v)) return v
     txnRows.push(v)
   }
+  const kinds = new Map(catRows.map((r) => [r[0] as string, r[2] as string]))
+  const moves: Json[] = []
+  for (const m of arr('moves')) {
+    const v = moveIn(m, kinds)
+    if (isProblem(v)) return v
+    moves.push(v)
+  }
   const ruleRows = arr('rules').map((r) => ruleIn(r, cats)).filter((r): r is unknown[] => !!r)
   const members = (Array.isArray(settings.members) ? settings.members : [])
     .filter((m): m is string => typeof m === 'string' && !!m.trim())
@@ -406,6 +520,7 @@ function replaceAll(db: D1Database, data: Json, who: string | null): D1PreparedS
     db.prepare('DELETE FROM budget_closes'),
     db.prepare('DELETE FROM budget_rules'),
     db.prepare('DELETE FROM budget_txns'),
+    db.prepare('DELETE FROM budget_moves'),
     db.prepare('DELETE FROM budget_categories'),
     db.prepare('DELETE FROM budget_accounts'),
     db.prepare('DELETE FROM budget_members'),
@@ -415,6 +530,7 @@ function replaceAll(db: D1Database, data: Json, who: string | null): D1PreparedS
     ...bulk(db, (cols) => `INSERT INTO budget_categories (${CATEGORY_COLS.join(', ')}) SELECT ${cols} FROM json_each(?1)`, catRows, CATEGORY_COLS.length),
     ...bulk(db, (cols) => `INSERT INTO budget_accounts (id, name, kind, position, archived) SELECT ${cols} FROM json_each(?1)`, acctRows, 5),
     ...bulk(db, TXN_INSERT, txnRows, 10, who),
+    ...moves.map((m) => insert(db, 'budget_moves', { ...m, created_by: who, updated_by: who })),
     ...bulk(db, RULE_UPSERT, ruleRows, 3),
   ]
   for (const c of arr('closes')) {
@@ -488,6 +604,12 @@ export const budgetApi: ModuleApi = async (req, db, who, path, env) => {
     return json({ txns: await loadTxns(db, from, to) })
   }
 
+  // Transactions from every month that fit what's typed and chosen on the Transactions page.
+  if (path === '/search' && method === 'GET') {
+    const found = await search(db, url.searchParams)
+    return isProblem(found) ? bad(found.msg) : json(found)
+  }
+
   // Add transactions (and remember category rules learned with them).
   if (path === '/txns' && method === 'POST') {
     const body = await readJson(req, 20_000_000)
@@ -504,26 +626,30 @@ export const budgetApi: ModuleApi = async (req, db, who, path, env) => {
     return commit(db, [...bulk(db, TXN_INSERT, rows, 10, who), ...bulk(db, RULE_UPSERT, rules, 3)])
   }
 
-  // Delete transactions, or bring deleted ones back. What House links to them is still linked when they come back.
-  if ((path === '/txns/delete' || path === '/txns/restore') && method === 'POST') {
+  // Delete transactions or moves, or bring deleted ones back. What House links to them is still linked when they come back.
+  const mark = path.match(/^\/(txns|moves)\/(delete|restore)$/)
+  if (mark && method === 'POST') {
     const body = await readJson(req, 2_000_000)
     if (body instanceof Response) return body
-    const ids = (Array.isArray(body.ids) ? body.ids : []).filter((i): i is string => typeof i === 'string' && ID.test(i))
-    if (!ids.length) return bad('ids is required')
-    const deleting = path === '/txns/delete'
-    return commit(
-      db,
-      bulk(
-        db,
-        (cols) =>
-          `UPDATE budget_txns SET deleted_at = ?2, updated_by = ?3
-           WHERE id IN (SELECT ${cols} FROM json_each(?1)) AND deleted_at IS ${deleting ? '' : 'NOT '}NULL`,
-        ids.map((i) => [i]),
-        1,
-        deleting ? now() : null,
-        who,
-      ),
-    )
+    const s = markDeleted(db, mark[1] === 'txns' ? 'budget_txns' : 'budget_moves', body, mark[2] === 'delete', who)
+    return isProblem(s) ? bad(s.msg) : commit(db, s)
+  }
+
+  // Move money from one savings bank to another, or change that.
+  if (path === '/moves' && method === 'POST') {
+    const body = await readJson(req)
+    if (body instanceof Response) return body
+    const v = moveIn(body, await categoryKinds(db))
+    return isProblem(v) ? bad(v.msg) : commit(db, [insert(db, 'budget_moves', { ...v, created_by: who, updated_by: who })])
+  }
+  const move = path.match(/^\/moves\/([A-Za-z0-9_-]{1,64})$/)
+  if (move && method === 'PATCH') {
+    const body = await readJson(req)
+    if (body instanceof Response) return body
+    const cur = await db.prepare('SELECT * FROM budget_moves WHERE id = ?1 AND deleted_at IS NULL').bind(move[1]).first<MoveRow>()
+    if (!cur) return notFound()
+    const v = moveIn({ ...moveOut(cur), ...body, id: cur.id }, await categoryKinds(db))
+    return isProblem(v) ? bad(v.msg) : commit(db, [update(db, 'budget_moves', cur.id, { ...v, updated_by: who, updated_at: now() })])
   }
 
   const txn = path.match(/^\/txns\/([A-Za-z0-9_-]{1,64})$/)
@@ -536,14 +662,22 @@ export const budgetApi: ModuleApi = async (req, db, who, path, env) => {
     const patch = (body.patch && typeof body.patch === 'object' ? body.patch : {}) as Json
     const v = txnIn({ ...txnOut(cur), ...patch, id: cur.id }, cats)
     if (isProblem(v)) return bad(v.msg)
+    // The other parts, when one purchase is split over several categories.
+    const parts: unknown[][] = []
+    for (const t of Array.isArray(body.add) ? (body.add as Json[]) : []) {
+      const p = txnIn(t, cats)
+      if (isProblem(p)) return bad(p.msg)
+      parts.push(p)
+    }
     const rules = (Array.isArray(body.rules) ? (body.rules as Json[]) : []).map((r) => ruleIn(r, cats)).filter((r): r is unknown[] => !!r)
     return commit(db, [
       db
         .prepare(
-          `UPDATE budget_txns SET date = ?2, month = ?3, amount_cents = ?4, description = ?5, kind = ?6, category_id = ?7, who = ?8,
-           updated_by = ?9, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?1`,
+          `UPDATE budget_txns SET date = ?2, month = ?3, amount_cents = ?4, description = ?5, kind = ?6, category_id = ?7, who = ?8, batch_id = ?9,
+           updated_by = ?10, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?1`,
         )
-        .bind(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], who),
+        .bind(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[9], who),
+      ...bulk(db, TXN_INSERT, parts, 10, who),
       ...bulk(db, RULE_UPSERT, rules, 3),
     ])
   }
@@ -552,6 +686,19 @@ export const budgetApi: ModuleApi = async (req, db, who, path, env) => {
     const body = await readJson(req)
     if (body instanceof Response) return body
     return saveCategories(db, Array.isArray(body.categories) ? (body.categories as Json[]) : [], who)
+  }
+
+  // Your own order of categories: every id, first to last.
+  if (path === '/categories/order' && method === 'PUT') {
+    const body = await readJson(req)
+    if (body instanceof Response) return body
+    const ids = (Array.isArray(body.ids) ? body.ids : []).filter((i): i is string => typeof i === 'string' && ID.test(i))
+    if (!ids.length) return bad('ids is required')
+    return commit(db, [
+      db
+        .prepare(`UPDATE budget_categories SET position = o.key, updated_by = ?2 FROM json_each(?1) AS o WHERE budget_categories.id = o.value AND position != o.key`)
+        .bind(JSON.stringify(ids), who),
+    ])
   }
 
   const cat = path.match(/^\/categories\/([A-Za-z0-9_-]{1,64})$/)
@@ -671,6 +818,7 @@ export const budgetApi: ModuleApi = async (req, db, who, path, env) => {
       accounts: b.accounts,
       closes: b.closes,
       rules: b.rules,
+      moves: b.moves,
       txns: all.results.map(txnOut),
     })
   }

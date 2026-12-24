@@ -1,5 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { Link } from 'react-router-dom'
 import { money } from '../lib/format'
 
 export interface BarItem {
@@ -63,7 +64,9 @@ export function BarList({ items, label }: { items: BarItem[]; label: string }) {
             onBlur={() => setTip(null)}
           >
             <div className="bar-head">
-              <span className="bar-name">{item.name}</span>
+              <Link to={`/budget/banks/${item.id}`} className="bar-name" title={`${item.name}, month by month`}>
+                {item.name}
+              </Link>
               <span className={`bar-amount ${v < 0 ? 'neg' : v > 0 ? 'pos' : ''}`}>{amountLabel(v)}</span>
               {item.meta && <span className="bar-meta">{item.meta}</span>}
             </div>

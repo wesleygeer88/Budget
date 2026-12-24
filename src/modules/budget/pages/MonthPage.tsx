@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useToast } from '../../../core/feedback'
 import { useBudget, useMonthTxns } from '../lib/store'
 import { useMonth } from '../lib/useMonth'
 import { activeMonths, at, currentMonth, monthOf, monthSummary, needsCategory, nextMonth, prevMonth } from '../lib/calc'
 import { money, monthLabel, shortDate, today } from '../lib/format'
-import type { Category, Ledger, MonthKey, Txn } from '../lib/model'
+import type { Category, Ledger, MonthKey, Move, Txn } from '../lib/model'
 import { isUtility } from '../lib/utilities'
-import { Card, CategorySelect, Meter, Signed, Stat } from '../components/ui'
+import { Card, CategorySelect, Meter, Signed, Stat, catName } from '../components/ui'
+import { MoveDialog } from '../components/MoveDialog'
 import { TxnDialog } from '../components/TxnDialog'
+import { MoveRow, TxnRow } from '../components/TxnRows'
 import { ImportDialog } from '../components/ImportDialog'
 import { LogButton } from '../components/LogButton'
 
@@ -28,16 +30,28 @@ export function MonthPage() {
   const monthTxns = useMonthTxns(month)
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<Txn | null>(null)
+  /** Moving money: a move to change, or a new one. */
+  const [moving, setMoving] = useState<Move | 'new' | null>(null)
   const [importing, setImporting] = useState(false)
   const [filter, setFilter] = useState('')
   // Which utility row's Log box is open, as "month|categoryId" (so it closes when the month changes).
   const [logging, setLogging] = useState<string | null>(null)
-  // The category picked in the tables at the top: the transactions list shows only that one. It stays
-  // picked when you change months, so you can compare a category month to month.
-  const [picked, setPicked] = useState<string | null>(null)
+  // The category picked in the tables at the top (?c= in the address): the transactions list shows only that one. It
+  // stays picked when you change months, so you can compare a category month to month.
+  const [params, setParams] = useSearchParams()
+  const picked = params.get('c')
+  const setPicked = (id: string | null) =>
+    setParams(
+      (p) => {
+        if (id) p.set('c', id)
+        else p.delete('c')
+        return p
+      },
+      { replace: true },
+    )
   const pickedCat = data.categories.filter((c) => c.id === picked).map((c) => at(c, month))[0]
   const listRef = useRef<HTMLElement>(null)
-  const jumpToList = useRef(false)
+  const jumpToList = useRef(!!picked)
   const s = useMemo(() => monthSummary(data, month), [data, month])
   // Log saves on today's date in the current month, else on the 1st of the month on screen.
   const logDate = month === currentMonth() ? today() : `${month}-01`
@@ -51,7 +65,7 @@ export function MonthPage() {
 
   // After picking, bring the list into view, unless its top is already on screen with room to show it.
   useEffect(() => {
-    if (!jumpToList.current) return
+    if (!jumpToList.current || !monthTxns) return
     jumpToList.current = false
     const el = listRef.current
     if (!el) return
@@ -60,13 +74,15 @@ export function MonthPage() {
     if (top >= covered && top <= window.innerHeight - 240) return
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' })
-  }, [picked])
+  }, [picked, monthTxns])
 
   const uncategorized = (monthTxns ?? []).filter((t) => needsCategory(t, data.categories))
-  const txns = (monthTxns ?? [])
-    .filter((t) => !pickedCat || t.categoryId === pickedCat.id)
-    .filter((t) => !filter || t.description.toLowerCase().includes(filter.toLowerCase()))
-    .sort((a, b) => b.date.localeCompare(a.date))
+  const has = (...words: (string | undefined)[]) => words.some((w) => w?.toLowerCase().includes(filter.toLowerCase()))
+  const txns = (monthTxns ?? []).filter((t) => !pickedCat || t.categoryId === pickedCat.id).filter((t) => !filter || has(t.description))
+  const moves = data.moves
+    .filter((m) => monthOf(m.date) === month && (!pickedCat || m.from === pickedCat.id || m.to === pickedCat.id))
+    .filter((m) => !filter || has(m.note, catName(data.categories, m.from), catName(data.categories, m.to)))
+  const listed = [...txns.map((txn) => ({ date: txn.date, txn })), ...moves.map((move) => ({ date: move.date, move }))].sort((a, b) => b.date.localeCompare(a.date))
   const emptyText = filter
     ? 'Nothing matches.'
     : pickedCat
@@ -120,7 +136,7 @@ export function MonthPage() {
       </div>
 
       {uncategorized.length > 0 && (
-        <Card title={`${uncategorized.length} need a category`} className="attention">
+        <Card title={`${uncategorized.length} ${uncategorized.length === 1 ? 'needs' : 'need'} a category`} className="attention">
           <p className="hint">Pick one and the app remembers it for next time.</p>
           <ul className="txn-list">
             {uncategorized.map((t) => (
@@ -189,7 +205,15 @@ export function MonthPage() {
         </table>
       </Card>
 
-      <Card title="Savings banks this month" className="wide">
+      <Card
+        title="Savings banks this month"
+        className="wide"
+        action={
+          <button className="small" onClick={() => setMoving('new')}>
+            Move money
+          </button>
+        }
+      >
         <div className="scroll-x">
           <table className="lines bank-lines">
             <thead>
@@ -206,6 +230,7 @@ export function MonthPage() {
                   <td>
                     <CategoryName c={b.category} />
                     {b.category.isDefault && <span className="tag">default</span>}
+                    <Moved amount={b.moved} />
                   </td>
                   <td className="num">{money(b.allocation)}</td>
                   <td className="num">{money(b.spent)}</td>
@@ -215,12 +240,13 @@ export function MonthPage() {
                 </PickRow>
               ))}
               {s.goals
-                .filter((g) => g.monthly || g.spent)
+                .filter((g) => g.monthly || g.spent || g.moved)
                 .map((g) => (
                   <PickRow key={g.category.id} category={g.category} picked={picked} onPick={pick}>
                     <td>
                       {g.category.name}
                       <span className="tag">goal</span>
+                      <Moved amount={g.moved} />
                     </td>
                     <td className="num">{money(g.monthly)}</td>
                     <td className="num">{money(g.spent)}</td>
@@ -239,7 +265,7 @@ export function MonthPage() {
       <Card
         ref={listRef}
         className="txn-card"
-        title={`Transactions (${txns.length})`}
+        title={`Transactions (${listed.length})`}
         action={<input className="search" placeholder="Search" value={filter} onChange={(e) => setFilter(e.target.value)} />}
       >
         {pickedCat ? (
@@ -256,29 +282,27 @@ export function MonthPage() {
         )}
         {!monthTxns ? (
           <p className="hint">Loading…</p>
-        ) : txns.length === 0 ? (
+        ) : listed.length === 0 ? (
           <p className="hint">{emptyText}</p>
         ) : (
           <ul className="txn-list">
-            {txns.map((t) => (
-              <li key={t.id} className={t.kind === 'income' ? 'income' : ''}>
-                <span className="t-date">{shortDate(t.date)}</span>
-                <button type="button" className="t-desc" title="Edit" onClick={() => setEditing(t)}>
-                  {t.description || 'No description'}
-                  {t.who && <span className="muted"> · {t.who}</span>}
-                </button>
-                <span className="t-amt">{t.kind === 'income' ? '+' : ''}{money(t.amount)}</span>
-                <CategorySelect kind={t.kind} value={t.categoryId} onChange={(id) => id && categorize(t, id)} />
-                <button className="icon" aria-label="Delete" onClick={() => deleteTxns([t])}>
-                  ×
-                </button>
-              </li>
-            ))}
+            {listed.map((x) =>
+              'move' in x ? (
+                <MoveRow key={x.move.id} move={x.move} bank={pickedCat?.id} onEdit={setMoving} />
+              ) : (
+                <TxnRow key={x.txn.id} txn={x.txn} onEdit={setEditing} onCategory={categorize} onDelete={(t) => deleteTxns([t])} />
+              ),
+            )}
           </ul>
         )}
         {s.incomeReceived > 0 && (
           <p className="hint">
             {money(s.incomeReceived)} income received this month funds {monthLabel(nextMonth(month), { month: 'long' })}.
+          </p>
+        )}
+        {filter && (
+          <p className="hint">
+            <Link to={`/budget/transactions?${new URLSearchParams({ q: filter })}`}>Search every month for “{filter}”</Link>
           </p>
         )}
       </Card>
@@ -289,6 +313,7 @@ export function MonthPage() {
       {importing && <ImportDialog onClose={() => setImporting(false)} />}
       {adding && <TxnDialog onClose={() => setAdding(false)} onSaved={sayWhere} defaultDate={month === currentMonth() ? undefined : `${month}-01`} />}
       {editing && <TxnDialog txn={editing} onClose={() => setEditing(null)} onSaved={sayWhere} />}
+      {moving && <MoveDialog move={moving === 'new' ? undefined : moving} defaultDate={logDate} onClose={() => setMoving(null)} />}
     </div>
   )
 }
@@ -300,6 +325,9 @@ const CategoryName = ({ c }: { c: Category }) => (
     {c.archived && <span className="tag">removed</span>}
   </>
 )
+
+/** What moving money did to a bank this month; nothing when none was moved. */
+const Moved = ({ amount }: { amount: number }) => (amount ? <span className="moved">{amount > 0 ? `${money(amount)} moved in` : `${money(-amount)} moved out`}</span> : null)
 
 /** Clicks on these inside a row do their own thing (like a Log button) instead of picking the row. */
 const CONTROLS = 'button, a, input, select, textarea, label, form'

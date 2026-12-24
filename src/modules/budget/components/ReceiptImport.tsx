@@ -3,6 +3,7 @@ import { useBudget } from '../lib/store'
 import { defaultWho } from '../lib/who'
 import { isPdf, prepareReceipt, readReceipt, splitTotal, type ReceiptRead } from '../import/receipt'
 import { learnRule, matchRule } from '../lib/rules'
+import { newSplitId, wholePurchases } from '../lib/split'
 import { newId } from '../lib/id'
 import { money, shortDate, today } from '../lib/format'
 import type { Txn } from '../lib/model'
@@ -57,7 +58,7 @@ export function ReceiptImport({ onDone }: { onDone?: (msg: string) => void }) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !amt) return
     try {
       const near = await fetchTxns(shiftDate(d, -4), shiftDate(d, 4))
-      setMaybeDupe(near.find((t) => t.kind === 'expense' && Math.abs(t.amount - amt) < 0.005) ?? null)
+      setMaybeDupe([...near, ...wholePurchases(near)].find((t) => t.kind === 'expense' && Math.abs(t.amount - amt) < 0.005) ?? null)
     } catch {
       // Not being able to check isn't a reason to stop.
     }
@@ -106,7 +107,7 @@ export function ReceiptImport({ onDone }: { onDone?: (msg: string) => void }) {
   const save = () => {
     if (!valid) return
     const description = merchant.trim() || 'Receipt'
-    const batchId = newId()
+    const batchId = parts.length > 1 ? newSplitId() : newId()
     const txns: Txn[] = parts.map((p) => ({
       id: newId(),
       date,
