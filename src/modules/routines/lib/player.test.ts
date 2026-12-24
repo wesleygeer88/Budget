@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Routine, Step } from './model'
-import { addTime, aheadBy, backStep, completeStep, doLater, isFinished, pause, resume, runPayload, skipStep, startPlay, stepRemaining } from './player'
+import { addTime, aheadBy, backStep, completeStep, doLater, isFinished, jumpTo, pause, resume, runPayload, skipStep, startPlay, stepRemaining } from './player'
 
 const routine = { id: 'r1', name: 'Morning', emoji: '☀️' } as Routine
 const step = (id: string, min: number): Step => ({ id, routine_id: 'r1', name: id, emoji: '', duration_sec: min * 60, notes: '', position: 0 })
@@ -45,6 +45,33 @@ describe('playing a routine', () => {
     expect(stepRemaining(p, s(920))).toBe(40)
     p = completeStep(p, s(930))
     expect(p.results[2]).toMatchObject({ name: 'water', actual_sec: 30, postponed: true })
+  })
+
+  it('jumps to a step further on; the ones skipped over come right after it', () => {
+    let p = startPlay(routine, steps, 0)
+    p = jumpTo(p, p.queue[2].key, s(20))
+    expect(p.queue.map((q) => q.name)).toEqual(['shower', 'water', 'stretch'])
+    expect(stepRemaining(p, s(20))).toBe(600)
+    p = completeStep(p, s(120))
+    expect(p.queue[0].name).toBe('water')
+    expect(stepRemaining(p, s(120))).toBe(40) // the 20 seconds from before still count
+    expect(jumpTo(p, 'not there', s(120))).toBe(p)
+  })
+
+  it('jumping while paused starts the step', () => {
+    let p = pause(startPlay(routine, steps, 0), s(10))
+    p = jumpTo(p, p.queue[1].key, s(100))
+    expect(p.pausedAt).toBeNull()
+    expect(p.queue[1].carried_ms).toBe(s(10))
+    expect(p.runPausedMs).toBe(s(90))
+  })
+
+  it('keeps a step\'s notes when going back to it, and does not save them with the run', () => {
+    let p = startPlay(routine, [{ ...steps[0], notes: '2 scoops' }, steps[1]], 0)
+    p = completeStep(p, s(5))
+    expect(runPayload(p, s(6)).steps[0]).not.toHaveProperty('notes')
+    p = backStep(p, s(6))
+    expect(p.queue[0]).toMatchObject({ name: 'water', notes: '2 scoops' })
   })
 
   it('the last step cannot be put off', () => {

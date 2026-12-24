@@ -8,6 +8,7 @@ import { useConfirm } from './feedback'
  */
 export function Dialog({
   title,
+  label,
   onClose,
   onSubmit,
   dirty = false,
@@ -15,6 +16,8 @@ export function Dialog({
   children,
 }: {
   title: string
+  /** What the dialog is called for screen readers, when that isn't its title. */
+  label?: string
   onClose(): void
   /** Makes the dialog a form: Enter in a field saves it. */
   onSubmit?(): void
@@ -41,7 +44,8 @@ export function Dialog({
         className={`sheet ${className}`}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={titleId}
+        aria-label={label}
+        aria-labelledby={label ? undefined : titleId}
         style={{ outline: 'none' }}
         onKeyDown={(e) => trapTab(e, box.current)}
         onSubmit={(e: FormEvent) => {

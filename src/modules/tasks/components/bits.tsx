@@ -1,49 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { describeRecurrence, formatDue, parseDue, addDays, weekday, type Due } from '../lib/dates'
 import { colorHex, type Priority, type Task } from '../lib/model'
 import { useTasks } from '../lib/store'
-
-/** A button that opens a small floating panel; closes on outside click or Escape. */
-export function Popover({
-  button,
-  children,
-  className,
-  title,
-  align = 'left',
-}: {
-  button: ReactNode
-  children: (close: () => void) => ReactNode
-  className?: string
-  title?: string
-  align?: 'left' | 'right'
-}) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLSpanElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false)
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey, true)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey, true)
-    }
-  }, [open])
-  return (
-    <span className="pop-wrap" ref={ref}>
-      <button type="button" className={className ?? 'chip-btn'} title={title} aria-label={title} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {button}
-      </button>
-      {open && <div className={`popover ${align}`}>{children(() => setOpen(false))}</div>}
-    </span>
-  )
-}
 
 export const PRIORITY_COLOR: Record<Priority, string> = { 1: 'var(--p1)', 2: 'var(--p2)', 3: 'var(--p3)', 4: 'var(--muted)' }
 

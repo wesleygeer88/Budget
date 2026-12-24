@@ -164,22 +164,7 @@ button.chip-btn, select.chip-select {
 button.chip-btn.set { color: var(--fg); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
 select.chip-select { max-width: 200px; }
 
-/* ---------- popovers ---------- */
-.pop-wrap { position: relative; display: inline-flex; }
-.popover {
-  position: absolute; top: calc(100% + 4px); z-index: 40; background: var(--surface); border: 1px solid var(--border);
-  border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18); padding: 8px; min-width: 220px; cursor: default;
-}
-.popover.left { left: 0; }
-.popover.right { right: 0; }
-.menu { display: flex; flex-direction: column; gap: 2px; }
-.menu > button, .menu-check {
-  display: flex; align-items: center; justify-content: flex-start; gap: 8px; border: none; background: transparent;
-  font-size: 14px; padding: 6px 8px; border-radius: 6px; text-align: left; cursor: pointer;
-}
-.menu > button:hover, .menu-check:hover { background: var(--chip); }
-.menu > button.on { font-weight: 600; }
-.menu > input { font-size: 14px; padding: 6px 8px; margin-bottom: 4px; }
+/* ---------- the date, label and color panels ---------- */
 .color-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
 .swatch { width: 18px; height: 18px; border-radius: 50%; padding: 0; border: 2px solid transparent; }
 .swatch.on { border-color: var(--fg); }

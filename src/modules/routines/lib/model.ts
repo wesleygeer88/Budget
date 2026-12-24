@@ -58,6 +58,8 @@ export interface RunStep {
   actual_sec: number
   outcome: Outcome
   postponed: boolean
+  /** The step's notes, while the routine is being played (not saved with the run). */
+  notes?: string
 }
 
 export interface StepStat {
@@ -73,6 +75,14 @@ export interface Person {
   name: string
 }
 
+/** A routine deleted in the last 30 days. */
+export interface DeletedRoutine {
+  id: string
+  name: string
+  emoji: string
+  deleted_at: string
+}
+
 export interface RoutinesData {
   version: number
   me: string | null
@@ -81,6 +91,7 @@ export interface RoutinesData {
   runs: Run[]
   stepStats: StepStat[]
   people: Person[]
+  deleted: DeletedRoutine[]
 }
 
 export const COLORS: Record<string, string> = {

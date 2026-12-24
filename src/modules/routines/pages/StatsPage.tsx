@@ -1,18 +1,18 @@
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { RunList } from '../components/Runs'
 import { colorOf } from '../components/bits'
 import { completionRate, runsFor, streaks } from '../lib/derive'
-import type { Run, RunStep } from '../lib/model'
+import type { Run } from '../lib/model'
 import { useRoutines } from '../lib/store'
 import { addDays, humanDuration, shortDuration, weekday } from '../lib/time'
 
 export function StatsPage() {
-  const { data, today, stepsOf, updateStep, nameOf } = useRoutines()
+  const { data, today, stepsOf, updateStep } = useRoutines()
   const [params, setParams] = useSearchParams()
   const routineId = params.get('routine') ?? ''
   const whoParam = params.get('who') ?? data.me ?? 'all'
   const who = whoParam === 'all' ? '' : whoParam
-  const [openRun, setOpenRun] = useState<Run | null>(null)
   const routine = data.routines.find((r) => r.id === routineId)
   const set = (k: string, v: string) => {
     const p = new URLSearchParams(params)
@@ -172,25 +172,7 @@ export function StatsPage() {
 
       <h2 className="rt-sub">History</h2>
       {!runs.length && <p className="muted">No runs yet. Start a routine and it shows up here.</p>}
-      <ul className="plain-list rt-history">
-        {runs.slice(0, 60).map((x) => (
-          <li key={x.id}>
-            <button type="button" className="rt-history-btn" onClick={() => setOpenRun(x)}>
-              <span>{x.status === 'done' ? '✓' : '◐'}</span>
-              <span>
-                {x.routine_emoji} {x.routine_name}
-              </span>
-              <span className="muted small">
-                {new Date(x.started_at).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
-              </span>
-              <span className="muted small push">
-                {x.steps_done}/{x.steps_total} · {humanDuration(x.actual_sec)} · {nameOf(x.run_by)}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {openRun && <RunDialog run={openRun} onClose={() => setOpenRun(null)} />}
+      <RunList runs={runs.slice(0, 60)} />
     </div>
   )
 }
@@ -208,8 +190,13 @@ function Heatmap({ runs, today }: { runs: Run[]; today: string }) {
   }
   const max = Math.max(1, ...counts.values())
   const active = [...counts.keys()].filter((d) => d >= start).length
+  // Wider than a phone: start at the newest weeks.
+  const wrap = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (wrap.current) wrap.current.scrollLeft = wrap.current.scrollWidth
+  }, [])
   return (
-    <div className="rt-heat-wrap">
+    <div className="rt-heat-wrap" ref={wrap}>
       <div className="rt-heat" role="img" aria-label={`${active} active days in the past year`}>
         {weeks.map((w, i) => (
           <div key={i} className="col">
@@ -222,77 +209,6 @@ function Heatmap({ runs, today }: { runs: Run[]; today: string }) {
         ))}
       </div>
       <div className="muted small">{active} active days in the past year</div>
-    </div>
-  )
-}
-
-function RunDialog({ run, onClose }: { run: Run; onClose(): void }) {
-  const { deleteRun, nameOf } = useRoutines()
-  const [steps, setSteps] = useState<RunStep[] | null>(null)
-  const [err, setErr] = useState('')
-  useEffect(() => {
-    fetch(`/api/routines/runs/${run.id}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Error ${r.status}`))))
-      .then((j: { steps: RunStep[] }) => setSteps(j.steps))
-      .catch((e) => setErr((e as Error).message))
-  }, [run.id])
-  return (
-    <div className="dialog-backdrop" onClick={onClose}>
-      <div className="dialog rt-run-dialog" role="dialog" aria-label="Run details" onClick={(e) => e.stopPropagation()}>
-        <div className="rt-run-head">
-          <h2>
-            {run.routine_emoji} {run.routine_name}
-          </h2>
-          <button type="button" className="icon" aria-label="Close" onClick={onClose}>
-            ×
-          </button>
-        </div>
-        <p className="muted small">
-          {new Date(run.started_at).toLocaleString()} · {nameOf(run.run_by)} · {run.status === 'done' ? 'Finished' : 'Stopped part way'}
-        </p>
-        {err && <p className="bad">{err}</p>}
-        {!steps && !err && <p className="muted">Loading…</p>}
-        {steps && (
-          <table className="rt-table">
-            <thead>
-              <tr>
-                <th>Step</th>
-                <th>Planned</th>
-                <th>Took</th>
-              </tr>
-            </thead>
-            <tbody>
-              {steps.map((s) => (
-                <tr key={s.id} className={s.outcome}>
-                  <td>
-                    {s.emoji} {s.name}
-                    {s.postponed ? <span className="rt-tag">later</span> : null}
-                  </td>
-                  <td>{shortDuration(s.planned_sec)}</td>
-                  <td className={s.outcome === 'done' && s.actual_sec > s.planned_sec ? 'bad' : ''}>
-                    {s.outcome === 'done' ? shortDuration(s.actual_sec) : s.outcome === 'skipped' ? 'skipped' : 'not reached'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <div className="rt-confirm-actions">
-          <button
-            type="button"
-            className="danger small"
-            onClick={() => {
-              deleteRun(run.id)
-              onClose()
-            }}
-          >
-            Delete this run
-          </button>
-          <button type="button" className="primary small" onClick={onClose}>
-            Close
-          </button>
-        </div>
-      </div>
     </div>
   )
 }

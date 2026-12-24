@@ -106,6 +106,7 @@ function advance(p: PlayState, outcome: Outcome, now: number): PlayState {
     actual_sec: actual,
     outcome,
     postponed: cur.postponed,
+    notes: cur.notes,
   }
   return { ...unpaused(p, now), queue: rest, results: [...p.results, result], stepStartedAt: now, pausedMs: 0, pausedAt: null }
 }
@@ -124,6 +125,15 @@ export function doLater(p: PlayState, now: number): PlayState {
   if (!cur || !rest.length) return p
   const moved = { ...cur, carried_ms: stepElapsed(p, now), postponed: true }
   return { ...unpaused(p, now), queue: [...rest, moved], stepStartedAt: now, pausedMs: 0, pausedAt: null }
+}
+
+/** Jump to a step further on. The current step waits right behind it, with the time already spent on it. */
+export function jumpTo(p: PlayState, key: string, now: number): PlayState {
+  const i = p.queue.findIndex((s) => s.key === key)
+  if (i < 1) return p
+  const [cur, ...rest] = p.queue
+  const waiting = [{ ...cur, carried_ms: stepElapsed(p, now) }, ...rest.filter((s) => s.key !== key)]
+  return { ...unpaused(p, now), queue: [p.queue[i], ...waiting], stepStartedAt: now, pausedMs: 0, pausedAt: null }
 }
 
 export function pause(p: PlayState, now: number): PlayState {
@@ -153,7 +163,7 @@ export function backStep(p: PlayState, now: number): PlayState {
     step_id: last.step_id,
     name: last.name,
     emoji: last.emoji,
-    notes: '',
+    notes: last.notes ?? '',
     planned_sec: last.planned_sec,
     carried_ms: last.actual_sec * 1000,
     postponed: last.postponed,
@@ -165,7 +175,7 @@ export function backStep(p: PlayState, now: number): PlayState {
 export function runPayload(p: PlayState, now: number) {
   const finished = isFinished(p)
   const steps: RunStep[] = [
-    ...p.results,
+    ...p.results.map(({ notes: _notes, ...r }) => r),
     ...p.queue.map((s, i) => ({
       id: uid(),
       step_id: s.step_id,

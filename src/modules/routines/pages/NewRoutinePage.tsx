@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { EmojiButton, colorOf } from '../components/bits'
-import { byTime, totalSec } from '../lib/derive'
+import { byTime, stepCount, totalSec } from '../lib/derive'
 import { useRoutines } from '../lib/store'
 import { TEMPLATES } from '../lib/templates'
 import { describeDays, formatTime, humanDuration } from '../lib/time'
@@ -54,7 +54,7 @@ export function NewRoutinePage() {
               <strong>{t.name}</strong>
               <span className="muted small">{t.blurb}</span>
               <span className="muted small">
-                {t.steps.length} steps · {humanDuration(total)}
+                {stepCount(t.steps.length)} · {humanDuration(total)}
                 {t.days_mask ? ` · ${describeDays(t.days_mask)}` : ''}
                 {t.start_time ? ` · ${formatTime(t.start_time)}` : ''}
               </span>
@@ -67,46 +67,79 @@ export function NewRoutinePage() {
   )
 }
 
-/** Every routine, as cards. */
+/** Every routine, as cards; also the ones put away and the ones deleted lately. */
 export function AllRoutinesPage() {
-  const { data, stepsOf, startRoutine, nameOf, play } = useRoutines()
-  const [archived, setArchived] = useState(false)
+  const { data, stepsOf, startRoutine, restoreRoutine, nameOf } = useRoutines()
+  const [params] = useSearchParams()
+  const show = params.get('show')
+  const archived = show === 'archived'
   const list = data.routines.filter((r) => r.archived === archived).sort(byTime)
+  const links = [
+    { to: '/routines/all?show=archived', label: 'Archived', n: data.routines.filter((r) => r.archived).length, on: archived },
+    { to: '/routines/all?show=deleted', label: 'Recently deleted', n: data.deleted.length, on: show === 'deleted' },
+  ]
   return (
     <div className="rt-page">
       <div className="rt-head">
-        <h1>{archived ? 'Archived routines' : 'All routines'}</h1>
+        <h1>{show === 'deleted' ? 'Recently deleted' : archived ? 'Archived routines' : 'All routines'}</h1>
         <Link to="/routines/new" className="button primary small push">
           + New routine
         </Link>
       </div>
-      {!list.length && <p className="muted">{archived ? 'Nothing archived.' : 'No routines yet.'}</p>}
-      <div className="rt-cards">
-        {list.map((r) => {
-          const steps = stepsOf(r.id)
-          return (
-            <div key={r.id} className="rt-card" style={{ ['--rt-color' as string]: colorOf(r.color) }}>
-              <Link to={`/routines/r/${r.id}`} className="rt-card-link">
-                <span className="rt-card-emoji">{r.emoji}</span>
-                <strong>{r.name}</strong>
-                <span className="muted small">
-                  {describeDays(r.days_mask) || 'Not scheduled'}
-                  {r.start_time ? ` · ${formatTime(r.start_time)}` : ''}
+      {show === 'deleted' ? (
+        <>
+          <p className="hint">Routines deleted in the last 30 days. Bring back returns one with its steps and history.</p>
+          <ul className="plain-list">
+            {data.deleted.map((r) => (
+              <li key={r.id}>
+                <span>
+                  {r.emoji} {r.name}{' '}
+                  <span className="muted small">· {new Date(r.deleted_at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>
                 </span>
-                <span className="muted small">
-                  {steps.length} steps · {humanDuration(totalSec(steps))} · {nameOf(r.owner)}
-                </span>
-              </Link>
-              <button type="button" className="small rt-play" onClick={() => startRoutine(r.id)} disabled={!steps.length || !!play}>
-                ▶ Start
-              </button>
-            </div>
-          )
-        })}
-      </div>
-      <button type="button" className="link small rt-archived-toggle" onClick={() => setArchived(!archived)}>
-        {archived ? '← Back to routines' : `Archived (${data.routines.filter((r) => r.archived).length})`}
-      </button>
+                <button type="button" className="small push" onClick={() => restoreRoutine(r.id)}>
+                  Bring back
+                </button>
+              </li>
+            ))}
+          </ul>
+          {!data.deleted.length && <p className="muted">Nothing deleted lately.</p>}
+        </>
+      ) : (
+        <>
+          {!list.length && <p className="muted">{archived ? 'Nothing archived.' : 'No routines yet.'}</p>}
+          <div className="rt-cards">
+            {list.map((r) => {
+              const steps = stepsOf(r.id)
+              return (
+                <div key={r.id} className="rt-card" style={{ ['--rt-color' as string]: colorOf(r.color) }}>
+                  <Link to={`/routines/r/${r.id}`} className="rt-card-link">
+                    <span className="rt-card-emoji">{r.emoji}</span>
+                    <strong>{r.name}</strong>
+                    <span className="muted small">
+                      {describeDays(r.days_mask) || 'Not scheduled'}
+                      {r.start_time ? ` · ${formatTime(r.start_time)}` : ''}
+                    </span>
+                    <span className="muted small">
+                      {stepCount(steps.length)} · {humanDuration(totalSec(steps))} · {nameOf(r.owner)}
+                    </span>
+                  </Link>
+                  <button type="button" className="small rt-play" onClick={() => startRoutine(r.id)} disabled={!steps.length}>
+                    ▶ Start
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        </>
+      )}
+      <p className="rt-more-links">
+        {show && <Link to="/routines/all">← All routines</Link>}
+        {links.filter((l) => l.n > 0 && !l.on).map((l) => (
+          <Link key={l.to} to={l.to}>
+            {l.label} ({l.n})
+          </Link>
+        ))}
+      </p>
     </div>
   )
 }

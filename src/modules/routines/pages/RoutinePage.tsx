@@ -1,7 +1,12 @@
 import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { draggingId, hasMouse, setDragging, useDropTarget, useTouchDrag, type DropTarget } from '../../../core/drag'
+import { useConfirm } from '../../../core/feedback'
+import { NotFound } from '../../../core/NotFound'
+import { Popover } from '../../../core/Popover'
 import { ColorPicker, DaysPicker, EmojiButton, InlineText, colorOf } from '../components/bits'
-import { completionRate, finishTime, runsFor, streaks, totalSec } from '../lib/derive'
+import { RunList } from '../components/Runs'
+import { completionRate, finishTime, runsFor, stepCount, streaks, totalSec } from '../lib/derive'
 import type { Step } from '../lib/model'
 import { useRoutines } from '../lib/store'
 import { STEP_LIBRARY } from '../lib/templates'
@@ -9,18 +14,32 @@ import { describeDays, formatTime, humanDuration, parseDuration, shortDuration }
 
 export function RoutinePage() {
   const { id } = useParams()
-  const { data, today, stepsOf, updateRoutine, deleteRoutine, duplicateRoutine, startRoutine, nameOf, play } = useRoutines()
+  const { data, today, stepsOf, updateRoutine, deleteRoutine, restoreRoutine, duplicateRoutine, startRoutine, nameOf } = useRoutines()
   const navigate = useNavigate()
+  const confirm = useConfirm()
   const [settings, setSettings] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const r = data.routines.find((x) => x.id === id)
-  if (!r)
+  if (!r) {
+    const gone = data.deleted.find((d) => d.id === id)
+    if (!gone) return <NotFound what="routine" to="/routines/all" back="See all routines" />
     return (
       <div className="rt-page">
-        <p className="muted">This routine was deleted. </p>
-        <Link to="/routines">Back to today</Link>
+        <h1>
+          {gone.emoji} {gone.name}
+        </h1>
+        <p className="muted">This routine was deleted.</p>
+        <button type="button" className="primary" onClick={() => restoreRoutine(gone.id)}>
+          Bring back
+        </button>
       </div>
     )
+  }
+  const askDelete = async () => {
+    const text = 'Its steps go with it. What you did stays in your stats. To only put it away, use Archive.'
+    if (!(await confirm({ title: `Delete ${r.name}?`, text, confirm: 'Delete', danger: true }))) return
+    deleteRoutine(r.id)
+    navigate('/routines')
+  }
   const steps = stepsOf(r.id)
   const total = totalSec(steps)
   const fin = finishTime(r, steps)
@@ -49,7 +68,7 @@ export function RoutinePage() {
             {r.archived && <span className="rt-tag">Archived</span>}
           </div>
         </div>
-        <button type="button" className="primary rt-start" onClick={() => startRoutine(r.id)} disabled={!steps.length || !!play}>
+        <button type="button" className="primary rt-start" onClick={() => startRoutine(r.id)} disabled={!steps.length}>
           ▶ Start
         </button>
       </div>
@@ -71,7 +90,7 @@ export function RoutinePage() {
         <button type="button" className="small" onClick={() => updateRoutine(r.id, { archived: !r.archived })}>
           {r.archived ? 'Unarchive' : 'Archive'}
         </button>
-        <button type="button" className="small danger" onClick={() => setConfirmDelete(true)}>
+        <button type="button" className="small danger" onClick={() => void askDelete()}>
           Delete
         </button>
       </div>
@@ -124,7 +143,7 @@ export function RoutinePage() {
       <div className="rt-steps-head">
         <h2>Steps</h2>
         <span className="muted small">
-          {steps.length} steps · about {humanDuration(total)}
+          {stepCount(steps.length)} · about {humanDuration(total)}
         </span>
       </div>
       <StepList routineId={r.id} steps={steps} />
@@ -140,8 +159,8 @@ export function RoutinePage() {
           <span className="muted small">best streak</span>
         </div>
         <div className="card">
-          <strong>{rate.scheduled ? `${Math.round((rate.done / rate.scheduled) * 100)}%` : '—'}</strong>
-          <span className="muted small">last 30 days</span>
+          <strong>{rate.scheduled ? `${Math.round((rate.done / rate.scheduled) * 100)}%` : `${rate.done}×`}</strong>
+          <span className="muted small">{rate.scheduled ? 'of its days, last 30 days' : 'done, last 30 days'}</span>
         </div>
       </div>
       {recent.length > 0 && (
@@ -149,134 +168,90 @@ export function RoutinePage() {
           <h2 className="rt-sub">
             Recent <Link to={`/routines/stats?routine=${r.id}`} className="small">See all stats</Link>
           </h2>
-          <ul className="plain-list">
-            {recent.map((x) => (
-              <li key={x.id}>
-                <span>{x.status === 'done' ? '✓' : '◐'}</span>
-                <span>{new Date(x.started_at).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
-                <span className="muted">
-                  {x.steps_done}/{x.steps_total} steps · {humanDuration(x.actual_sec)} (planned {humanDuration(x.planned_sec)})
-                </span>
-                <span className="muted small push">{nameOf(x.run_by)}</span>
-              </li>
-            ))}
-          </ul>
+          <RunList runs={recent} named={false} />
         </>
-      )}
-
-      {confirmDelete && (
-        <div className="dialog-backdrop" onClick={() => setConfirmDelete(false)}>
-          <div className="dialog rt-confirm" role="dialog" aria-label="Delete routine" onClick={(e) => e.stopPropagation()}>
-            <h2>Delete {r.name}?</h2>
-            <p className="muted">Its steps are deleted too. Past runs stay in your stats. To hide it without deleting, archive it instead.</p>
-            <div className="rt-confirm-actions">
-              <button type="button" onClick={() => setConfirmDelete(false)}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="danger"
-                onClick={() => {
-                  deleteRoutine(r.id)
-                  navigate('/routines')
-                }}
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
       )}
     </div>
   )
 }
 
 function StepList({ routineId, steps }: { routineId: string; steps: Step[] }) {
-  const { moveStep } = useRoutines()
-  const [drag, setDrag] = useState<string | null>(null)
-  const [over, setOver] = useState<{ id: string; below: boolean } | null>(null)
   if (!steps.length) return <p className="muted rt-nosteps">No steps yet. Add the first one below.</p>
   return (
     <ol className="rt-steps" key={routineId}>
       {steps.map((s, i) => (
-        <StepRow
-          key={s.id}
-          step={s}
-          index={i}
-          dragging={drag === s.id}
-          dropAbove={over?.id === s.id && !over.below}
-          dropBelow={over?.id === s.id && over.below}
-          onDragStart={() => setDrag(s.id)}
-          onDragEnd={() => {
-            setDrag(null)
-            setOver(null)
-          }}
-          onDragOver={(e) => {
-            if (!drag || drag === s.id) return
-            e.preventDefault()
-            const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-            setOver({ id: s.id, below: e.clientY > rect.top + rect.height / 2 })
-          }}
-          onDrop={() => {
-            if (drag && over) {
-              const without = steps.filter((x) => x.id !== drag)
-              const at = without.findIndex((x) => x.id === over.id)
-              moveStep(drag, over.below ? at + 1 : at)
-            }
-            setDrag(null)
-            setOver(null)
-          }}
-          onMove={(dir) => moveStep(s.id, i + dir)}
-          last={i === steps.length - 1}
-        />
+        <StepRow key={s.id} step={s} index={i} steps={steps} />
       ))}
     </ol>
   )
 }
 
-function StepRow({
-  step: s,
-  index,
-  last,
-  dragging,
-  dropAbove,
-  dropBelow,
-  onDragStart,
-  onDragEnd,
-  onDragOver,
-  onDrop,
-  onMove,
-}: {
-  step: Step
-  index: number
-  last: boolean
-  dragging: boolean
-  dropAbove: boolean
-  dropBelow: boolean
-  onDragStart(): void
-  onDragEnd(): void
-  onDragOver(e: React.DragEvent): void
-  onDrop(): void
-  onMove(dir: number): void
-}) {
-  const { updateStep, deleteStep, startRoutine, data, play } = useRoutines()
+function StepRow({ step: s, index, steps }: { step: Step; index: number; steps: Step[] }) {
+  const { updateStep, deleteStep, moveStep, startRoutine, data } = useRoutines()
   const [notes, setNotes] = useState(false)
   const [dur, setDur] = useState<string | null>(null)
+  const [drop, setDrop] = useState<'above' | 'below' | null>(null)
+  const row = useRef<HTMLLIElement>(null)
   const stat = data.stepStats.find((x) => x.step_id === s.id)
+  const last = index === steps.length - 1
   const saveDur = () => {
     if (dur === null) return
     const v = parseDuration(dur)
     if (v !== null && v !== s.duration_sec) updateStep(s.id, { duration_sec: Math.min(86400, v) })
     setDur(null)
   }
+  const target: DropTarget = {
+    hover(y) {
+      const id = draggingId()
+      const box = row.current?.getBoundingClientRect()
+      if (!id || id === s.id || !box || !steps.some((x) => x.id === id)) return false
+      setDrop(y > box.top + box.height / 2 ? 'below' : 'above')
+      return true
+    },
+    leave: () => setDrop(null),
+    drop(id) {
+      const at = steps.filter((x) => x.id !== id).findIndex((x) => x.id === s.id)
+      moveStep(id, drop === 'below' ? at + 1 : at)
+      setDrop(null)
+    },
+  }
+  useDropTarget(row, target)
+  useTouchDrag(row, s.id, `${s.emoji} ${s.name}`, true, 'input, textarea, .rt-emoji-btn, .rt-step-actions, .pop-wrap')
+  // The same actions are icons on a computer and a menu on a phone.
+  const actions = [
+    { label: s.notes ? 'Edit notes' : 'Add notes', icon: s.notes ? '📝' : '✎', off: false, run: () => setNotes(!notes) },
+    { label: 'Move up', icon: '↑', off: index === 0, run: () => moveStep(s.id, index - 1) },
+    { label: 'Move down', icon: '↓', off: last, run: () => moveStep(s.id, index + 1) },
+    { label: 'Play just this step', icon: '▶', off: false, run: () => startRoutine(s.routine_id, s.id) },
+    { label: 'Delete step', icon: '×', off: false, run: () => deleteStep(s.id) },
+  ]
   return (
     <li
-      className={`rt-step ${dragging ? 'dragging' : ''} ${dropAbove ? 'drop-above' : ''} ${dropBelow ? 'drop-below' : ''}`}
-      onDragOver={onDragOver}
-      onDrop={onDrop}
+      ref={row}
+      className={`rt-step ${drop ? `drop-${drop}` : ''}`}
+      onDragOver={(e) => target.hover(e.clientY) && e.preventDefault()}
+      onDragLeave={target.leave}
+      onDrop={(e) => {
+        const id = draggingId()
+        if (!id || !drop) return
+        e.preventDefault()
+        target.drop(id)
+      }}
     >
       <div className="rt-step-line">
-        <span className="rt-handle" draggable onDragStart={onDragStart} onDragEnd={onDragEnd} title="Drag to reorder" aria-hidden>
+        <span
+          className="rt-handle drag-handle"
+          draggable={hasMouse()}
+          onDragStart={(e) => {
+            setDragging(s.id)
+            e.dataTransfer.effectAllowed = 'move'
+            e.dataTransfer.setData('text/plain', s.name)
+            if (row.current) e.dataTransfer.setDragImage(row.current, 10, 10)
+          }}
+          onDragEnd={() => setDragging(null)}
+          title="Drag to reorder"
+          aria-hidden
+        >
           ⋮⋮
         </span>
         <span className="rt-step-num">{index + 1}</span>
@@ -307,26 +282,39 @@ function StepRow({
           }}
         />
         <span className="rt-step-actions">
-          <button type="button" className="icon" title="Notes" aria-label="Notes" onClick={() => setNotes(!notes)}>
-            {s.notes ? '📝' : '✎'}
-          </button>
-          <button type="button" className="icon" title="Move up" aria-label="Move up" disabled={index === 0} onClick={() => onMove(-1)}>
-            ↑
-          </button>
-          <button type="button" className="icon" title="Move down" aria-label="Move down" disabled={last} onClick={() => onMove(1)}>
-            ↓
-          </button>
-          <button type="button" className="icon" title="Play just this step" aria-label="Play just this step" disabled={!!play} onClick={() => startRoutine(s.routine_id, s.id)}>
-            ▶
-          </button>
-          <button type="button" className="icon" title="Delete step" aria-label="Delete step" onClick={() => deleteStep(s.id)}>
-            ×
-          </button>
+          {actions.map((a) => (
+            <button key={a.icon} type="button" className="icon" title={a.label} aria-label={a.label} disabled={a.off} onClick={a.run}>
+              {a.icon}
+            </button>
+          ))}
+        </span>
+        <span className="rt-step-more">
+          <Popover button="⋯" className="icon" title="More" align="right">
+            {(close) => (
+              <div className="menu">
+                {actions.map((a) => (
+                  <button
+                    key={a.icon}
+                    type="button"
+                    className={a.icon === '×' ? 'danger' : ''}
+                    disabled={a.off}
+                    onClick={() => {
+                      close()
+                      a.run()
+                    }}
+                  >
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </Popover>
         </span>
       </div>
       {(notes || s.notes) && (
         <textarea
           className="rt-notes"
+          aria-label={`Notes for ${s.name}`}
           placeholder="Notes shown while doing this step"
           defaultValue={s.notes}
           key={`n-${s.notes}`}

@@ -6,7 +6,7 @@ import { DATE, ID, bad, json, notFound, now, readJson, type Json, type ModuleApi
  * Routines API under /api/routines. Routines and their steps are small, so the browser keeps
  * a full copy and sends small changes. Each played run is saved once, when it ends, as one
  * routine_runs row plus one routine_run_steps row per step. Every change bumps a version
- * number that other open browsers poll.
+ * number that other open browsers poll. Deleting only marks a row (deleted_at), so it can be brought back.
  */
 
 type FieldType = 'text' | 'longtext' | 'num' | 'int' | 'bool' | 'time' | 'email'
@@ -84,6 +84,13 @@ const commit = (db: D1Database, stmts: D1PreparedStatement[], extra: Json = {}) 
 
 const bools = (r: Json) => ({ ...r, remind: !!r.remind, archived: !!r.archived })
 
+const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString()
+/** How long a deleted routine is listed under Recently deleted. */
+const DELETED_DAYS = 30
+
+/** Where each kind of thing is kept. */
+const TABLES = new Map([['routines', 'routines'], ['steps', 'routine_steps'], ['runs', 'routine_runs']])
+
 const secs = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(86400, Math.round(v))) : 0)
 
 /** Check a finished run sent by the browser and turn it into rows. */
@@ -141,38 +148,49 @@ export const routinesApi: ModuleApi = async (req, db, who, path) => {
 
   if (path === '' && method === 'GET') {
     await rememberPerson(db, who)
-    const d = new Date(Date.now() - 400 * 86400000).toISOString().slice(0, 10)
-    const d90 = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10)
-    const [ver, routines, steps, runs, stats, people] = await db.batch([
+    const [ver, routines, steps, runs, stats, people, deleted] = await db.batch([
       db.prepare('SELECT v FROM routines_version WHERE id = 1'),
-      db.prepare('SELECT * FROM routines ORDER BY position, created_at'),
-      db.prepare('SELECT * FROM routine_steps ORDER BY routine_id, position'),
-      db.prepare('SELECT * FROM routine_runs WHERE local_date >= ?1 ORDER BY started_at DESC').bind(d),
+      db.prepare('SELECT * FROM routines WHERE deleted_at IS NULL ORDER BY position, created_at'),
+      db.prepare('SELECT * FROM routine_steps WHERE deleted_at IS NULL AND routine_id IN (SELECT id FROM routines WHERE deleted_at IS NULL) ORDER BY routine_id, position'),
+      db.prepare('SELECT * FROM routine_runs WHERE deleted_at IS NULL AND local_date >= ?1 ORDER BY started_at DESC').bind(daysAgo(400).slice(0, 10)),
       db
         .prepare(
           `SELECT s.step_id, COUNT(*) AS times, SUM(s.outcome = 'skipped') AS skipped,
                   CAST(ROUND(AVG(CASE WHEN s.outcome = 'done' THEN s.actual_sec END)) AS INTEGER) AS avg_sec,
                   MIN(CASE WHEN s.outcome = 'done' THEN s.actual_sec END) AS best_sec
            FROM routine_run_steps s JOIN routine_runs r ON r.id = s.run_id
-           WHERE s.step_id IS NOT NULL AND s.outcome != 'not_reached' AND r.local_date >= ?1
+           WHERE s.step_id IS NOT NULL AND s.outcome != 'not_reached' AND r.deleted_at IS NULL AND r.local_date >= ?1
            GROUP BY s.step_id`,
         )
-        .bind(d90),
+        .bind(daysAgo(90).slice(0, 10)),
       db.prepare('SELECT * FROM app_people ORDER BY name'),
+      db.prepare('SELECT id, name, emoji, deleted_at FROM routines WHERE deleted_at >= ?1 ORDER BY deleted_at DESC').bind(daysAgo(DELETED_DAYS)),
     ])
+    // Past runs of a deleted routine stay in the history, on their own.
+    const shown = new Set(routines.results.map((r) => (r as Json).id))
     return json({
       version: (ver.results[0] as { v: number } | undefined)?.v ?? 0,
       me: who,
       routines: routines.results.map((r) => bools(r as Json)),
       steps: steps.results,
-      runs: runs.results,
+      runs: (runs.results as Json[]).map((r) => (shown.has(r.routine_id) ? r : { ...r, routine_id: null })),
       stepStats: stats.results,
       people: people.results,
+      deleted: deleted.results,
     })
   }
 
-  const [kind, id, ...rest] = path.split('/').filter(Boolean)
+  const [kind, id, action, ...rest] = path.split('/').filter(Boolean)
   if (!kind || rest.length || (id !== undefined && !ID.test(id))) return notFound()
+
+  const table = TABLES.get(kind)
+  if (!table) return notFound()
+  // Bring back something deleted: a routine with its steps and history, a step in its old place, or a past run.
+  if (action !== undefined) {
+    if (action !== 'restore' || method !== 'POST') return notFound()
+    return commit(db, [db.prepare(`UPDATE ${table} SET deleted_at = NULL WHERE id = ?1`).bind(id)])
+  }
+  if (method === 'DELETE' && id) return commit(db, [db.prepare(`UPDATE ${table} SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL`).bind(id, now())])
 
   if (kind === 'routines') {
     if (method === 'POST' && !id) {
@@ -201,15 +219,6 @@ export const routinesApi: ModuleApi = async (req, db, who, path) => {
       if (!Object.keys(fields).length) return bad('Nothing to change')
       return commit(db, [update(db, 'routines', id, { ...fields, updated_at: now() })])
     }
-    if (method === 'DELETE' && id) {
-      // Past runs stay in history, unlinked from the deleted routine and its steps.
-      return commit(db, [
-        db.prepare('UPDATE routine_run_steps SET step_id = NULL WHERE step_id IN (SELECT id FROM routine_steps WHERE routine_id = ?1)').bind(id),
-        db.prepare('UPDATE routine_runs SET routine_id = NULL WHERE routine_id = ?1').bind(id),
-        db.prepare('DELETE FROM routine_steps WHERE routine_id = ?1').bind(id),
-        db.prepare('DELETE FROM routines WHERE id = ?1').bind(id),
-      ])
-    }
   }
 
   if (kind === 'steps') {
@@ -233,12 +242,6 @@ export const routinesApi: ModuleApi = async (req, db, who, path) => {
       if (!Object.keys(fields).length) return bad('Nothing to change')
       return commit(db, [update(db, 'routine_steps', id, fields)])
     }
-    if (method === 'DELETE' && id) {
-      return commit(db, [
-        db.prepare('UPDATE routine_run_steps SET step_id = NULL WHERE step_id = ?1').bind(id),
-        db.prepare('DELETE FROM routine_steps WHERE id = ?1').bind(id),
-      ])
-    }
   }
 
   if (kind === 'runs') {
@@ -252,16 +255,13 @@ export const routinesApi: ModuleApi = async (req, db, who, path) => {
         const exists = await db.prepare('SELECT 1 FROM routines WHERE id = ?1').bind(run.routine_id).first()
         if (!exists) run.routine_id = null
       }
-      // Steps deleted while the run was playing lose their link instead of failing the save.
-      const ids = steps.map((s) => s.step_id).filter(Boolean) as string[]
-      if (ids.length) {
-        const found = await db
-          .prepare(`SELECT id FROM routine_steps WHERE id IN (${ids.map((_, i) => `?${i + 1}`).join(', ')})`)
-          .bind(...ids)
-          .all<{ id: string }>()
-        const ok = new Set(found.results.map((r) => r.id))
-        for (const s of steps) if (s.step_id && !ok.has(s.step_id as string)) s.step_id = null
-      }
+      // A step the server doesn't know (its save was refused, say) loses its link instead of failing the whole run.
+      const found = await db
+        .prepare('SELECT id FROM routine_steps WHERE id IN (SELECT value FROM json_each(?1))')
+        .bind(JSON.stringify(steps.map((s) => s.step_id).filter(Boolean)))
+        .all<{ id: string }>()
+      const known = new Set(found.results.map((r) => r.id))
+      for (const s of steps) if (!known.has(s.step_id as string)) s.step_id = null
       return commit(db, [insert(db, 'routine_runs', { ...run, run_by: who }), ...steps.map((s) => insert(db, 'routine_run_steps', s))], { run: { ...run, run_by: who } })
     }
     if (method === 'GET' && id) {
@@ -271,12 +271,6 @@ export const routinesApi: ModuleApi = async (req, db, who, path) => {
       ])
       if (!run.results.length) return notFound()
       return json({ run: run.results[0], steps: steps.results })
-    }
-    if (method === 'DELETE' && id) {
-      return commit(db, [
-        db.prepare('DELETE FROM routine_run_steps WHERE run_id = ?1').bind(id),
-        db.prepare('DELETE FROM routine_runs WHERE id = ?1').bind(id),
-      ])
     }
   }
 

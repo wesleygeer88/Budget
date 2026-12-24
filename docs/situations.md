@@ -1,7 +1,7 @@
 # Real-life situations
 
 Things W and Allie would really do in the app, each one an automatic browser check with made-up data (`e2e/situations/`).
-**128 situations: 63 worked the first time they were tried, 87 work now.**
+**128 situations: 63 worked the first time they were tried, 95 work now.**
 
 "First time" is how it went on the app as it was when the situation was written. "Not yet" is a bug to fix or a feature to
 build (`e2e/situations/not-yet.ts`); everything marked "works" is checked again on every pull request.
@@ -97,22 +97,22 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | R4 | The coffee is not ready: do it later, skip one, and go back after a slip | computer and phone | works | works |
 | R5 | A step runs long: it keeps counting and shows how far behind | computer and phone | works | works |
 | R6 | The baby cries mid-routine: pause, close the app, come back an hour later | computer and phone | works | works |
-| R7 | While a routine plays, see every step at a glance and jump to one | computer and phone | failed | not yet |
-| R8 | A reminder comes up at the start time and waits for you, with a Start button | computer and phone | failed | not yet |
+| R7 | While a routine plays, see every step at a glance and jump to one | computer and phone | failed | works |
+| R8 | A reminder comes up at the start time and waits for you, with a Start button | computer and phone | failed | works |
 | R9 | Five days in a row shows as a streak of 5 | computer and phone | works | works |
 | R10 | Showers planned at 5 minutes really take 9: Stats says so and offers to fix the plan | computer and phone | works | works |
-| R11 | On a phone, Week opens with today in view | phone | failed | not yet |
-| R12 | His and her morning routines both start at 6:30: Week shows them side by side | computer | failed | not yet |
+| R11 | On a phone, Week opens with today in view | phone | failed | works |
+| R12 | His and her morning routines both start at 6:30: Week shows them side by side | computer | failed | works |
 | R13 | A weekday routine stays quiet on Saturday | computer and phone | works | works |
 | R14 | Both of us play the same routine at the same time and both runs count | computer and phone | works | works |
-| R15 | A reminder for another routine never throws away the one being played | computer and phone | failed | not yet |
-| R16 | Deleted the wrong routine: Undo brings it back with its steps and history | computer and phone | failed | not yet |
+| R15 | A reminder for another routine never throws away the one being played | computer and phone | failed | works |
+| R16 | Deleted the wrong routine: Undo brings it back with its steps and history | computer and phone | failed | works |
 | R17 | Copy the weekday morning routine to make a weekend one | computer and phone | works | works |
 | R18 | Stopping halfway: save what got done, or throw it away | computer and phone | works | works |
-| R19 | Notes on a step ("2 scoops") are still there after pressing Back | computer and phone | failed | not yet |
+| R19 | Notes on a step ("2 scoops") are still there after pressing Back | computer and phone | failed | works |
 | R20 | Odd steps: no time at all, a very long name, and three hours | computer and phone | works | works |
 | R21 | A bedtime routine that runs past midnight counts for the evening it began | computer | works | works |
-| R22 | Deleted a step by mistake: Undo | computer and phone | failed | not yet |
+| R22 | Deleted a step by mistake: Undo | computer and phone | failed | works |
 
 ## House
 

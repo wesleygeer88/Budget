@@ -1,8 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react'
+import { Popover } from '../../../core/Popover'
 import type { Task } from '../lib/model'
 import { bySort, descendants, useTasks } from '../lib/store'
-import { CheckCircle, DueChip, DuePanel, Dot, Flag, Initials, Popover, CalendarIcon } from './bits'
-import { draggingId, hasMouse, setDragging, useDropTarget, useTouchDrag, type DropTarget } from './drag'
+import { CheckCircle, DueChip, DuePanel, Dot, Flag, Initials, CalendarIcon } from './bits'
+import { draggingId, hasMouse, setDragging, useDropTarget, useTouchDrag, type DropTarget } from '../../../core/drag'
 import { Rich } from './Rich'
 
 export function TaskRow({

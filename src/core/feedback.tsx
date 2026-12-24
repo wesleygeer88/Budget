@@ -13,6 +13,8 @@ export interface ToastOptions {
   bad?: boolean
   /** How long it stays, in seconds. */
   seconds?: number
+  /** Stays until it's answered or dismissed. */
+  stay?: boolean
 }
 interface ToastItem extends ToastOptions {
   id: number
@@ -40,7 +42,8 @@ type Ask =
   | { kind: 'prompt'; o: PromptOptions; done(v: string | null): void }
 
 interface Feedback {
-  toast(text: string, o?: ToastOptions): void
+  /** Gives back a function that takes the message away again. */
+  toast(text: string, o?: ToastOptions): () => void
   confirm(o: ConfirmOptions): Promise<boolean>
   prompt(o: PromptOptions): Promise<string | null>
 }
@@ -69,9 +72,14 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const dismiss = useCallback((id: number) => setToasts((ts) => ts.filter((t) => t.id !== id)), [])
   const toast = useCallback((text: string, o: ToastOptions = {}) => {
     const id = ++seq.current
-    // The same message twice in a row (say, a save that keeps failing) shows once.
-    setToasts((ts) => [...ts.filter((t) => t.action || t.text !== text).slice(-2), { id, text, ...o }])
-  }, [])
+    setToasts((ts) => {
+      // The same message twice in a row (say, a save that keeps failing) shows once.
+      const others = ts.filter((t) => t.action || t.text !== text)
+      const newest = others.filter((t) => !t.stay).slice(-2)
+      return [...others.filter((t) => t.stay || newest.includes(t)), { id, text, ...o }]
+    })
+    return () => dismiss(id)
+  }, [dismiss])
 
   const value = useMemo<Feedback>(
     () => ({
@@ -123,10 +131,10 @@ function Toast({ t, onClose }: { t: ToastItem; onClose(): void }) {
   close.current = onClose
   const seconds = t.seconds ?? (t.action ? 8 : t.bad ? 7 : 4)
   useEffect(() => {
-    if (held) return
+    if (held || t.stay) return
     const timer = setTimeout(() => close.current(), seconds * 1000)
     return () => clearTimeout(timer)
-  }, [held, seconds])
+  }, [held, seconds, t.stay])
   return (
     <div className={t.bad ? 'toast bad' : 'toast'} onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)}>
       <span>{t.text}</span>

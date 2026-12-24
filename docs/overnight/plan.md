@@ -9,7 +9,9 @@ data, affects sign-in or security, costs money, or needs an account or key, and 
 tests, Help, What's new and notes; merge when both checks are green.
 
 - [x] Groundwork (Help, shared pieces, notes, server tests, situations)
-- [ ] Bugs in Tasks, Routines, Budget, House
+- [x] Bugs in Tasks
+- [x] Bugs in Routines
+- [ ] Bugs in Budget, House
 - [ ] Tasks features · Routines features · Budget features · House features · find anything (Ctrl+K)
 - [ ] Second round of situations
 - [ ] Morning summary for W: what's new, what was fixed, how the situations went, what needs W
@@ -35,7 +37,9 @@ tests, Help, What's new and notes; merge when both checks are green.
 
 **Routines**
 - The next step never starts by itself unless you turn that on.
-- Steps skipped or put off come back when you jump ahead, and any step can be picked from the list while playing.
+- Any step can be picked from the list while playing; the ones skipped over come right after it.
+- Starting another routine while one runs asks first, and what was done so far goes into the history.
+- Deleted routines, steps and runs are only marked, so they can come back with their history.
 
 **House**
 - A deleted reminder task just leaves its maintenance item without a schedule; the item stays.
