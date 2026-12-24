@@ -1,18 +1,13 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { usePrompt } from '../../../core/feedback'
-import { Dot } from '../components/bits'
+import { Count, Favorites, Projects } from '../components/Sidebar'
 import { useTasks } from '../lib/store'
 
-/** Everything that is in the sidebar on a computer, as a page for phones: search, the other views and projects. */
+/** Everything that is in the sidebar on a computer, as a page for phones: search, the other views, favorites and projects. */
 export function BrowsePage() {
-  const { data, addProject } = useTasks()
+  const { data, open, projects, edit } = useTasks()
   const navigate = useNavigate()
-  const prompt = usePrompt()
   const [q, setQ] = useState('')
-  const open = data.tasks.filter((t) => !t.completed_at)
-  const count = (n: number) => <span className="muted small">{n || ''}</span>
-
   return (
     <div className="tasks-page">
       <header className="tasks-head">
@@ -26,45 +21,34 @@ export function BrowsePage() {
       >
         <input className="browse-search" type="search" aria-label="Search tasks" placeholder="Search tasks" value={q} onChange={(e) => setQ(e.target.value)} />
       </form>
-      <ul className="browse-list">
-        <li>
-          <Link to="/tasks/assigned">Assigned to me {count(open.filter((t) => data.me && t.assignee === data.me).length)}</Link>
-        </li>
-        <li>
-          <Link to="/tasks/labels">Labels</Link>
-        </li>
-        <li>
-          <Link to="/tasks/completed">Completed</Link>
-        </li>
-        <li>
-          <Link to="/tasks/deleted">Recently deleted</Link>
-        </li>
-      </ul>
+      <nav className="browse-list" aria-label="More pages">
+        <Link to="/tasks/assigned">
+          Assigned to me <Count n={open.filter((t) => data.me && t.assignee === data.me).length} />
+        </Link>
+        <Link to="/tasks/labels">Filters & labels</Link>
+        <Link to="/tasks/completed">Completed</Link>
+        <Link to="/tasks/deleted">Recently deleted</Link>
+        {data.projects.length > projects.length && <Link to="/tasks/archived">Archived projects</Link>}
+      </nav>
+      <div className="browse-list">
+        <Favorites
+          head={
+            <header className="section-head">
+              <h2>Favorites</h2>
+            </header>
+          }
+        />
+      </div>
       <header className="section-head">
         <h2>Projects</h2>
-        <button
-          type="button"
-          className="link small push"
-          onClick={async () => {
-            const name = await prompt({ title: 'Add project', label: 'Name', confirm: 'Add' })
-            if (name) navigate(`/tasks/projects/${addProject({ name }).id}`)
-          }}
-        >
+        <button type="button" className="link small push" onClick={() => edit({ kind: 'project' })}>
           Add project
         </button>
       </header>
-      <ul className="browse-list">
-        {data.projects
-          .filter((p) => !p.archived)
-          .map((p) => (
-            <li key={p.id}>
-              <Link to={`/tasks/projects/${p.id}`}>
-                <Dot color={p.color} /> <span className="pname">{p.name}</span> {count(open.filter((t) => t.project_id === p.id && !t.parent_id).length)}
-              </Link>
-            </li>
-          ))}
-      </ul>
-      {!data.projects.some((p) => !p.archived) && <p className="muted">No projects yet. A project holds tasks that belong together, like “Garden” or “Trip to Maine”.</p>}
+      <div className="browse-list">
+        <Projects />
+      </div>
+      {!projects.length && <p className="muted">No projects yet. A project holds tasks that belong together, like “Garden” or “Trip to Maine”.</p>}
     </div>
   )
 }

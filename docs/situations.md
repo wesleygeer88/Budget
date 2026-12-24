@@ -1,7 +1,7 @@
 # Real-life situations
 
 Things W and Allie would really do in the app, each one an automatic browser check with made-up data (`e2e/situations/`).
-**145 situations: 139 work now. 128 of them were tried on the app as it was, and 63 of those worked.**
+**154 situations: 149 work now. 128 of them were tried on the app as it was, and 63 of those worked.**
 
 "First time" is how it went on the app as it was when the situation was written ("new" came with the change that made it
 work). "Not yet" is a bug to fix or a feature to build (`e2e/situations/not-yet.ts`); everything marked "works" is checked again on
@@ -90,7 +90,7 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | T32 | Change the name shown for Ann | computer | failed | works |
 | T33 | On the phone, the date picker of an open task fits on the screen | phone | works | works |
 | T34 | Leave a note on a task for each other | computer and phone | failed | works |
-| T35 | Save a view of "overdue or due today, and priority 1" | computer and phone | failed | not yet |
+| T35 | Save a view of "overdue or due today, and priority 1" | computer and phone | failed | works |
 | T36 | Move five tasks to Saturday at once | computer | failed | works |
 | T37 | Ctrl-click two, Shift-click a run of them, and make them all priority 1; Undo | computer | new | works |
 | T38 | Back from a trip: move everything overdue to tomorrow, and what repeats still repeats | computer and phone | new | works |
@@ -98,6 +98,15 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | T40 | Closed the task halfway through typing a comment: it is still there | computer and phone | new | works |
 | T41 | Sold the car: the oil change every 6 months can stop for good | computer and phone | new | works |
 | T42 | Hands on the keyboard: G U to Upcoming, 1 for priority, T for the date, X and E for several | computer | new | works |
+| T43 | Rename a project that a saved filter mentions, and the filter still works | computer | new | works |
+| T44 | Put a finished project away: its tasks leave Today, and it can come back | computer and phone | new | works |
+| T45 | Put Garden inside Home, fold it away, and take it out again | computer and phone | new | works |
+| T46 | Keep the lists used most at the top: a project, a label and a filter as favorites | computer and phone | new | works |
+| T47 | Drag a task from Inbox onto a project in the sidebar, and onto Today | computer | new | works |
+| T48 | Start this year's trip from last year's: duplicate a project with its sections and tasks | computer and phone | new | works |
+| T49 | A filter with a mistake in it says what's wrong before it can be saved | computer and phone | new | works |
+| T50 | Drag projects into another order in the sidebar | computer | new | works |
+| T51 | Search finds words in a comment, and tasks already done | computer and phone | new | works |
 
 ## Routines
 

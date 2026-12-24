@@ -1,9 +1,10 @@
 import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Popover } from '../../../core/Popover'
+import { useSortable } from '../../../core/useSortable'
 import type { Task } from '../lib/model'
 import { bySort, descendants, useTasks } from '../lib/store'
 import { CheckCircle, DueChip, DuePanel, Dot, Flag, Initials, CalendarIcon } from './bits'
-import { draggingId, hasMouse, setDragging, useDropTarget, useTouchDrag, type DropTarget } from '../../../core/drag'
+import { draggingId, setDragging, useDropTarget, type DropTarget } from '../../../core/drag'
 import { Rich } from './Rich'
 import { TaskMenu } from './TaskMenu'
 
@@ -34,7 +35,6 @@ export function TaskRow({
   draggable?: boolean
 }) {
   const { data, completeTask, completeForever, uncompleteTask, updateTask, openTask, selected, select } = useTasks()
-  const [drop, setDrop] = useState<'above' | 'below' | null>(null)
   const project = task.project_id ? data.projects.find((p) => p.id === task.project_id) : null
   const section = task.section_id ? data.sections.find((s) => s.id === task.section_id) : null
   const labels = task.labels.map((id) => data.labels.find((l) => l.id === id)).filter(Boolean)
@@ -57,62 +57,23 @@ export function TaskRow({
     select(next)
   }
 
-  const ref = useRef<HTMLDivElement>(null)
-  const where = useRef(drop)
-  const mark = (w: typeof drop) => {
-    where.current = w
-    setDrop(w)
-  }
-  // Dropping on the top half of a row puts the task before it, on the bottom half after it.
-  const target: DropTarget = {
-    hover(y) {
-      const id = draggingId()
-      if (!reorder || !id || id === task.id || descendants(data.tasks, id).some((t) => t.id === task.id)) return false
-      const r = ref.current!.getBoundingClientRect()
-      mark(y < r.top + r.height / 2 ? 'above' : 'below')
-      return true
-    },
-    leave: () => mark(null),
-    drop(id) {
-      const w = where.current
-      mark(null)
-      if (!reorder || id === task.id || !w) return
-      const list = reorder.filter((t) => t.id !== id)
-      const i = list.findIndex((t) => t.id === task.id)
-      const before = w === 'above' ? list[i - 1] : list[i]
-      const after = w === 'above' ? list[i] : list[i + 1]
-      const position =
-        before && after ? (before.position + after.position) / 2 : before ? before.position + 1 : after ? after.position - 1 : 1
-      updateTask(id, { position, project_id: task.project_id, section_id: task.section_id, parent_id: task.parent_id })
-    },
-  }
-  const movable = (!!reorder || !!draggable) && !task.completed_at && !selected
-  useDropTarget(ref, target)
-  useTouchDrag(ref, task.id, task.content, movable)
+  const { ref, mark, props } = useSortable<HTMLDivElement>({
+    id: task.id,
+    label: task.content,
+    list: reorder,
+    can: (held) => !descendants(data.tasks, held).some((t) => t.id === task.id),
+    move: (id, position) => updateTask(id, { position, project_id: task.project_id, section_id: task.section_id, parent_id: task.parent_id }),
+    enabled: (!!reorder || !!draggable) && !task.completed_at && !selected,
+  })
 
   return (
     <div
       ref={ref}
-      className={`task-row ${task.completed_at ? 'completed' : ''} ${drop ? `drop-${drop}` : ''} ${picked ? 'picked' : ''}`}
+      className={`task-row ${task.completed_at ? 'completed' : ''} ${mark ? `drop-${mark}` : ''} ${picked ? 'picked' : ''}`}
       data-task={task.id}
       tabIndex={-1}
       style={{ paddingLeft: depth * 28 }}
-      draggable={movable && hasMouse()}
-      onDragStart={(e) => {
-        setDragging(task.id)
-        e.dataTransfer.effectAllowed = 'move'
-        e.dataTransfer.setData('text/plain', task.content)
-      }}
-      onDragEnd={() => setDragging(null)}
-      onDragOver={(e) => target.hover(e.clientY) && e.preventDefault()}
-      onDragLeave={target.leave}
-      onDrop={(e) => {
-        const id = draggingId()
-        if (!id || !where.current) return
-        e.preventDefault()
-        e.stopPropagation()
-        target.drop(id)
-      }}
+      {...props}
       onClick={onClick}
       role="listitem"
     >

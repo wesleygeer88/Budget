@@ -41,7 +41,15 @@
   font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
 }
 .side-head button.icon { font-size: 18px; }
-.project-link .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar a.quiet { color: var(--muted); font-size: 13px; }
+/* A project, and the arrow of one that has others inside it. */
+.project-line { position: relative; border-radius: 8px; -webkit-touch-callout: none; }
+.project-line .project-link { padding-left: calc(32px + var(--in)) !important; }
+.project-line button.collapse { position: absolute; left: calc(12px + var(--in)); top: 50%; margin-top: -9px; z-index: 1; }
+.drop-above { box-shadow: inset 0 2px 0 var(--accent); }
+.drop-below { box-shadow: inset 0 -2px 0 var(--accent); }
+a.drop-into, .project-line.drop-into { background: color-mix(in srgb, var(--accent) 18%, transparent); outline: 2px solid var(--accent); outline-offset: -2px; }
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; }
 
 /* ---------- pages ---------- */
@@ -56,7 +64,7 @@ button.icon-btn.on { background: var(--chip); color: var(--accent); }
   display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); padding: 6px 0; margin-bottom: 2px;
 }
 .section-head h2 { font-size: 14px; font-weight: 700; margin: 0; }
-.section-head .pop-wrap, .section-head .push { margin-left: auto; }
+.section-head .pop-wrap, .section-head .push, .plain-list .push { margin-left: auto; }
 .task-group.day .section-head h2 { font-weight: 600; }
 .sub-h { font-size: 16px; margin: 28px 0 4px; }
 
@@ -69,8 +77,6 @@ button.icon-btn.on { background: var(--chip); color: var(--accent); }
 .task-row:focus { outline: none; }
 .task-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
 .task-row.picked { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
-.task-row.drop-above { box-shadow: inset 0 2px 0 var(--accent); }
-.task-row.drop-below { box-shadow: inset 0 -2px 0 var(--accent); }
 .task-row[draggable="true"] { cursor: grab; }
 .collapse-slot { width: 16px; flex: none; display: flex; justify-content: center; }
 button.collapse {
@@ -257,6 +263,14 @@ button.field-btn {
 .detail-side .pop-wrap { display: flex; }
 
 /* ---------- lists ---------- */
+.query { overflow-wrap: anywhere; }
+.plain-list .named { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+p.query { margin: -10px 0 16px; }
+.outer { margin: 0 0 -6px; color: var(--muted); }
+.places { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.places a { display: inline-flex; align-items: center; text-decoration: none; border: 1px solid var(--border); font-size: 13px; padding: 5px 10px; border-radius: 6px; gap: 6px; color: var(--fg); }
+.examples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.notice { display: flex; align-items: center; gap: 12px; justify-content: space-between; padding: 10px 12px; border-radius: 8px; background: var(--chip); font-size: 14px; margin-bottom: 12px; }
 .plain-list { list-style: none; margin: 8px 0; padding: 0; }
 .plain-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
 .plain-list li a { color: var(--fg); text-decoration: none; }
@@ -281,10 +295,11 @@ button.field-btn {
 
 /* ---------- Browse (phones) ---------- */
 .browse-search { width: 100%; margin-bottom: 8px; }
-.browse-list { list-style: none; margin: 0 0 20px; padding: 0; }
+.browse-list { margin: 0 0 20px; }
 .browse-list a { display: flex; align-items: center; gap: 10px; padding: 12px 4px; border-bottom: 1px solid var(--border); color: var(--fg); text-decoration: none; }
-.browse-list a > :last-child { margin-left: auto; }
-.browse-list .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.browse-list .count { margin-left: auto; color: var(--muted); font-size: 13px; }
+.browse-list .project-line a { padding-left: calc(4px + var(--in) * 1.6); }
+.browse-list .project-line button.collapse { left: auto; right: 34px; width: 32px; height: 32px; margin-top: -16px; font-size: 15px; }
 
 @media (max-width: 899px) {
   /* On phones: the name, then when and for whom, then the sub-tasks and comments. */

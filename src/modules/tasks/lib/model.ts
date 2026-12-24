@@ -7,6 +7,8 @@ export interface Project {
   name: string
   color: string
   position: number
+  /** The project it's inside of. */
+  parent_id: string | null
   favorite: boolean
   archived: boolean
 }
@@ -24,6 +26,12 @@ export interface Label {
   name: string
   color: string
   position: number
+  favorite: boolean
+}
+
+/** A saved filter; see filter.ts for what `query` can say. */
+export interface Filter extends Label {
+  query: string
 }
 
 export interface Task {
@@ -94,6 +102,7 @@ export interface TasksData {
   projects: Project[]
   sections: Section[]
   labels: Label[]
+  filters: Filter[]
   tasks: Task[]
   completions: Completion[]
   comments: Comment[]

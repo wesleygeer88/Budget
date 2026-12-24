@@ -1,120 +1,104 @@
-import { useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { useConfirm, usePrompt } from '../../../core/feedback'
-import { NotFound } from '../../../core/NotFound'
-import { COLORS } from '../lib/model'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useConfirm } from '../../../core/feedback'
+import { projectTree } from '../lib/projects'
+import { holds } from '../lib/filter'
 import { useTasks } from '../lib/store'
 import { Dot } from '../components/bits'
+import { SelectButton } from '../components/SelectBar'
 import { EmptyState } from '../components/TaskList'
-import { FilterView } from './DateViews'
-
-export function LabelView() {
-  const { id } = useParams()
-  const { data } = useTasks()
-  const label = data.labels.find((l) => l.id === id)
-  if (!label) return <NotFound what="label" to="/tasks/labels" back="Go to Labels" />
-  return <FilterView title={`@${label.name}`} filter={(t) => t.labels.includes(label.id)} empty="No open tasks with this label" defaults={{ labels: [label.id] }} />
-}
+import { FilterView, FlatList } from './DateViews'
 
 export function AssignedView() {
   const { data } = useTasks()
   return <FilterView title="Assigned to me" filter={(t) => !!data.me && t.assignee === data.me} empty="Nothing assigned to you" defaults={{ assignee: data.me }} />
 }
 
-export function PriorityView() {
-  return <FilterView title="Priority 1" filter={(t) => t.priority === 1} empty="No priority 1 tasks" defaults={{ priority: 1 }} />
-}
-
+/** Everything with these words: tasks (name, description, comments), projects, filters and labels, then what's done. */
 export function SearchView() {
+  const { data, open, projects } = useTasks()
   const [params] = useSearchParams()
-  const q = (params.get('q') ?? '').trim().toLowerCase()
-  return (
-    <FilterView
-      title={q ? `Search: ${q}` : 'Search'}
-      filter={(t) => !!q && (t.content.toLowerCase().includes(q) || t.description.toLowerCase().includes(q))}
-      empty={q ? 'No open tasks match' : 'Type in the search box'}
-    />
-  )
-}
-
-/** Labels and the names shown for each person. */
-export function LabelsPage() {
-  const { data, addLabel, updateLabel, deleteLabel, renamePerson } = useTasks()
-  const [name, setName] = useState('')
-  const confirm = useConfirm()
-  const prompt = usePrompt()
-  const count = (id: string) => data.tasks.filter((t) => !t.completed_at && t.labels.includes(id)).length
+  const typed = (params.get('q') ?? '').trim()
+  const q = typed.toLowerCase()
+  const found = open.filter((t) => q && holds(t, q, data))
+  const done = data.tasks.filter((t) => q && t.completed_at && holds(t, q, data)).sort((a, b) => b.completed_at!.localeCompare(a.completed_at!))
+  const places = [
+    ...projects.map(({ project: p }) => ({ ...p, to: `projects/${p.id}` })),
+    ...data.filters.map((f) => ({ ...f, to: `filters/${f.id}` })),
+    ...data.labels.map((l) => ({ ...l, name: `@${l.name}`, to: `labels/${l.id}` })),
+  ].filter((x) => q && x.name.toLowerCase().includes(q))
   return (
     <div className="tasks-page">
       <header className="tasks-head">
-        <h1>Labels</h1>
+        <h1>{q ? `Search: ${typed}` : 'Search'}</h1>
+        <span className="muted small">{found.length || ''}</span>
+        <span className="head-actions">
+          <SelectButton />
+        </span>
       </header>
-      <form
-        className="section-form"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (name.trim() && !data.labels.some((l) => l.name.toLowerCase() === name.trim().toLowerCase())) addLabel(name.trim().replace(/^@/, ''))
-          setName('')
-        }}
-      >
-        <input placeholder="New label" value={name} onChange={(e) => setName(e.target.value)} />
-        <button type="submit" className="primary" disabled={!name.trim()}>
-          Add label
-        </button>
-      </form>
+      {places.length > 0 && (
+        <p className="places">
+          {places.map((x) => (
+            <Link key={x.id} to={`/tasks/${x.to}`} className="chip-btn">
+              <Dot color={x.color} /> {x.name}
+            </Link>
+          ))}
+        </p>
+      )}
+      <section className="task-group">
+        <FlatList tasks={found} />
+      </section>
+      {!found.length && !places.length && <EmptyState title={q ? 'No open tasks match' : 'Type in the search box'} />}
+      {done.length > 0 && (
+        <section className="task-group">
+          <header className="section-head">
+            <h2>Completed</h2>
+            <span className="muted small">{done.length}, last 30 days</span>
+          </header>
+          <FlatList tasks={done} />
+        </section>
+      )}
+    </div>
+  )
+}
+
+/** Projects that were put away, with the ones inside them. */
+export function ArchivedPage() {
+  const { data, archiveProject, deleteProject } = useTasks()
+  const confirm = useConfirm()
+  const outer = projectTree(data.projects.filter((p) => p.archived))
+  const tasks = (id: string) => {
+    const n = data.tasks.filter((t) => t.project_id === id && !t.completed_at).length
+    return n ? `${n} open task${n === 1 ? '' : 's'}` : 'No open tasks'
+  }
+  return (
+    <div className="tasks-page">
+      <header className="tasks-head">
+        <h1>Archived projects</h1>
+      </header>
+      <p className="hint">Put away, not deleted. Their tasks don't show in Today, Upcoming, search or filters.</p>
       <ul className="plain-list">
-        {data.labels.map((l) => (
-          <li key={l.id}>
-            <Dot color={l.color} />
-            <Link to={`/tasks/labels/${l.id}`}>@{l.name}</Link>
-            <span className="muted small">{count(l.id) || ''}</span>
+        {outer.map(({ project: p }) => (
+          <li key={p.id}>
+            <Dot color={p.color} />
+            <Link to={`/tasks/projects/${p.id}`}>{p.name}</Link>
+            <span className="muted small">{tasks(p.id)}</span>
             <span className="spacer" />
-            <select aria-label="Color" value={l.color} onChange={(e) => updateLabel(l.id, { color: e.target.value })}>
-              {COLORS.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="small"
-              onClick={async () => {
-                const n = await prompt({ title: 'Rename label', label: 'Name', value: l.name })
-                if (n) updateLabel(l.id, { name: n.replace(/^@/, '') })
-              }}
-            >
-              Rename
+            <button type="button" className="small" onClick={() => archiveProject(p.id, false)}>
+              Unarchive
             </button>
             <button
               type="button"
               className="small danger"
               onClick={async () => {
-                if (await confirm({ title: `Delete “${l.name}”?`, text: 'Tasks with this label keep everything else.', confirm: 'Delete', danger: true })) deleteLabel(l.id)
+                if (await confirm({ title: `Delete “${p.name}”?`, text: 'Its tasks go too. It stays in Recently deleted for 30 days.', confirm: 'Delete', danger: true })) deleteProject(p.id)
               }}
             >
               Delete
             </button>
           </li>
         ))}
-        {!data.labels.length && <li className="muted">No labels yet. Add one here or type @label when adding a task.</li>}
       </ul>
-
-      <h2 className="sub-h">People</h2>
-      <p className="hint">Names used for assigning tasks (type +Name when adding one). Everyone appears here after signing in once.</p>
-      <ul className="plain-list">
-        {data.people.map((p) => (
-          <li key={p.email}>
-            <span className="avatar">{p.name.slice(0, 1).toUpperCase()}</span>
-            <input
-              aria-label={`Name for ${p.email}`}
-              defaultValue={p.name}
-              onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== p.name && renamePerson(p.email, e.target.value.trim())}
-            />
-            <span className="muted small">{p.email}</span>
-          </li>
-        ))}
-      </ul>
+      {!outer.length && <EmptyState title="Nothing archived" hint="A project's ⋯ menu has Archive, for when it's finished or on hold." />}
     </div>
   )
 }

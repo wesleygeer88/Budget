@@ -127,7 +127,7 @@ export const tasksHelp: HelpTopic[] = [
                 ['S', 'Add a section'],
                 ['/', 'Search'],
                 ['G then I, T, U', 'Go to Inbox, Today, Upcoming'],
-                ['G then L, P, A, C', 'Go to Labels, projects, Assigned to me, Completed'],
+                ['G then L, P, A, C', 'Go to Filters & labels, projects, Assigned to me, Completed'],
                 ['Ctrl + Z', 'Undo'],
                 ['Esc', 'Close, or stop selecting'],
                 ['?', 'This list'],
@@ -177,11 +177,77 @@ export const tasksHelp: HelpTopic[] = [
   {
     id: 'projects',
     title: 'Projects and sections',
-    words: 'folder group rename color delete move drag',
+    words: 'folder group rename color delete move drag sub-project inside favorite order duplicate',
     body: (
       <>
-        <p>A project holds tasks that belong together. On a computer, press + next to Projects; on a phone, open Browse and press Add project. The ⋯ button at the top of a project renames, recolors or deletes it, and adds sections.</p>
-        <p>Drag tasks to put them in order, into another section, or in Upcoming onto another day. On a phone, press and hold a task until it lifts, then move it.</p>
+        <p>
+          A project holds tasks that belong together. On a computer, press + next to Projects; on a phone, open Browse and press <strong>Add project</strong>. The ⋯ button at the top of a project has <strong>Edit</strong> (name, color, and Inside, to put it in another project), Add to favorites, Add section, Duplicate, Archive and Delete project.
+        </p>
+        <p>
+          Drag tasks to put them in order or into another section, and on a computer onto a project, Inbox or Today in the sidebar. Projects can be dragged into another order too. On a phone, press and hold until it lifts, then move it.
+        </p>
+        <p>
+          <strong>Duplicate</strong> copies a project with its sections and open tasks, handy when you do the same trip or party again.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'archive',
+    title: 'Put a finished project away',
+    words: 'archive hide done old unarchive on hold',
+    body: (
+      <p>
+        <strong>Archive</strong>, in a project's ⋯ menu, puts it away with its tasks and the projects inside it. They don't show in Today, Upcoming, search or filters any more, and nothing is deleted. <strong>Archived projects</strong>, below your projects, has Unarchive to bring one back.
+      </p>
+    ),
+  },
+  {
+    id: 'favorites',
+    title: 'Keep what you use most at the top',
+    words: 'favorite star pin sidebar',
+    body: <p>Projects, filters and labels have Add to favorites in their ⋯ menu. They show under Favorites, in the sidebar on a computer and in Browse on a phone. Favorites are the same for both of you.</p>,
+  },
+  {
+    id: 'filters',
+    title: 'Save a list of your own: filters',
+    words: 'filter query view custom overdue assigned priority combine and or not',
+    body: (
+      <>
+        <p>
+          A filter is a saved list of the tasks you choose. Open <strong>Filters & labels</strong>, press <strong>Add filter</strong>, and say what it shows, for example <code>(overdue | today) & p1</code>. The window tells you how many tasks that is right away.
+        </p>
+        <table className="help-keys">
+          <tbody>
+            {(
+              [
+                ['today | overdue', '| means or'],
+                ['today & p1', '& means and'],
+                ['!@waiting', '! means not'],
+                ['(today | overdue) & #Home', 'Brackets keep parts together'],
+                ['overdue, no date', 'A comma makes two lists on one page'],
+                ['today, tomorrow, jan 5, next 7 days', 'Dates'],
+                ['date before: jan 5, date after: +2 weeks', 'Before or after a day'],
+                ['no date, no time, recurring, subtask', 'Kinds of tasks'],
+                ['p1, p2, p3, no priority', 'Priority'],
+                ['#Home, ##Home, #Inbox', 'A project; ## also takes the ones inside it'],
+                ['/Bills, @errand, no labels', 'Sections and labels'],
+                ['assigned to: me, assigned to: others, !assigned', "Whose it is (or someone's name)"],
+                ['added by: me, created: today', 'Who added it, and when'],
+                ['search: paint', 'Words in the name, description or comments'],
+                ['@home*', '* stands for any letters'],
+              ] as const
+            ).map(([say, means]) => (
+              <tr key={say}>
+                <td>
+                  <code>{say}</code>
+                </td>
+                <td>{means}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p>When you rename a project, section or label, your filters follow. A task you add on a filter's page gets the date, priority, project and label the filter asks for.</p>
       </>
     ),
   },
@@ -189,12 +255,12 @@ export const tasksHelp: HelpTopic[] = [
     id: 'people',
     title: 'Give a task to someone',
     words: 'assign allie share',
-    body: <p>Type +Name when adding it, or open the task and choose under Assigned to. Assigned to me lists yours. Someone's name can be changed at the bottom of Labels, and they appear there once they've signed in.</p>,
+    body: <p>Type +Name when adding it, or open the task and choose under Assigned to. Assigned to me lists yours. Someone's name can be changed at the bottom of Filters & labels, and they appear there once they've signed in.</p>,
   },
   {
     id: 'labels',
     title: 'Labels, priorities and search',
     words: 'tag flag find',
-    body: <p>Labels group tasks across projects: type @name, or manage them under Labels. Priority 1 tasks come first within a day. Search looks in task names and descriptions.</p>,
+    body: <p>Labels group tasks across projects: type @name, or manage them under Filters & labels. Priority 1 tasks come first within a day. Search looks in names, descriptions and comments, also of tasks done in the last 30 days, and finds projects, filters and labels by name.</p>,
   },
 ]
