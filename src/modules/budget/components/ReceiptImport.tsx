@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { useBudget } from '../lib/store'
+import { defaultWho } from '../lib/who'
 import { isPdf, prepareReceipt, readReceipt, splitTotal, type ReceiptRead } from '../import/receipt'
 import { learnRule, matchRule } from '../lib/rules'
 import { newId } from '../lib/id'
@@ -37,7 +38,7 @@ export function ReceiptImport({ onDone }: { onDone?: (msg: string) => void }) {
   const [amount, setAmount] = useState('')
   const [categoryId, setCategoryId] = useState('')
   const [chose, setChose] = useState(false)
-  const [who, setWho] = useState(data.settings.members[0] ?? '')
+  const [who, setWho] = useState(() => defaultWho(data))
   const [items, setItems] = useState<Item[]>([])
   const [split, setSplit] = useState(false)
   const [maybeDupe, setMaybeDupe] = useState<Txn | null>(null)

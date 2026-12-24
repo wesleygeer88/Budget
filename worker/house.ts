@@ -255,7 +255,7 @@ async function loadAll(db: D1Database, who: string | null) {
     db.prepare('SELECT * FROM house_jobs ORDER BY COALESCE(done_on, started_on, created_at) DESC'),
     db.prepare(
       `SELECT j.job_id, j.txn_id, t.date, t.amount_cents, t.description, t.kind
-       FROM house_job_txns j JOIN budget_txns t ON t.id = j.txn_id ORDER BY t.date`,
+       FROM house_job_txns j JOIN budget_txns t ON t.id = j.txn_id AND t.deleted_at IS NULL ORDER BY t.date`,
     ),
     db.prepare('SELECT * FROM house_providers ORDER BY service, name'),
     db.prepare('SELECT id, name, kind, archived FROM budget_categories ORDER BY position, name'),
@@ -263,13 +263,13 @@ async function loadAll(db: D1Database, who: string | null) {
       .prepare(
         `SELECT t.category_id, t.month, SUM(CASE WHEN t.kind = 'expense' THEN t.amount_cents ELSE -t.amount_cents END) AS cents, COUNT(*) AS n
          FROM budget_txns t
-         WHERE t.month >= ?1 AND t.category_id IN (SELECT budget_category_id FROM house_providers WHERE budget_category_id IS NOT NULL)
+         WHERE t.deleted_at IS NULL AND t.month >= ?1 AND t.category_id IN (SELECT budget_category_id FROM house_providers WHERE budget_category_id IS NOT NULL)
          GROUP BY t.category_id, t.month ORDER BY t.month`,
       )
       .bind(since),
     db.prepare(
       `SELECT t.id, t.date, t.amount_cents, t.description FROM budget_txns t
-       WHERE t.id IN (SELECT budget_txn_id FROM house_items WHERE budget_txn_id IS NOT NULL)`,
+       WHERE t.deleted_at IS NULL AND t.id IN (SELECT budget_txn_id FROM house_items WHERE budget_txn_id IS NOT NULL)`,
     ),
     db.prepare('SELECT * FROM app_people ORDER BY name'),
   ])
@@ -310,7 +310,7 @@ export const houseApi: ModuleApi = async (req, db, who, path, env) => {
       .prepare(
         `SELECT t.id, t.date, t.amount_cents, t.description, t.kind, c.name AS category
          FROM budget_txns t LEFT JOIN budget_categories c ON c.id = t.category_id
-         WHERE t.kind = 'expense' AND (?1 = '' OR t.description LIKE ?2 OR c.name LIKE ?2)
+         WHERE t.kind = 'expense' AND t.deleted_at IS NULL AND (?1 = '' OR t.description LIKE ?2 OR c.name LIKE ?2)
          ORDER BY t.date DESC LIMIT 40`,
       )
       .bind(q, like)

@@ -1,54 +1,23 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { useConfirm, useToast } from '../../../core/feedback'
 import { useBudget } from '../lib/store'
 import { newId } from '../lib/id'
 import { defaultData } from '../lib/defaults'
-import { goalMonthly } from '../lib/calc'
-import { money } from '../lib/format'
-import type { AccountKind, BudgetData, Category, CategoryKind } from '../lib/model'
+import { changeCategory, currentMonth, goalMonthly, newCategory, nextMonth, prevMonth } from '../lib/calc'
+import { money, monthLabel } from '../lib/format'
+import { parseNumber } from '../lib/utilities'
+import type { AccountKind, BudgetData, Category, CategoryKind, MonthKey, PastValues } from '../lib/model'
 import { Card, KIND_LABEL } from '../components/ui'
 
-const num = (v: string) => (v.trim() === '' ? undefined : Number(v))
-
 export function SetupPage() {
-  const { data, saveSettings, exportAll, restore } = useBudget()
+  const { data, saveSettings } = useBudget()
   const [members, setMembers] = useState(data.settings.members.join(', '))
-  const [confirmReset, setConfirmReset] = useState(false)
-  const [restoreError, setRestoreError] = useState('')
+  const [countsFrom, setCountsFrom] = useState<'this' | 'next' | 'start'>('this')
 
-  const [busy, setBusy] = useState('')
-  const setSettings = saveSettings
-  const exportJson = async () => {
-    const filename = `budget-backup-${new Date().toISOString().slice(0, 10)}.json`
-    setBusy('Preparing backup…')
-    let json: string
-    try {
-      json = JSON.stringify(await exportAll(), null, 2)
-    } catch (e) {
-      setRestoreError(`Couldn't make the backup: ${(e as Error).message}`)
-      return
-    } finally {
-      setBusy('')
-    }
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
-    a.download = filename
-    a.click()
-    URL.revokeObjectURL(a.href)
-  }
-  const importJson = async (f?: File) => {
-    if (!f) return
-    try {
-      const parsed = JSON.parse(await f.text()) as BudgetData
-      if (parsed.version !== 1 || !Array.isArray(parsed.txns)) throw new Error('not a budget backup')
-      setBusy('Restoring…')
-      await restore(parsed)
-      setRestoreError('')
-    } catch (e) {
-      setRestoreError(`Couldn't restore that file: ${(e as Error).message}`)
-    } finally {
-      setBusy('')
-    }
-  }
+  // Changing an amount must not rewrite months gone by. Before the budget starts there are none.
+  const now = currentMonth()
+  const started = now >= data.settings.startMonth
+  const from = !started || countsFrom === 'start' ? undefined : countsFrom === 'next' ? nextMonth(now) : now > data.settings.startMonth ? now : undefined
 
   return (
     <div className="page">
@@ -57,7 +26,7 @@ export function SetupPage() {
         <div className="form-grid">
           <label>
             <span>Budget starts</span>
-            <input type="month" value={data.settings.startMonth} onChange={(e) => e.target.value && setSettings({ startMonth: e.target.value })} />
+            <input type="month" value={data.settings.startMonth} onChange={(e) => e.target.value && saveSettings({ startMonth: e.target.value })} />
           </label>
           <label>
             <span>Who uses it</span>
@@ -65,67 +34,143 @@ export function SetupPage() {
               placeholder="e.g. Wes, Allie"
               value={members}
               onChange={(e) => setMembers(e.target.value)}
-              onBlur={() => setSettings({ members: members.split(',').map((s) => s.trim()).filter(Boolean) })}
+              onBlur={() => saveSettings({ members: members.split(',').map((s) => s.trim()).filter(Boolean) })}
             />
           </label>
         </div>
         <p className="hint">Bank balances count from the start month. Anything earlier is history only.</p>
       </Card>
 
+      {started && (
+        <div className="counts-from">
+          <label>
+            Changes below count from{' '}
+            <select value={countsFrom} onChange={(e) => setCountsFrom(e.target.value as typeof countsFrom)}>
+              <option value="this">{monthLabel(now, { month: 'long' })} (this month)</option>
+              <option value="next">{monthLabel(nextMonth(now), { month: 'long' })} (next month)</option>
+              <option value="start">the beginning, every month</option>
+            </select>
+          </label>
+          <span className="hint">{countsFrom === 'start' ? 'Past months change too, and so do the bank balances.' : 'Earlier months keep the numbers they had.'}</span>
+        </div>
+      )}
+
       {(['fixed', 'semi', 'bank', 'goal', 'income'] as CategoryKind[]).map((k) => (
-        <CategoryEditor key={k} kind={k} />
+        <CategoryEditor key={k} kind={k} from={from} />
       ))}
 
       <AccountsEditor />
-
-      <Card title="Backup">
-        <p className="muted">Your data is saved online, shared by everyone who signs in. Download a copy to keep, or restore one (this replaces everything).</p>
-        <div className="row-buttons">
-          <button onClick={exportJson}>Download backup</button>
-          <label className="button">
-            Restore backup
-            <input type="file" accept="application/json" hidden onChange={(e) => importJson(e.target.files?.[0])} />
-          </label>
-          {confirmReset ? (
-            <>
-              <button
-                className="danger"
-                onClick={() => {
-                  setConfirmReset(false)
-                  setBusy('Starting over…')
-                  restore(defaultData())
-                    .catch((e: Error) => setRestoreError(`Couldn't start over: ${e.message}`))
-                    .finally(() => setBusy(''))
-                }}
-              >
-                Yes, erase everything
-              </button>
-              <button onClick={() => setConfirmReset(false)}>Keep my data</button>
-            </>
-          ) : (
-            <button className="danger" onClick={() => setConfirmReset(true)}>
-              Start over
-            </button>
-          )}
-        </div>
-        {busy && <p className="muted">{busy}</p>}
-        {restoreError && <p className="neg">{restoreError}</p>}
-      </Card>
+      <BackupCard />
     </div>
   )
 }
 
-function CategoryEditor({ kind }: { kind: CategoryKind }) {
-  const { data, upsertCategory } = useBudget()
-  const cats = data.categories.filter((c) => c.kind === kind && !c.archived)
-  const set = (c: Category, patch: Partial<Category>) => upsertCategory({ ...c, ...patch })
+function BackupCard() {
+  const { exportAll, restore } = useBudget()
+  const confirm = useConfirm()
+  const toast = useToast()
+  const [busy, setBusy] = useState('')
+  const [problem, setProblem] = useState('')
+
+  const attempt = async (what: string, run: () => Promise<void>) => {
+    setBusy(`${what}…`)
+    setProblem('')
+    try {
+      await run()
+    } catch (e) {
+      setProblem(`${what} didn't work: ${(e as Error).message}`)
+    } finally {
+      setBusy('')
+    }
+  }
+  const download = async (name: string) => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(await exportAll(), null, 2)], { type: 'application/json' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${name}-${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  }
+  /** Replace everything, after downloading what's there now, so there is always a way back. */
+  const replace = (what: string, d: BudgetData) =>
+    attempt(what, async () => {
+      await download('budget-before-replacing')
+      await restore(d)
+      toast('Done. What was here before is in your downloads.')
+    })
+
+  const pick = async (f?: File) => {
+    if (!f) return
+    let d: BudgetData
+    try {
+      d = JSON.parse(await f.text()) as BudgetData
+      if (d.version !== 1 || !Array.isArray(d.txns)) throw new Error()
+    } catch {
+      setProblem(`Couldn't restore that file: ${f.name} isn't a budget backup. Nothing was changed.`)
+      return
+    }
+    const last = d.txns.reduce((m, t) => (t.date > m ? t.date : m), '')
+    const text = (
+      <>
+        This replaces the whole budget, for everyone, with {f.name}: {d.txns.length} transactions{last && <>, the newest from {monthLabel(last.slice(0, 7))}</>}. What's here now is downloaded first.
+      </>
+    )
+    if (await confirm({ title: 'Replace the budget with this backup?', text, confirm: 'Replace', danger: true })) await replace('Restoring', d)
+  }
+  const startOver = async () => {
+    const text = 'Every transaction, category and month-end close goes, for everyone, and the budget starts with the standard categories. What\'s here now is downloaded first.'
+    if (await confirm({ title: 'Start the budget over?', text, confirm: 'Start over', danger: true })) await replace('Starting over', defaultData())
+  }
+
+  return (
+    <Card title="Backup">
+      <p className="muted">Your data is saved online, shared by everyone who signs in. Download a copy to keep, or restore one (this replaces everything).</p>
+      <div className="row-buttons">
+        <button onClick={() => void attempt('Preparing the backup', () => download('budget-backup'))}>Download backup</button>
+        <label className="button">
+          Restore backup
+          <input
+            type="file"
+            accept="application/json"
+            hidden
+            onChange={(e) => {
+              void pick(e.target.files?.[0])
+              e.target.value = ''
+            }}
+          />
+        </label>
+        <button className="danger" onClick={() => void startOver()}>
+          Start over
+        </button>
+      </div>
+      {busy && <p className="muted">{busy}</p>}
+      {problem && <p className="neg">{problem}</p>}
+    </Card>
+  )
+}
+
+function CategoryEditor({ kind, from }: { kind: CategoryKind; from?: MonthKey }) {
+  const { data, saveCategories } = useBudget()
+  const toast = useToast()
+  const all = data.categories.filter((c) => c.kind === kind)
+  const cats = all.filter((c) => !c.archived)
+  const removed = all.filter((c) => c.archived)
+  const set = (c: Category, patch: Partial<Category>) => saveCategories([changeCategory(c, patch, from)])
+  const setDefault = (c: Category) =>
+    saveCategories([...cats.filter((x) => x.isDefault && x.id !== c.id).map((x) => changeCategory(x, { isDefault: false }, from)), changeCategory(c, { isDefault: true }, from)])
+  const add = () => saveCategories([newCategory({ id: newId(), name: 'New', kind, ...(kind === 'bank' ? { needsCash: true, sharePct: 0 } : {}) }, from)])
+  const remove = (c: Category) => {
+    set(c, { archived: true })
+    toast(`“${c.name}” removed`, { action: { label: 'Undo', run: () => saveCategories([c]) } })
+  }
   const shareTotal = cats.reduce((s, c) => s + (c.sharePct ?? 0), 0)
+  const earlier = cats.flatMap((c) => (c.past ?? []).filter((p) => !p.archived).map((p) => ({ c, p }))).sort((a, b) => b.p.until.localeCompare(a.p.until))
 
   return (
     <Card
       title={KIND_LABEL[kind]}
       action={
-        <button className="small" onClick={() => upsertCategory({ id: newId(), name: 'New', kind, ...(kind === 'bank' ? { needsCash: true, sharePct: 0 } : {}) })}>
+        <button className="small" onClick={add}>
           + Add
         </button>
       }
@@ -137,7 +182,7 @@ function CategoryEditor({ kind }: { kind: CategoryKind }) {
         </p>
       )}
       <div className="scroll-x">
-        <table className="edit">
+        <table className={kind === 'bank' || kind === 'goal' ? `edit stack ${kind}` : 'edit'}>
           <thead>
             <tr>
               <th>Name</th>
@@ -174,36 +219,36 @@ function CategoryEditor({ kind }: { kind: CategoryKind }) {
             {cats.map((c) => (
               <tr key={c.id}>
                 <td>
-                  <input value={c.name} onChange={(e) => set(c, { name: e.target.value })} />
+                  <input aria-label="Name" value={c.name} onChange={(e) => set(c, { name: e.target.value })} />
                 </td>
-                {kind === 'fixed' && <td><NumInput value={c.amount} onChange={(v) => set(c, { amount: v })} /></td>}
+                {kind === 'fixed' && <td><NumInput label={`${c.name}: monthly`} value={c.amount} onChange={(v) => set(c, { amount: v })} /></td>}
                 {kind === 'semi' && (
                   <>
-                    <td><NumInput value={c.amount} disabled={c.percentOfIncome != null} onChange={(v) => set(c, { amount: v })} /></td>
-                    <td><NumInput value={c.percentOfIncome} onChange={(v) => set(c, { percentOfIncome: v })} /></td>
+                    <td><NumInput label={`${c.name}: monthly budget`} value={c.amount} disabled={c.percentOfIncome != null} onChange={(v) => set(c, { amount: v })} /></td>
+                    <td><NumInput label={`${c.name}: % of income`} value={c.percentOfIncome} onChange={(v) => set(c, { percentOfIncome: v })} /></td>
                   </>
                 )}
                 {kind === 'bank' && (
                   <>
-                    <td><NumInput value={c.sharePct} onChange={(v) => set(c, { sharePct: v })} /></td>
-                    <td><NumInput value={c.cap} onChange={(v) => set(c, { cap: v })} /></td>
-                    <td><NumInput value={c.openingBalance} onChange={(v) => set(c, { openingBalance: v })} /></td>
-                    <td className="center"><input type="checkbox" checked={!!c.needsCash} onChange={(e) => set(c, { needsCash: e.target.checked })} /></td>
-                    <td className="center"><input type="radio" name="default-bank" checked={!!c.isDefault} onChange={() => set(c, { isDefault: true })} /></td>
+                    <td data-label="Share %"><NumInput label={`${c.name}: share %`} value={c.sharePct} onChange={(v) => set(c, { sharePct: v })} /></td>
+                    <td data-label="Full at"><NumInput label={`${c.name}: full at`} value={c.cap} onChange={(v) => set(c, { cap: v })} /></td>
+                    <td data-label="Starting balance"><NumInput label={`${c.name}: starting balance`} value={c.openingBalance} onChange={(v) => set(c, { openingBalance: v })} /></td>
+                    <td className="center" data-label="Cash only"><input type="checkbox" aria-label={`${c.name}: cash only`} checked={!!c.needsCash} onChange={(e) => set(c, { needsCash: e.target.checked })} /></td>
+                    <td className="center" data-label="Default"><input type="radio" name="default-bank" aria-label={`${c.name}: default`} checked={!!c.isDefault} onChange={() => setDefault(c)} /></td>
                   </>
                 )}
                 {kind === 'goal' && (
                   <>
-                    <td><NumInput value={c.target} onChange={(v) => set(c, { target: v })} /></td>
-                    <td><input type="month" value={c.startMonth ?? ''} onChange={(e) => set(c, { startMonth: e.target.value || undefined })} /></td>
-                    <td><input type="month" value={c.endMonth ?? ''} onChange={(e) => set(c, { endMonth: e.target.value || undefined })} /></td>
-                    <td><NumInput value={c.openingBalance} onChange={(v) => set(c, { openingBalance: v })} /></td>
-                    <td className="center"><input type="checkbox" checked={!!c.needsCash} onChange={(e) => set(c, { needsCash: e.target.checked })} /></td>
-                    <td className="num muted">{money(goalMonthly(c))}</td>
+                    <td data-label="Target"><NumInput label={`${c.name}: target`} value={c.target} onChange={(v) => set(c, { target: v })} /></td>
+                    <td data-label="From"><input type="month" aria-label={`${c.name}: from`} value={c.startMonth ?? ''} onChange={(e) => set(c, { startMonth: e.target.value || undefined })} /></td>
+                    <td data-label="To"><input type="month" aria-label={`${c.name}: to`} value={c.endMonth ?? ''} onChange={(e) => set(c, { endMonth: e.target.value || undefined })} /></td>
+                    <td data-label="Starting balance"><NumInput label={`${c.name}: starting balance`} value={c.openingBalance} onChange={(v) => set(c, { openingBalance: v })} /></td>
+                    <td className="center" data-label="Cash only"><input type="checkbox" aria-label={`${c.name}: cash only`} checked={!!c.needsCash} onChange={(e) => set(c, { needsCash: e.target.checked })} /></td>
+                    <td className="num muted" data-label="Per month">{money(goalMonthly(c, laterOf(from ?? currentMonth(), c.startMonth)))}</td>
                   </>
                 )}
                 <td>
-                  <button className="icon" title="Remove (past transactions keep it)" onClick={() => set(c, { archived: true })}>
+                  <button className="icon" title="Remove (past months keep it)" aria-label={`Remove ${c.name}`} onClick={() => remove(c)}>
                     ×
                   </button>
                 </td>
@@ -212,40 +257,96 @@ function CategoryEditor({ kind }: { kind: CategoryKind }) {
           </tbody>
         </table>
       </div>
+      <Fold title="Earlier numbers" n={earlier.length}>
+        {earlier.map(({ c, p }) => (
+          <li key={`${c.id} ${p.until}`}>
+            <span>
+              {c.name}: {pastText(kind, p)} until {monthLabel(prevMonth(p.until))}
+            </span>
+          </li>
+        ))}
+      </Fold>
+      <Fold title="Removed" n={removed.length}>
+        {removed.map((c) => (
+          <li key={c.id}>
+            <span>{c.name}</span>
+            <button type="button" className="small push" aria-label={`Bring back ${c.name}`} onClick={() => set(c, { archived: false })}>
+              Bring back
+            </button>
+          </li>
+        ))}
+      </Fold>
     </Card>
   )
 }
 
-function NumInput({ value, onChange, disabled }: { value?: number; onChange: (v: number | undefined) => void; disabled?: boolean }) {
-  const [text, setText] = useState(value == null ? '' : String(value))
+const laterOf = (a: MonthKey, b?: MonthKey) => (b && b > a ? b : a)
+
+/** "$60.00", "10% of income", "30% share" */
+function pastText(kind: CategoryKind, p: PastValues): string {
+  if (kind === 'bank') return `${p.sharePct ?? 0}% share${p.isDefault ? ', the default' : ''}`
+  if (kind === 'goal') return `${money(p.target ?? 0)}${p.endMonth ? ` by ${monthLabel(p.endMonth)}` : ''}`
+  return p.percentOfIncome != null ? `${p.percentOfIncome}% of income` : money(p.amount ?? 0)
+}
+
+/** A list that stays folded under its count; nothing at all when it's empty. */
+function Fold({ title, n, children }: { title: string; n: number; children: ReactNode }) {
+  if (!n) return null
+  return (
+    <details className="fold">
+      <summary>
+        {title} ({n})
+      </summary>
+      <ul className="plain-list">{children}</ul>
+    </details>
+  )
+}
+
+/** A number that saves when you leave the field. Something that isn't a number goes back to what it was. */
+function NumInput({ value, onChange, disabled, label }: { value?: number; onChange: (v: number | undefined) => void; disabled?: boolean; label: string }) {
+  const [typed, setTyped] = useState<string | null>(null)
+  const done = () => {
+    if (typed === null) return
+    const v = typed.trim() === '' ? undefined : parseNumber(typed)
+    if (v !== null && v !== value) onChange(v)
+    setTyped(null)
+  }
   return (
     <input
       inputMode="decimal"
       className="num-input"
+      aria-label={label}
       disabled={disabled}
-      value={text}
-      onChange={(e) => setText(e.target.value.replace(/[^0-9.-]/g, ''))}
-      onBlur={() => onChange(num(text))}
+      value={typed ?? value ?? ''}
+      onChange={(e) => setTyped(e.target.value.replace(/[^0-9.,-]/g, ''))}
+      onBlur={done}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') done()
+        if (e.key === 'Escape') setTyped(null)
+      }}
     />
   )
 }
 
 function AccountsEditor() {
   const { data, saveAccount } = useBudget()
+  const toast = useToast()
+  const removed = data.accounts.filter((a) => a.archived)
   return (
     <Card title="Accounts" action={<button className="small" onClick={() => saveAccount({ id: newId(), name: 'New account', kind: 'cash' })}>+ Add</button>}>
       <p className="hint">Where money actually sits. You enter their balances at each month-end close.</p>
-      <table className="edit">
+      <table className="edit stack account">
         <tbody>
           {data.accounts
             .filter((a) => !a.archived)
             .map((a) => (
               <tr key={a.id}>
                 <td>
-                  <input value={a.name} onChange={(e) => saveAccount({ ...a, name: e.target.value })} />
+                  <input aria-label="Account name" value={a.name} onChange={(e) => saveAccount({ ...a, name: e.target.value })} />
                 </td>
                 <td>
                   <select
+                    aria-label={`${a.name}: kind`}
                     value={a.kind}
                     onChange={(e) => saveAccount({ ...a, kind: e.target.value as AccountKind })}
                   >
@@ -255,7 +356,14 @@ function AccountsEditor() {
                   </select>
                 </td>
                 <td>
-                  <button className="icon" onClick={() => saveAccount({ ...a, archived: true })}>
+                  <button
+                    className="icon"
+                    aria-label={`Remove ${a.name}`}
+                    onClick={() => {
+                      saveAccount({ ...a, archived: true })
+                      toast(`“${a.name}” removed`, { action: { label: 'Undo', run: () => saveAccount(a) } })
+                    }}
+                  >
                     ×
                   </button>
                 </td>
@@ -263,6 +371,16 @@ function AccountsEditor() {
             ))}
         </tbody>
       </table>
+      <Fold title="Removed" n={removed.length}>
+        {removed.map((a) => (
+          <li key={a.id}>
+            <span>{a.name}</span>
+            <button type="button" className="small push" aria-label={`Bring back ${a.name}`} onClick={() => saveAccount({ ...a, archived: false })}>
+              Bring back
+            </button>
+          </li>
+        ))}
+      </Fold>
     </Card>
   )
 }

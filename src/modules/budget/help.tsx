@@ -22,7 +22,18 @@ export const budgetHelp: HelpTopic[] = [
           On Month, press <strong>+ Add transaction</strong> (on a phone, the round <strong>+</strong>). Type the amount, what it was and a category. The app remembers which category you gave a store and fills it in next time.
         </p>
         <p>For money coming in, switch to Income at the top. For a refund, enter a negative amount.</p>
+        <p>It goes into the month of its date. If that isn't the month on the screen, a message says where it went, with Show to go there.</p>
       </>
+    ),
+  },
+  {
+    id: 'change',
+    title: 'Change or delete a transaction',
+    words: 'edit fix wrong amount date who undo mistake remove',
+    body: (
+      <p>
+        On Month, press the name of a transaction to change its amount, date, category or who it was. The × next to it (or Delete in that window) removes it, and the message at the bottom has <strong>Undo</strong>.
+      </p>
     ),
   },
   {
@@ -74,7 +85,7 @@ export const budgetHelp: HelpTopic[] = [
     words: 'month end reconcile balance short over accounts cash credit cards',
     body: (
       <p>
-        On <strong>Month end</strong>, type what each account really holds and what you owe on credit cards. The app compares that with what your banks should hold and says whether you're short or over. Press Close to save it; you can come back and update it.
+        On <strong>Month end</strong>, type what each account really holds and what you owe on credit cards. The app compares that with what your banks should hold and says whether you're short or over. Press Close to save it; you can come back and update it. A closed month says so on Month, because anything you change there moves the bank balances.
       </p>
     ),
   },
@@ -87,11 +98,14 @@ export const budgetHelp: HelpTopic[] = [
   {
     id: 'setup',
     title: 'Change budgets, banks, goals and accounts',
-    words: 'settings category amount percent share start month archive remove members',
+    words: 'settings category amount percent share start month archive remove bring back members earlier numbers',
     body: (
       <>
-        <p>All of it is in Setup, and it saves as you type. An Everyday spending budget is a fixed amount or a percent of income (like tithing). Bank shares should add up to 100%; anything missing goes to the default bank.</p>
-        <p>× removes a category from new months; past transactions keep it.</p>
+        <p>All of it is in Setup, and it saves as you go. An Everyday spending budget is a fixed amount or a percent of income (like tithing). Bank shares should add up to 100%; anything missing goes to the default bank.</p>
+        <p>
+          <strong>Changes below count from</strong> says from which month a new amount, share or goal counts: this month, next month, or the beginning (every month). Earlier months keep the numbers they had, listed under Earlier numbers. Names change everywhere.
+        </p>
+        <p>× removes a category from that month on. Earlier months keep it, and so does any month where you spent something in it. To get one back, open Removed under its list and press Bring back.</p>
       </>
     ),
   },
@@ -101,7 +115,7 @@ export const budgetHelp: HelpTopic[] = [
     words: 'download restore export start over erase',
     body: (
       <p>
-        At the bottom of Setup, <strong>Download backup</strong> saves the whole budget as a file. <strong>Restore backup</strong> replaces everything in the budget with what's in the file, for both of you.
+        At the bottom of Setup, <strong>Download backup</strong> saves the whole budget as a file. <strong>Restore backup</strong> replaces everything in the budget with what's in the file, for both of you. It asks first, and downloads what was there before, so you can always go back. Start over works the same way.
       </p>
     ),
   },

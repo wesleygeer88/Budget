@@ -1,25 +1,33 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { useToast } from '../../../core/feedback'
 import { useBudget, useMonthTxns } from '../lib/store'
-import { activeMonths, currentMonth, monthSummary, needsCategory, nextMonth, prevMonth } from '../lib/calc'
+import { useMonth } from '../lib/useMonth'
+import { activeMonths, at, currentMonth, monthOf, monthSummary, needsCategory, nextMonth, prevMonth } from '../lib/calc'
 import { money, monthLabel, shortDate, today } from '../lib/format'
-import type { Category } from '../lib/model'
+import type { Category, Ledger, MonthKey, Txn } from '../lib/model'
 import { isUtility } from '../lib/utilities'
 import { Card, CategorySelect, Meter, Signed, Stat } from '../components/ui'
-import { QuickAdd } from '../components/QuickAdd'
+import { TxnDialog } from '../components/TxnDialog'
 import { ImportDialog } from '../components/ImportDialog'
 import { LogButton } from '../components/LogButton'
 
+/** This month, also when nothing is in it yet, so a purchase never lands in an old month. Only when last month is empty too (looking at old years): the latest month with something in it. */
+function monthToOpen(data: Ledger): MonthKey {
+  const now = currentMonth()
+  const active = activeMonths(data.totals)
+  if (active.includes(now) || active.includes(prevMonth(now))) return now
+  return active[active.length - 1] ?? (now < data.settings.startMonth ? data.settings.startMonth : now)
+}
+
 export function MonthPage() {
   const { data, categorize, deleteTxns } = useBudget()
-  // Open on this month if it has anything, else the latest month that does.
-  const [month, setMonth] = useState(() => {
-    const now = currentMonth()
-    const active = activeMonths(data.totals)
-    if (active.includes(now)) return now
-    return active[active.length - 1] || (now < data.settings.startMonth ? data.settings.startMonth : now)
-  })
+  const toast = useToast()
+  const [usual] = useState(() => monthToOpen(data))
+  const [month, setMonth] = useMonth(usual)
   const monthTxns = useMonthTxns(month)
   const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState<Txn | null>(null)
   const [importing, setImporting] = useState(false)
   const [filter, setFilter] = useState('')
   // Which utility row's Log box is open, as "month|categoryId" (so it closes when the month changes).
@@ -27,7 +35,7 @@ export function MonthPage() {
   // The category picked in the tables at the top: the transactions list shows only that one. It stays
   // picked when you change months, so you can compare a category month to month.
   const [picked, setPicked] = useState<string | null>(null)
-  const pickedCat = picked ? data.categories.find((c) => c.id === picked) : undefined
+  const pickedCat = data.categories.filter((c) => c.id === picked).map((c) => at(c, month))[0]
   const listRef = useRef<HTMLElement>(null)
   const jumpToList = useRef(false)
   const s = useMemo(() => monthSummary(data, month), [data, month])
@@ -67,6 +75,12 @@ export function MonthPage() {
       : 'Nothing yet. Add a transaction, or import a statement.'
 
   const semiSpent = s.semi.reduce((a, l) => a + l.actual, 0)
+  const closed = data.closes.find((c) => c.month === month)
+  /** Something saved in another month isn't in the list on the screen, so say where it went. */
+  const sayWhere = (t: Txn) => {
+    const to = monthOf(t.date)
+    if (to !== month) toast(`Saved in ${monthLabel(to)}`, { action: { label: 'Show', run: () => setMonth(to) } })
+  }
 
   return (
     <div className="page">
@@ -90,6 +104,13 @@ export function MonthPage() {
         </div>
       </div>
 
+      {closed && (
+        <p className="closed-note">
+          Closed on {new Date(closed.closedAt).toLocaleDateString([], { month: 'long', day: 'numeric' })}. What you add or change here still moves the bank balances, so check{' '}
+          <Link to={`/budget/close?m=${month}`}>Month end</Link> again afterwards.
+        </p>
+      )}
+
       <div className="stats">
         <Stat label={`Income (from ${monthLabel(prevMonth(month), { month: 'short' })})`} value={s.income} />
         <Stat label="Fixed bills" value={s.fixedTotal} />
@@ -107,7 +128,7 @@ export function MonthPage() {
                 <span className="t-date">{shortDate(t.date)}</span>
                 <span className="t-desc">{t.description}</span>
                 <span className="t-amt">{money(t.amount)}</span>
-                <CategorySelect value={t.categoryId} onChange={(id) => id && categorize(t.id, id)} />
+                <CategorySelect value={t.categoryId} onChange={(id) => id && categorize(t, id)} />
               </li>
             ))}
           </ul>
@@ -124,7 +145,7 @@ export function MonthPage() {
               return (
                 <PickRow key={l.category.id} category={l.category} picked={picked} onPick={pick}>
                   <td>
-                    {l.category.name}
+                    <CategoryName c={l.category} />
                     <Meter used={l.actual} total={l.budget} />
                   </td>
                   <td className={utility ? 'num log-cell' : 'num'}>
@@ -157,7 +178,9 @@ export function MonthPage() {
           <tbody>
             {s.fixed.map((l) => (
               <PickRow key={l.category.id} category={l.category} picked={picked} onPick={pick}>
-                <td>{l.category.name}</td>
+                <td>
+                  <CategoryName c={l.category} />
+                </td>
                 <td className="num">{money(l.actual)}</td>
                 <td className="num">{l.net !== 0 && <Signed value={l.net} />}</td>
               </PickRow>
@@ -181,7 +204,7 @@ export function MonthPage() {
               {s.banks.map((b) => (
                 <PickRow key={b.category.id} category={b.category} picked={picked} onPick={pick}>
                   <td>
-                    {b.category.name}
+                    <CategoryName c={b.category} />
                     {b.category.isDefault && <span className="tag">default</span>}
                   </td>
                   <td className="num">{money(b.allocation)}</td>
@@ -229,7 +252,7 @@ export function MonthPage() {
             </button>
           </div>
         ) : (
-          <p className="hint txn-tip">Click or tap any category above to see only its transactions.</p>
+          <p className="hint txn-tip">Click or tap any category above to see only its transactions. Press a transaction's name to change it.</p>
         )}
         {!monthTxns ? (
           <p className="hint">Loading…</p>
@@ -240,13 +263,13 @@ export function MonthPage() {
             {txns.map((t) => (
               <li key={t.id} className={t.kind === 'income' ? 'income' : ''}>
                 <span className="t-date">{shortDate(t.date)}</span>
-                <span className="t-desc">
-                  {t.description}
+                <button type="button" className="t-desc" title="Edit" onClick={() => setEditing(t)}>
+                  {t.description || 'No description'}
                   {t.who && <span className="muted"> · {t.who}</span>}
-                </span>
+                </button>
                 <span className="t-amt">{t.kind === 'income' ? '+' : ''}{money(t.amount)}</span>
-                <CategorySelect kind={t.kind} value={t.categoryId} onChange={(id) => id && categorize(t.id, id)} />
-                <button className="icon" aria-label="Delete" onClick={() => deleteTxns([t.id])}>
+                <CategorySelect kind={t.kind} value={t.categoryId} onChange={(id) => id && categorize(t, id)} />
+                <button className="icon" aria-label="Delete" onClick={() => deleteTxns([t])}>
                   ×
                 </button>
               </li>
@@ -264,10 +287,19 @@ export function MonthPage() {
         +
       </button>
       {importing && <ImportDialog onClose={() => setImporting(false)} />}
-      {adding && <QuickAdd onClose={() => setAdding(false)} defaultDate={month === currentMonth() ? undefined : `${month}-01`} />}
+      {adding && <TxnDialog onClose={() => setAdding(false)} onSaved={sayWhere} defaultDate={month === currentMonth() ? undefined : `${month}-01`} />}
+      {editing && <TxnDialog txn={editing} onClose={() => setEditing(null)} onSaved={sayWhere} />}
     </div>
   )
 }
+
+/** A category's name; one that was removed by then but still had spending says so. */
+const CategoryName = ({ c }: { c: Category }) => (
+  <>
+    {c.name}
+    {c.archived && <span className="tag">removed</span>}
+  </>
+)
 
 /** Clicks on these inside a row do their own thing (like a Log button) instead of picking the row. */
 const CONTROLS = 'button, a, input, select, textarea, label, form'

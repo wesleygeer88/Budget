@@ -399,3 +399,73 @@ situation('B34', 'The Import page fits a phone screen', 'phone', async ({ page, 
   const cards = await page.locator('section.card').evaluateAll((els) => els.map((el) => el.scrollWidth - el.clientWidth))
   expect(Math.max(...cards)).toBeLessThanOrEqual(0)
 })
+
+situation('B35', 'Internet goes up next month: set it now, this month stays as it is', 'computer', async ({ page, app }) => {
+  await app.budget(book())
+  await page.goto('/budget/setup')
+  await page.getByLabel('Changes below count from').selectOption({ label: `${monthName(month(1), { month: 'long' })} (next month)` })
+  await page.getByLabel('Internet: monthly').fill('75')
+  await page.getByLabel('Internet: monthly').blur()
+  await expect(page.locator('.sync')).toHaveText('Saved')
+  await openMonth(page)
+  await expect(line(page, 'Fixed bills', 'Internet')).toContainText('$60.00')
+  await page.getByRole('button', { name: 'Next month' }).click()
+  await expect(line(page, 'Fixed bills', 'Internet')).toContainText('$75.00')
+})
+
+situation('B36', 'Internet was typed in wrong from the start: fix it in every month', 'computer', async ({ page, app }) => {
+  await app.budget(book())
+  await page.goto('/budget/setup')
+  await page.getByLabel('Changes below count from').selectOption({ label: 'the beginning, every month' })
+  await page.getByLabel('Internet: monthly').fill('65')
+  await page.getByLabel('Internet: monthly').blur()
+  await expect(page.locator('.sync')).toHaveText('Saved')
+  await openMonth(page)
+  await page.getByRole('button', { name: 'Previous month' }).click()
+  await expect(line(page, 'Fixed bills', 'Internet')).toContainText('$65.00')
+})
+
+situation('B37', 'A purchase belongs in last month: change its date, and the app says where it went', 'both', async ({ page, app }) => {
+  await app.budget(book({ txns: [txn(thisMonth(), 40, 'Late receipt', 's-fuel')] }))
+  await openMonth(page)
+  await list(page).getByRole('button', { name: /Late receipt/ }).click()
+  const box = page.getByRole('dialog', { name: 'Edit transaction' })
+  await box.getByLabel('Date').fill(`${month(-1)}-20`)
+  await box.getByRole('button', { name: 'Save' }).click()
+  await expect(list(page)).not.toContainText('Late receipt')
+  await expect(line(page, 'Everyday spending', 'Fuel')).toContainText('$0.00 / $200.00')
+  await toast(page).filter({ hasText: `Saved in ${monthName(month(-1))}` }).getByRole('button', { name: 'Show' }).click()
+  await expect(page.getByRole('heading', { name: monthName(month(-1)) })).toBeVisible()
+  await expect(list(page)).toContainText('Late receipt')
+})
+
+situation('B38', 'Setting up banks, a goal and accounts on a phone: every field can be read and typed in', 'phone', async ({ page, app }) => {
+  await app.budget(book({ categories: [{ id: 'g-baby', name: 'Baby fund', kind: 'goal', target: 1200, startMonth: month(-1), endMonth: month(10) }] }))
+  await page.goto('/budget/setup')
+  for (const title of ['Savings banks', 'Savings goals', 'Accounts']) {
+    const fields = card(page, title).locator('input:not([type=checkbox], [type=radio]), select')
+    await expect(fields.first()).toBeVisible()
+    for (const f of await fields.all()) expect((await f.boundingBox())!.width, title).toBeGreaterThan(80)
+    expect(await card(page, title).evaluate((el) => el.scrollWidth - el.clientWidth), title).toBeLessThanOrEqual(0)
+  }
+  await page.getByLabel('Vacation: full at').fill('3,500')
+  await page.getByLabel('Vacation: full at').blur()
+  await expect(page.locator('.sync')).toHaveText('Saved')
+  await page.goto('/budget/banks')
+  await expect(page.locator('.bar-row', { hasText: 'Vacation' })).toContainText('3,500')
+})
+
+situation('B39', 'Restoring a backup saves what was there first, so there is a way back', 'computer', async ({ page, app }) => {
+  await app.budget(book({ txns: [txn(thisMonth(), 12, 'Only in the old one', 's-gro')] }))
+  await page.goto('/budget/setup')
+  await page.locator('input[type=file][accept*=json]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(book())) })
+  const saved = page.waitForEvent('download')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Replace' }).click()
+  const file = await (await saved).createReadStream()
+  let text = ''
+  for await (const part of file) text += part
+  expect(text).toContain('Only in the old one')
+  await expect(toast(page)).toContainText('in your downloads')
+  await openMonth(page)
+  await expect(list(page)).not.toContainText('Only in the old one')
+})

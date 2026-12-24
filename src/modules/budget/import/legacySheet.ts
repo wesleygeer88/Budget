@@ -56,6 +56,7 @@ export function readLegacyWorkbook(buf: ArrayBuffer, year: number, existing: Cat
       delete c.startMonth
       delete c.endMonth
       delete c.isDefault
+      delete c.past
     }
     seen.add(c.id)
     return c
