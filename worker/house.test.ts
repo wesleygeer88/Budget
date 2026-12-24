@@ -55,6 +55,22 @@ describe('house assistant', () => {
     expect(text).toContain('w | Socket set | Garage > Tool shelf in "Red bin" | Tools | 1 | Sizes: 8-19 mm')
     expect(text).toContain('Furnace filter: 16x25x1')
   })
+  it('something in a bin is where the bin is, and a repair says how long its warranty lasts', () => {
+    const at = (id: string, more: object) => ({ id, name: id, place_id: null, in_item_id: null, quantity: 1, ...more })
+    const text = describeHouse({
+      places: [{ id: 'attic', name: 'Attic', kind: 'room' }, { id: 'garage', name: 'Garage', kind: 'room' }],
+      items: [at('tub', { place_id: 'attic' }), at('box', { in_item_id: 'tub', place_id: 'garage' }), at('bell', { in_item_id: 'box' })],
+      categories: [],
+      facts: [],
+      maintenance: [],
+      contacts: [{ id: 'pat', name: 'Pat', trade: 'Roofer', phone: '555 0100', email: 'pat@example.com', website: '', hire_again: 1 }],
+      jobs: [{ kind: 'repair', title: 'Roof leak', status: 'done', contact_id: 'pat', done_on: '2026-11-02', warranty_until: '2028-11-02' }],
+      providers: [],
+    })
+    expect(text).toContain('bell | bell | Attic in "tub" in "box"')
+    expect(text).toContain('Roof leak |  | done | Pat | 2026-11-02 | 2028-11-02')
+    expect(text).toContain('Pat | Roofer | 555 0100, pat@example.com | yes')
+  })
   it('checks the question and keeps the history alternating', () => {
     expect(parseAsk({})).toBe('Type a question or add a photo')
     expect(parseAsk({ image: { media_type: 'image/tiff', data: 'x' } })).toMatch(/image/)

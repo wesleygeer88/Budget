@@ -51,29 +51,33 @@ export function placeTree(places: Place[]): { place: Place; depth: number }[] {
   return out
 }
 
-/** Where an item is: its own place, or the place of the bin it sits in. */
+/** The bins something is in, from the outside in. */
+function binsOf(items: Map<string, Item>, item: Item): Item[] {
+  const bins: Item[] = []
+  for (let at = items.get(item.in_item_id ?? ''); at && !bins.includes(at); at = items.get(at.in_item_id ?? '')) bins.unshift(at)
+  return bins
+}
+/** The place of something. In a bin, it's wherever the bin is. */
+const placeOf = (items: Map<string, Item>, item: Item) => binsOf(items, item).find((b) => b.place_id)?.place_id ?? item.place_id
+const byId = (items: Item[]) => new Map(items.map((i) => [i.id, i]))
+
+/** "Garage › Tool shelf › in Red bin" */
 export function whereIs(places: Place[], items: Item[], item: Item): string {
-  const bin = item.in_item_id ? items.find((i) => i.id === item.in_item_id) : undefined
-  const path = placePath(places, item.place_id ?? bin?.place_id)
-  if (bin) return path ? `${path} › in ${bin.name}` : `in ${bin.name}`
-  return path
+  const all = byId(items)
+  return [placePath(places, placeOf(all, item)), ...binsOf(all, item).map((b) => `in ${b.name}`)].filter(Boolean).join(' › ')
 }
 
 /** Items in a place or anything inside it (including things in bins kept there). */
 export function itemsIn(places: Place[], items: Item[], placeId: string): Item[] {
   const inside = placeAndInside(places, placeId)
-  const here = new Set(items.filter((i) => i.place_id && inside.has(i.place_id)).map((i) => i.id))
-  let grew = true
-  while (grew) {
-    grew = false
-    for (const i of items) {
-      if (i.in_item_id && here.has(i.in_item_id) && !here.has(i.id)) {
-        here.add(i.id)
-        grew = true
-      }
-    }
-  }
-  return items.filter((i) => here.has(i.id))
+  const all = byId(items)
+  return items.filter((i) => inside.has(placeOf(all, i) ?? ''))
+}
+
+/** A thing and everything in it, however many bins down. */
+export function itemAndInside(items: Item[], id: string): Set<string> {
+  const all = byId(items)
+  return new Set(items.filter((i) => i.id === id || binsOf(all, i).some((b) => b.id === id)).map((i) => i.id))
 }
 
 /** Case-insensitive match on all words, against name, notes, place and facts text. */

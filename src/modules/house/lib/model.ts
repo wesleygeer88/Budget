@@ -124,9 +124,18 @@ export interface BudgetCategory {
   archived: boolean
 }
 
+/** Something deleted in the last 30 days. */
+export interface Deleted {
+  kind: Kind
+  id: string
+  name: string
+  deleted_at: string
+}
+
 export interface HouseData {
   version: number
   me: string | null
+  deleted: Deleted[]
   places: Place[]
   categories: Category[]
   items: Item[]
@@ -145,6 +154,7 @@ export interface HouseData {
 export const EMPTY: HouseData = {
   version: 0,
   me: null,
+  deleted: [],
   places: [],
   categories: [],
   items: [],
@@ -172,6 +182,12 @@ export const LISTS = {
   providers: 'providers',
 } as const
 export type Kind = keyof typeof LISTS
+
+/** What a row is called, whatever kind it is. */
+export function nameOfRow(r: object): string {
+  const { name, title, label } = r as { name?: string; title?: string; label?: string }
+  return name ?? title ?? label ?? ''
+}
 
 export const TOPICS: { id: FactTopic; label: string }[] = [
   { id: 'filter', label: 'Filters' },

@@ -1,7 +1,7 @@
 # Real-life situations
 
 Things W and Allie would really do in the app, each one an automatic browser check with made-up data (`e2e/situations/`).
-**133 situations: 113 work now. 128 of them were tried on the app as it was, and 63 of those worked.**
+**139 situations: 130 work now. 128 of them were tried on the app as it was, and 63 of those worked.**
 
 "First time" is how it went on the app as it was when the situation was written ("new" came with the change that made it
 work). "Not yet" is a bug to fix or a feature to build (`e2e/situations/not-yet.ts`); everything marked "works" is checked again on
@@ -126,26 +126,32 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 |---|---|---|---|---|
 | H1 | Put the drill in the garage today, ask where it is next month | computer and phone | works | works |
 | H2 | Move the ornament bin to the attic and what is in it moves too | computer and phone | works | works |
-| H3 | Two boxes can never end up inside each other | computer | failed | not yet |
-| H4 | What paint did we use in the living room? | computer and phone | failed | not yet |
-| H5 | Water everywhere: call the plumber with one tap | computer and phone | failed | not yet |
+| H3 | Two boxes can never end up inside each other | computer | failed | works |
+| H4 | What paint did we use in the living room? | computer and phone | failed | works |
+| H5 | Water everywhere: call the plumber with one tap | computer and phone | failed | works |
 | H6 | What did the dishwasher repair really cost against the quote? | computer and phone | works | works |
 | H7 | Set up "Replace HVAC filter every 3 months" and see it come up in Tasks | computer and phone | works | works |
-| H8 | Changed the filter: check it off right on the Maintenance page | computer and phone | failed | not yet |
+| H8 | Changed the filter: check it off right on the Maintenance page | computer and phone | failed | works |
 | H9 | Someone deleted the chore in Tasks: Maintenance says it has no reminder and lets you set one | computer | works | works |
 | H10 | Log the electric bill in Budget and see it on Utilities | computer and phone | works | works |
 | H11 | The guest room becomes the nursery: remove the room, keep the things | computer and phone | works | works |
-| H12 | Add a room from a phone without hunting for the button | phone | failed | not yet |
+| H12 | Add a room from a phone without hunting for the button | phone | failed | works |
 | H13 | Tapped outside the window by accident: what you typed is not lost | computer and phone | failed | works |
-| H14 | Rename a category from "Decor" to "Holiday decorations" | computer and phone | failed | not yet |
-| H15 | A website typed without https still opens | computer and phone | failed | not yet |
-| H16 | Fixed the faucet at 9:30 at night: the finished date is today, not tomorrow | computer and phone | failed | not yet |
+| H14 | Rename a category from "Decor" to "Holiday decorations" | computer and phone | failed | works |
+| H15 | A website typed without https still opens | computer and phone | failed | works |
+| H16 | Fixed the faucet at 9:30 at night: the finished date is today, not tomorrow | computer and phone | failed | works |
 | H17 | Both of us putting things away at the same time: nothing is lost | computer and phone | works | works |
 | H18 | Asking when the assistant is not set up says so plainly and keeps the question | computer and phone | works | works |
 | H19 | Odd amounts: 24 batteries, none left, and a typo of minus three | computer | works | works |
-| H20 | Deleted the furnace filter size by mistake: Undo | computer and phone | failed | not yet |
-| H21 | Checked off the gutters in Tasks: Maintenance shows it the next time you look | computer and phone | failed | not yet |
-| H22 | Is the roof repair still under warranty? | computer and phone | failed | not yet |
+| H20 | Deleted the furnace filter size by mistake: Undo | computer and phone | failed | works |
+| H21 | Checked off the gutters in Tasks: Maintenance shows it the next time you look | computer and phone | failed | works |
+| H22 | Is the roof repair still under warranty? | computer and phone | failed | works |
+| H23 | Deleted the garage by mistake: Undo puts the shelf, the bin and everything back | computer and phone | new | works |
+| H24 | Both of us fixing the same plumber at once: the phone number and the note are both kept | computer and phone | new | works |
+| H25 | Deleted a contractor last week and need them after all | computer and phone | new | works |
+| H26 | Packing the Christmas bin: list what goes in it without leaving its window | computer and phone | new | works |
+| H27 | "Where is the drill?" typed as a question finds it before the assistant answers | computer and phone | new | works |
+| H28 | The gutters are somebody else's job now: take the reminder off, keep the history | computer | new | works |
 
 ## The whole app
 

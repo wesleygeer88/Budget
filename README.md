@@ -38,12 +38,14 @@ Guided routines for both of us: a routine is a short list of steps, each with it
 
 ## House: how it works
 Where things are and what the house needs.
-- **Ask**: type a question ("Where is the drill?") or tell it something, or send a photo; it answers from what's saved and saves what you tell it. Needs `ANTHROPIC_API_KEY`.
-- **Things**: everything by room, spot and bin, with category, how many, notes, facts and the Budget purchase it came from.
+- **Ask**: matches from all of House show while you type, also for a question ("Where is the drill?"). Send asks the assistant, tells it something, or gives it a photo; it answers from what's saved and saves what you tell it. The assistant needs `ANTHROPIC_API_KEY`.
+- **Things**: everything by room, spot and bin, with category, how many, notes, facts and the Budget purchase it came from. Something in a bin is wherever the bin is. **Categories** renames, adds and deletes them.
 - **House info**: filters, shutoffs, sizes, paint. No door codes or passwords.
-- **Maintenance**: repeating upkeep. Each one is a repeating task in the Home project in Tasks.
+- **Maintenance**: repeating upkeep. Each one is a repeating task in the Home project in Tasks; **✓ Done** here checks that task off.
 - **Repairs and projects**: what broke, who fixed it, warranties, planned cost, and what it really cost from linked Budget transactions.
-- **Contractors** and **Utilities**: who to call, and what each company costs per month (from its Budget category).
+- **Contractors** and **Utilities**: who to call (one tap), and what each company costs per month (from its Budget category).
+- Deleting shows **Undo**, and everything but categories stays in **Recently deleted** for 30 days. Rows are only marked `deleted_at`; `withoutDeleted` in `worker/house.ts` works out what the house looks like without them (what was in a deleted bin or room shows one level up).
+- House's version number also moves when Tasks or Budget change, because it shows due dates and costs from there.
 - Data: the `house_*` tables in `migrations/0005_house.sql`; the API is `worker/house.ts`, the assistant `worker/houseAi.ts`.
 
 ## With no signal

@@ -1,15 +1,18 @@
 import { useState } from 'react'
+import { todayLocal } from '../../tasks/lib/dates'
 import { Empty, Field, ItemSelect, PlaceSelect, Sheet, TxnPicker } from '../components/ui'
 import { STATUSES, type Job, type JobKind, type JobStatus } from '../lib/model'
 import { money, placePath } from '../lib/places'
-import { useHouse } from '../lib/store'
+import { changes, useHouse, useOpen } from '../lib/store'
+import { onDate, warrantyWords } from '../lib/words'
 
 /** Repairs (what broke, who fixed it, what it cost) and projects (plans, budgets, costs). */
 export function JobsPage() {
   const { data } = useHouse()
   const [tab, setTab] = useState<JobKind | 'all'>('all')
-  const [edit, setEdit] = useState<Partial<Job> | null>(null)
-  const list = data.jobs.filter((j) => tab === 'all' || j.kind === tab)
+  const [edit, setEdit] = useOpen(data.jobs)
+  const when = (j: Job) => j.done_on ?? j.started_on ?? j.created_at
+  const list = data.jobs.filter((j) => tab === 'all' || j.kind === tab).sort((a, b) => when(b).localeCompare(when(a)))
   const spent = (id: string) => data.jobTxns.filter((t) => t.job_id === id).reduce((a, t) => a + (t.kind === 'income' ? -t.amount_cents : t.amount_cents), 0)
   const open = list.filter((j) => j.status !== 'done')
   const done = list.filter((j) => j.status === 'done')
@@ -18,6 +21,7 @@ export function JobsPage() {
     const cost = spent(j.id)
     const who = data.contacts.find((c) => c.id === j.contact_id)?.name
     const what = [data.items.find((i) => i.id === j.item_id)?.name, placePath(data.places, j.place_id)].filter(Boolean).join(' · ')
+    const date = j.done_on ? onDate(j.done_on) : j.started_on ? `started ${onDate(j.started_on)}` : ''
     return (
       <li key={j.id}>
         <button type="button" className="hs-row-btn" onClick={() => setEdit(j)}>
@@ -25,11 +29,11 @@ export function JobsPage() {
             <strong>{j.title}</strong>
             <span className="tag">{j.kind === 'repair' ? 'Repair' : 'Project'}</span>
             {j.status !== 'done' && <span className="tag">{STATUSES.find((s) => s.id === j.status)?.label}</span>}
-            <div className="muted small">{[what, who, j.done_on ?? j.started_on, j.warranty_until ? `warranty to ${j.warranty_until}` : ''].filter(Boolean).join(' · ')}</div>
+            <div className="muted small">{[what, who, date, j.warranty_until ? warrantyWords(j.warranty_until) : ''].filter(Boolean).join(' · ')}</div>
           </span>
           <span className="num small">
             {cost ? money(cost) : ''}
-            {j.budget_cents ? <div className="muted">of {money(j.budget_cents)}</div> : null}
+            {j.budget_cents ? <div className="muted">{`${cost ? 'of' : j.kind === 'project' ? 'budget' : 'quote'} ${money(j.budget_cents)}`}</div> : null}
           </span>
         </button>
       </li>
@@ -72,7 +76,7 @@ export function JobsPage() {
           <ul className="hs-list">{done.map(row)}</ul>
         </section>
       )}
-      {edit && <JobSheet job={edit} onClose={() => setEdit(null)} />}
+      {edit && <JobSheet key={edit.id} job={edit} onClose={() => setEdit(null)} />}
     </div>
   )
 }
@@ -81,7 +85,6 @@ function JobSheet({ job, onClose }: { job: Partial<Job>; onClose(): void }) {
   const { data, create, patch, remove, linkTxn, unlinkTxn } = useHouse()
   const [d, setD] = useState<Partial<Job>>({ title: '', notes: '', item_id: null, place_id: null, contact_id: null, started_on: null, done_on: null, budget_cents: null, warranty_until: null, ...job })
   const [picking, setPicking] = useState(false)
-  const [confirm, setConfirm] = useState(false)
   const txns = job.id ? data.jobTxns.filter((t) => t.job_id === job.id) : []
   const total = txns.reduce((a, t) => a + (t.kind === 'income' ? -t.amount_cents : t.amount_cents), 0)
 
@@ -95,46 +98,35 @@ function JobSheet({ job, onClose }: { job: Partial<Job>; onClose(): void }) {
       place_id: d.place_id ?? null,
       contact_id: d.contact_id ?? null,
       started_on: d.started_on || null,
-      done_on: d.done_on || (d.status === 'done' && !job.done_on ? new Date().toISOString().slice(0, 10) : null),
+      done_on: d.done_on || (d.status === 'done' && !job.done_on ? todayLocal() : null),
       budget_cents: d.budget_cents ?? null,
       warranty_until: d.warranty_until || null,
       notes: d.notes ?? '',
     }
-    if (job.id) patch('jobs', job.id, row)
-    else create<Job>('jobs', { ...row, created_at: new Date().toISOString() })
+    if (job.id) patch('jobs', job.id, changes<Job>(job, row))
+    else create<Job>('jobs', row)
     onClose()
   }
-  const date = (k: 'started_on' | 'done_on' | 'warranty_until') => <input type="date" value={d[k] ?? ''} onChange={(e) => setD({ ...d, [k]: e.target.value || null })} />
+  const date = (k: 'started_on' | 'done_on' | 'warranty_until') => (
+    <input
+      type="date"
+      value={d[k] ?? ''}
+      // A finished date means it's done.
+      onChange={(e) => setD({ ...d, [k]: e.target.value || null, ...(k === 'done_on' && e.target.value ? { status: 'done' as const } : {}) })}
+    />
+  )
 
   return (
     <Sheet
       title={job.id ? job.title! : d.kind === 'project' ? 'New project' : 'New repair'}
       onClose={onClose}
       onSubmit={save}
+      onDelete={job.id ? () => remove('jobs', job.id!) : undefined}
       draft={d}
-      footer={
-        job.id &&
-        (confirm ? (
-          <button
-            type="button"
-            className="danger"
-            onClick={() => {
-              remove('jobs', job.id!)
-              onClose()
-            }}
-          >
-            Really delete
-          </button>
-        ) : (
-          <button type="button" className="danger" onClick={() => setConfirm(true)}>
-            Delete
-          </button>
-        ))
-      }
     >
       <div className="hs-form">
         <Field label="What" wide>
-          <input autoFocus value={d.title} placeholder={d.kind === 'project' ? 'e.g. Repaint the kitchen' : 'e.g. Dishwasher not draining'} onChange={(e) => setD({ ...d, title: e.target.value })} required />
+          <input autoFocus={!job.id} value={d.title} placeholder={d.kind === 'project' ? 'e.g. Repaint the kitchen' : 'e.g. Dishwasher not draining'} onChange={(e) => setD({ ...d, title: e.target.value })} required />
         </Field>
         <Field label="Type">
           <select value={d.kind} onChange={(e) => setD({ ...d, kind: e.target.value as JobKind })}>
@@ -143,7 +135,7 @@ function JobSheet({ job, onClose }: { job: Partial<Job>; onClose(): void }) {
           </select>
         </Field>
         <Field label="Status">
-          <select value={d.status} onChange={(e) => setD({ ...d, status: e.target.value as JobStatus })}>
+          <select value={d.status} onChange={(e) => setD({ ...d, status: e.target.value as JobStatus, ...(e.target.value === 'done' ? {} : { done_on: null }) })}>
             {STATUSES.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.label}
@@ -171,6 +163,7 @@ function JobSheet({ job, onClose }: { job: Partial<Job>; onClose(): void }) {
         <Field label={d.kind === 'project' ? 'Budget' : 'Quote'}>
           <input
             type="number"
+            inputMode="decimal"
             min={0}
             step="0.01"
             value={d.budget_cents == null ? '' : d.budget_cents / 100}
@@ -191,7 +184,7 @@ function JobSheet({ job, onClose }: { job: Partial<Job>; onClose(): void }) {
           </div>
           {txns.map((t) => (
             <div key={t.txn_id} className="hs-inline small">
-              <span className="muted">{t.date}</span>
+              <span className="muted">{onDate(t.date)}</span>
               <span className="hs-grow">{t.description}</span>
               <span className="num">{money(t.amount_cents)}</span>
               <button type="button" className="icon" aria-label="Unlink" onClick={() => unlinkTxn(job.id!, t.txn_id)}>

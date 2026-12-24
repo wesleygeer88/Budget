@@ -1,5 +1,5 @@
 /// <reference types="@cloudflare/workers-types" />
-import { bump, commit as commitTo, insert, rememberPerson, update, versionOf } from './db'
+import { commit as commitTo, insert, rememberPerson, update, versionOf } from './db'
 import { bad, DATE, ID, json, notFound, now, readJson, TIME, type Json, type ModuleApi } from './http'
 
 /**
@@ -143,7 +143,7 @@ export async function deleteStatements(db: D1Database, table: string, id: string
 }
 
 /** Bring back everything that went in one delete. What it was in may be gone meanwhile; then it lands in the Inbox. */
-function restoreStatements(db: D1Database, deletion: string): D1PreparedStatement[] {
+export function restoreStatements(db: D1Database, deletion: string): D1PreparedStatement[] {
   const gone = (t: string) => `(SELECT id FROM ${t} WHERE deletion_id IS NOT NULL AND deletion_id != ?1)`
   return [
     db.prepare(`UPDATE tasks SET project_id = NULL, section_id = NULL WHERE deletion_id = ?1 AND project_id IN ${gone('task_projects')}`).bind(deletion),

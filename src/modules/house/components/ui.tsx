@@ -3,25 +3,27 @@ import { Dialog } from '../../../core/Dialog'
 import type { Txn } from '../lib/model'
 import { money, placeTree } from '../lib/places'
 import { useHouse } from '../lib/store'
+import { callLink, onDate, siteName, webLink } from '../lib/words'
 
 /**
  * A House window: a form with Cancel and Save, or something to pick from with Close. Pass what's being edited as
- * `draft`, so closing it by accident asks before throwing away what was typed.
+ * `draft`, so closing it by accident asks before throwing away what was typed. `onDelete` adds a Delete button; the
+ * store offers Undo afterwards.
  */
 export function Sheet({
   title,
   onClose,
   onSubmit,
+  onDelete,
   draft,
   children,
-  footer,
 }: {
   title: string
   onClose(): void
   onSubmit?(): void
+  onDelete?(): void
   draft?: unknown
   children: ReactNode
-  footer?: ReactNode
 }) {
   const now = JSON.stringify(draft)
   const first = useRef(now)
@@ -29,7 +31,18 @@ export function Sheet({
     <Dialog title={title} onClose={onClose} onSubmit={onSubmit} dirty={now !== first.current} className="hs-sheet">
       {children}
       <div className="row-buttons hs-sheet-foot">
-        {footer}
+        {onDelete && (
+          <button
+            type="button"
+            className="danger"
+            onClick={() => {
+              onDelete()
+              onClose()
+            }}
+          >
+            Delete
+          </button>
+        )}
         <span className="hs-push" />
         <button type="button" onClick={onClose}>
           {onSubmit ? 'Cancel' : 'Close'}
@@ -50,6 +63,22 @@ export function Field({ label, children, wide }: { label: string; children: Reac
       <span>{label}</span>
       {children}
     </label>
+  )
+}
+
+/** One tap to call, write or look up. Nothing when there's nothing to link to. */
+export function Reach({ phone, email, website }: { phone?: string; email?: string; website?: string }) {
+  if (!phone && !email && !website) return null
+  return (
+    <div className="hs-reach">
+      {phone && <a href={callLink(phone)}>📞 {phone}</a>}
+      {email && <a href={`mailto:${email.trim()}`}>✉️ {email}</a>}
+      {website && (
+        <a href={webLink(website.trim())} target="_blank" rel="noreferrer">
+          🔗 {siteName(website.trim())}
+        </a>
+      )}
+    </div>
   )
 }
 
@@ -109,7 +138,7 @@ export function TxnPicker({ onPick, onClose }: { onPick(t: Txn): void; onClose()
         {list?.map((t) => (
           <li key={t.id}>
             <button type="button" className="hs-row-btn" onClick={() => onPick(t)}>
-              <span className="muted small">{t.date}</span>
+              <span className="muted small">{onDate(t.date)}</span>
               <span className="hs-grow">{t.description || '(no description)'}</span>
               <span className="muted small">{t.category}</span>
               <span className="num">{money(t.amount_cents)}</span>

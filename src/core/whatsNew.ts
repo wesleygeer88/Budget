@@ -15,6 +15,27 @@ export interface Change {
 export const whatsNew: Change[] = [
   {
     date: '2026-12-24',
+    section: 'House',
+    title: 'Undo, and Recently deleted',
+    text: 'Deleting anything in House shows Undo, and it stays under Recently deleted (at the bottom of the House pages) for 30 days. Bring back a room, shelf or bin and what was in it goes back too. If you both change the same thing at once, both changes are kept.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'House',
+    title: 'Find it while you type, call with one tap',
+    text: 'On Ask, matches show while you type, also for a whole question like “Where is the drill?”, and now for contractors, utilities, maintenance and repairs too. Phone numbers, emails and websites are links. Maintenance has a ✓ Done button, and Repairs and projects says when a warranty has ended.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'House',
+    title: 'Bins and categories',
+    text: 'Open a bin to list what goes in it, and what is in a bin is always wherever the bin is. A bin can no longer end up inside itself. Categories, at the top of Things, renames, adds or deletes them.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
     section: 'Budget',
     title: 'Change a transaction, and undo a delete',
     text: 'Press the name of a transaction on Month to change anything about it. Deleting one shows Undo. What you add says your name by itself, and if something lands in another month, a message says where. Month opens on this month from the first day, and stays on the month you picked when you reload.',
