@@ -1,7 +1,7 @@
 # Real-life situations
 
 Things W and Allie would really do in the app, each one an automatic browser check with made-up data (`e2e/situations/`).
-**254 situations: 240 work now. 186 of them were tried on the app as it was, and 94 of those worked.**
+**256 situations: 248 work now. 186 of them were tried on the app as it was, and 94 of those worked.**
 
 "First time" is how it went on the app as it was when the situation was written ("new" came with the change that made it
 work). "Not yet" is a bug to fix or a feature to build (`e2e/situations/not-yet.ts`); everything marked "works" is checked again on
@@ -62,22 +62,24 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | B48 | Will moves money while Ann looks at the banks: Ann sees it too | computer and phone | new | works |
 | B49 | Long-press the app on the phone and pick Add transaction | phone | new | works |
 | B50 | The very first time: an empty budget says how to begin | computer and phone | failed | works |
-| B51 | Imported the wrong file: take the whole import back at once | computer and phone | failed | not yet |
+| B51 | Imported the wrong file: take the whole import back at once | computer and phone | failed | works |
 | B52 | A bank file with money out and money in side by side, and dates like 1/5/27 | computer | works | works |
-| B53 | Ann already added dinner: adding it again points at the one that is there | computer and phone | failed | not yet |
-| B54 | Type "cor" and pick Corner Market, with its category, from what was bought before | computer and phone | failed | not yet |
-| B55 | In the store: right after adding it, see what is left for groceries | computer and phone | failed | not yet |
+| B53 | Ann already added dinner: adding it again points at the one that is there | computer and phone | failed | works |
+| B54 | Type "cor" and pick Corner Market, with its category, from what was bought before | computer and phone | failed | works |
+| B55 | In the store: right after adding it, see what is left for groceries | computer and phone | failed | works |
 | B56 | A year typed as 0027 is refused, and one a year off says where it went | computer | failed | works |
 | B57 | The bills come to more than the pay: Month says so in words | computer and phone | failed | works |
-| B58 | Eight lines from the same store need a category: pick it once and the rest can follow | computer and phone | failed | not yet |
+| B58 | Eight lines from the same store need a category: pick it once and the rest can follow | computer and phone | failed | works |
 | B59 | New Year: December's pay pays for January, and both years are in History | computer and phone | works | works |
 | B60 | Closed the month too early: add what was missing, and closing again has the right numbers | computer and phone | works | works |
 | B61 | Back from an old backup: splits, moves, the order and the closes all return | computer | works | works |
 | B62 | Ann closes last month while Will is adding a late purchase to it: both are kept, and Will is told | computer and phone | works | works |
-| B63 | Adding Groceries a second time in Setup: it says there already is one | computer and phone | failed | not yet |
+| B63 | Adding Groceries a second time in Setup: it says there already is one | computer and phone | failed | works |
 | B64 | Amounts the way people type them: 12.5, .5, 1,234 and $ 12 | computer and phone | works | works |
 | B65 | The internet bill came to $64.12 instead of $60: the row says so, and the difference comes out of General | computer and phone | works | works |
 | B66 | What did Ann spend this month? | computer and phone | works | works |
+| B67 | Two days later it turns out to be the wrong account: the import is still there to take back | computer and phone | new | works |
+| B68 | Three receipts in a row on the phone: the message about the last one is never in the way | phone | new | works |
 
 ## Tasks
 

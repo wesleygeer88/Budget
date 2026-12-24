@@ -1,16 +1,56 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DateInput } from '../../../core/DateInput'
+import { addDays } from '../../../core/days'
 import { Dialog } from '../../../core/Dialog'
+import { useSuggestions } from '../../../core/suggest'
 import type { Txn, TxnKind } from '../lib/model'
 import { useBudget } from '../lib/store'
 import { newId } from '../lib/id'
 import { learnRule, matchRule } from '../lib/rules'
-import { divide, isPart, newSplitId, typedAmount, type Part } from '../lib/split'
-import { today } from '../lib/format'
+import { divide, isPart, newSplitId, typedAmount, wholePurchases, type Part } from '../lib/split'
+import { shortDate, today } from '../lib/format'
 import { parseAmount } from '../lib/utilities'
 import { defaultWho, rememberWho } from '../lib/who'
 import { SplitParts } from './SplitParts'
-import { CategorySelect } from './ui'
+import { CategorySelect, catName } from './ui'
+
+/** What's already there around a day, to notice when someone added the same purchase before. */
+function useAround(day: string, on: boolean): Txn[] {
+  const { fetchTxns } = useBudget()
+  const [found, setFound] = useState<Txn[]>([])
+  const fetch = useRef(fetchTxns)
+  fetch.current = fetchTxns
+  useEffect(() => {
+    if (!on || !day) return
+    let old = false
+    fetch.current(addDays(day, -3), addDays(day, 3)).then(
+      (l) => !old && setFound([...l, ...wholePurchases(l)]),
+      () => {}, // Not being able to look is no reason to stop.
+    )
+    return () => {
+      old = true
+    }
+  }, [day, on])
+  return found
+}
+
+/** What was typed before that fits what's being typed now, a moment after it's typed. */
+function useNames(typed: string, kind: TxnKind) {
+  const { namesLike } = useBudget()
+  const [names, setNames] = useState<{ name: string; categoryId: string | null }[]>([])
+  const look = useRef(namesLike)
+  look.current = namesLike
+  useEffect(() => {
+    if (typed.length < 2) return setNames([])
+    let old = false
+    const timer = setTimeout(() => look.current(typed, kind).then((l) => !old && setNames(l), () => {}), 150)
+    return () => {
+      old = true
+      clearTimeout(timer)
+    }
+  }, [typed, kind])
+  return names
+}
 
 /** Add a transaction, or change one (`txn`); either can be split over categories. A sheet from the bottom on phones. */
 export function TxnDialog({
@@ -24,8 +64,8 @@ export function TxnDialog({
   defaultKind?: TxnKind
   defaultDate?: string
   onClose: () => void
-  /** Called with what was saved, before closing. */
-  onSaved?: (t: Txn) => void
+  /** Called with what was saved (one for each part of a split), before closing. */
+  onSaved?: (saved: Txn[]) => void
 }) {
   const { data, addTxns, editTxn, deleteTxns } = useBudget()
   const [kind, setKind] = useState<TxnKind>(txn?.kind ?? defaultKind)
@@ -46,15 +86,39 @@ export function TxnDialog({
       set(v)
       setChanged(true)
     }
+  /** What's being typed, until one of the suggestions is picked. */
+  const [typed, setTyped] = useState('')
   const onDescription = edit((v: string) => {
     setDescription(v)
+    setTyped(v.trim())
     if (!picked) setCategoryId(matchRule(data.rules, v, kind)?.categoryId ?? '')
   })
+  const names = useNames(typed, kind)
+  const suggestions = useSuggestions(
+    names
+      .filter((n) => typed && n.name !== typed)
+      .map((n) => {
+        const learned = matchRule(data.rules, n.name, kind)?.categoryId ?? n.categoryId ?? ''
+        const known = data.categories.some((c) => c.id === learned && !c.archived) ? learned : ''
+        return {
+          key: n.name,
+          label: n.name,
+          hint: known && catName(data.categories, known),
+          pick() {
+            edit(setDescription)(n.name)
+            setTyped('')
+            if (known && !parts) setCategoryId(known)
+          },
+        }
+      }),
+  )
 
   const value = parseAmount(amount)
   const split = parts && divide(parts, value)
   const valid = value !== null && !!date && (!split || split.ok)
-  const names = who && !data.settings.members.includes(who) ? [who, ...data.settings.members] : data.settings.members
+  const people = who && !data.settings.members.includes(who) ? [who, ...data.settings.members] : data.settings.members
+  const around = useAround(date, !txn)
+  const already = value === null ? undefined : around.find((t) => t.kind === kind && Math.abs(t.amount - value) < 0.005)
 
   const save = () => {
     if (!valid) return
@@ -78,7 +142,7 @@ export function TxnDialog({
       addTxns([first, ...rest], rules)
       if (who) rememberWho(who)
     } else if (changed) editTxn(txn, first, { rules, parts: rest })
-    onSaved?.(first)
+    onSaved?.([first, ...rest])
     onClose()
   }
 
@@ -112,7 +176,23 @@ export function TxnDialog({
         value={amount}
         onChange={(e) => edit(setAmount)(e.target.value.replace(/[^0-9.-]/g, ''))}
       />
-      <input aria-label="What was it?" placeholder="What was it? (e.g. Costco)" value={description} onChange={(e) => onDescription(e.target.value)} />
+      {already && (
+        <p className="warn-box">
+          Already added: {already.description || 'one without a name'}, {shortDate(already.date)}
+          {already.who && ` (${already.who})`}. Add this one too if it's something else.
+        </p>
+      )}
+      <div className="suggest-box">
+        <input
+          aria-label="What was it?"
+          placeholder="What was it? (e.g. Costco)"
+          value={description}
+          onChange={(e) => onDescription(e.target.value)}
+          onKeyDown={suggestions.onKey}
+          {...suggestions.field}
+        />
+        {suggestions.list}
+      </div>
       {parts ? (
         <SplitParts
           kind={kind}
@@ -142,10 +222,10 @@ export function TxnDialog({
       )}
       <div className="row2">
         <DateInput aria-label="Date" value={date} onChange={edit(setDate)} />
-        {names.length > 0 && (
+        {people.length > 0 && (
           <select aria-label="Who" value={who} onChange={(e) => edit(setWho)(e.target.value)}>
             {txn && <option value="">No name</option>}
-            {names.map((m) => (
+            {people.map((m) => (
               <option key={m}>{m}</option>
             ))}
           </select>

@@ -135,6 +135,19 @@ export interface MonthTotal {
   count: number
 }
 
+/** A statement that was imported, as one thing to take back. */
+export interface Imported {
+  id: string
+  /** When, and by whom. */
+  at: string
+  who: string | null
+  first: ISODate
+  last: ISODate
+  ids: string[]
+  spent: number
+  income: number
+}
+
 /** What a search over every month found: the newest transactions, and what they all come to per month. */
 export interface Found {
   txns: Txn[]

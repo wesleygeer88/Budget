@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useToast } from '../../../core/feedback'
 import { api } from '../../../core/server'
 import { useServerCopy } from '../../../core/useServerCopy'
-import type { Account, BudgetData, BudgetSettings, Category, Found, Ledger, MonthClose, MonthKey, Move, Rule, Txn } from './model'
+import type { Account, BudgetData, BudgetSettings, Category, Found, Imported, Ledger, MonthClose, MonthKey, Move, Rule, Txn, TxnKind } from './model'
 import { defaultData } from './defaults'
 import { learnRule } from './rules'
 import { addToTotals, monthOf } from './calc'
@@ -31,13 +31,21 @@ export interface BudgetStore {
   fetchTxns(from: string, to: string): Promise<Txn[]>
   /** Transactions from every month: `q`, `category`, `when`, `who`, `limit` (see search in worker/budget.ts). */
   search(params: URLSearchParams): Promise<Found>
+  /** What was typed before that fits this, each with the category it had last. */
+  namesLike(typed: string, kind: TxnKind): Promise<{ name: string; categoryId: string | null }[]>
+  /** The last statements imported, newest first. */
+  lastImports(): Promise<Imported[]>
+  /** Take a whole import back; shows a message with Undo. */
+  takeBack(i: Imported): void
   addTxns(txns: Txn[], rules?: Rule[]): void
   /** Change a transaction; `rules` when a category was learned with it, `parts` when the rest of it became others. */
   editTxn(before: Txn, after: Txn, more?: { rules?: Rule[]; parts?: Txn[] }): void
-  /** Deleting shows a message with Undo. */
-  deleteTxns(txns: Txn[]): void
+  /** Deleting shows a message with Undo, unless it is one itself (`quietly`). */
+  deleteTxns(txns: Txn[], quietly?: boolean): void
   /** Set a transaction's category and remember it for similar descriptions. */
   categorize(t: Txn, categoryId: string): void
+  /** The same category for several; shows a message with Undo. */
+  categorizeAll(txns: Txn[], categoryId: string): void
   /** Move money from one bank to another, or change that. */
   saveMove(m: Move): void
   /** Shows a message with Undo. */
@@ -178,6 +186,12 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
       },
       fetchTxns: async (from, to) => (await call<{ txns: Txn[] }>('GET', `/txns?from=${from}&to=${to}`)).txns,
       search: (params) => call<Found>('GET', `/search?${params}`),
+      namesLike: async (q, kind) => (await call<{ names: { name: string; categoryId: string | null }[] }>('GET', `/names?${new URLSearchParams({ q, kind })}`)).names,
+      lastImports: async () => (await call<{ imports: Imported[] }>('GET', '/imports')).imports,
+      takeBack: ({ ids }) => {
+        send('POST', '/txns/delete', { ids }, andTotals)
+        toast(`${ids.length} transactions taken back`, { action: { label: 'Undo', run: () => send('POST', '/txns/restore', { ids }, andTotals) } })
+      },
       addTxns: (txns, rules) => {
         change([], txns)
         const newRules = rules ? changedRules(data.rules, rules) : []
@@ -191,10 +205,11 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
         const { date, amount, description, kind, categoryId = null, who = null, batchId = null } = after
         send('PATCH', `/txns/${before.id}`, { patch: { date, amount, description, kind, categoryId, who, batchId }, add: parts, rules: newRules }, andTotals)
       },
-      deleteTxns: (txns) => {
+      deleteTxns: (txns, quietly) => {
         const ids = txns.map((t) => t.id)
         change(txns, [])
         send('POST', '/txns/delete', { ids }, andTotals)
+        if (quietly) return
         const undo = () => {
           change([], txns)
           send('POST', '/txns/restore', { ids }, andTotals)
@@ -206,6 +221,17 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
         const rules = learnRule(data.rules, t.description, categoryId, t.kind)
         setRules(rules)
         send('PATCH', `/txns/${t.id}`, { patch: { categoryId }, rules: changedRules(data.rules, rules) }, andTotals)
+      },
+      categorizeAll: (txns, categoryId) => {
+        const ids = txns.map((t) => t.id)
+        const done = txns.map((t) => ({ ...t, categoryId }))
+        change(txns, done)
+        send('POST', '/txns/category', { ids, categoryId }, andTotals)
+        const undo = () => {
+          change(done, txns)
+          send('POST', '/txns/category', { ids, categoryId: null }, andTotals)
+        }
+        toast(`${txns.length} more put in ${nameOf(categoryId)}`, { action: { label: 'Undo', run: undo } })
       },
       saveMove: (m) => {
         const before = data.moves.find((x) => x.id === m.id)

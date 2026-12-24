@@ -23,8 +23,9 @@ export const budgetHelp: HelpTopic[] = [
     body: (
       <>
         <p>
-          On Month, press <strong>+ Add transaction</strong> (on a phone, the round <strong>+</strong>). Type the amount, what it was and a category. The app remembers which category you gave a store and fills it in next time.
+          On Month, press <strong>+ Add transaction</strong> (on a phone, the round <strong>+</strong>). Type the amount, what it was and a category. After two letters it suggests what you typed before, with its category. Then it says what's left, like “Groceries: $515.63 left”.
         </p>
+        <p>The app remembers which category you gave a store and fills it in next time. When the same amount is already there from about the same day, it says so, in case one of you added it before.</p>
         <p>For money coming in, switch to Income at the top. For a refund, enter a negative amount.</p>
         <p>It goes into the month of its date. If that isn't the month on the screen, a message says where it went, with Show to go there.</p>
       </>
@@ -93,6 +94,12 @@ export const budgetHelp: HelpTopic[] = [
           Press <strong>Import</strong> on Month, or open the Import page. A receipt can be a photo or a PDF; the app reads the store, date, amount and items, and you check them before saving. You can split one receipt over several categories.
         </p>
         <p>For a statement, download a CSV or Excel file from your bank or card's website and choose it. Lines that look like something you already have are unchecked and marked “duplicate?”.</p>
+        <p>
+          Lines from a store it doesn't know yet wait at the top of Month under “need a category”. Pick one, and it offers to put the others from that store in the same category.
+        </p>
+        <p>
+          Was it the wrong file? <strong>Undo</strong> in the message takes the whole import back. Later, press <strong>Take back</strong> next to it under Last imports, on the Import page.
+        </p>
         <p>The Import page also takes an old yearly budget spreadsheet, for History.</p>
       </>
     ),

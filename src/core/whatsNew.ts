@@ -16,6 +16,20 @@ export const whatsNew: Change[] = [
   {
     date: '2026-12-24',
     section: 'Budget',
+    title: 'Less typing, and what’s left right away',
+    text: 'While you type what something was, the app suggests what you bought before, with its category. Once it’s added, a message says what’s left, like “Groceries: $515.63 left”. If the same amount is already there from about the same day, it says so, in case one of you added it before.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Budget',
+    title: 'Easier imports',
+    text: 'A whole import can be taken back: with Undo right after, or later with Take back under Last imports on the Import page. When lines from the same store need a category, pick one and the others can follow in one press.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Budget',
     title: 'Getting started, and a month that costs more than it has',
     text: 'A new budget says at the top of Month what to do first: amounts in Setup, last month’s pay, and your first purchase. When the bills, everyday budget and goals come to more than the income, Month says by how much and which bank it comes out of.',
     by: 'Wesley Geer',

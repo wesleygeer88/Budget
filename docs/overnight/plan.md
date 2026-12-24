@@ -21,7 +21,8 @@ tests, Help, What's new and notes; merge when both checks are green.
 - [x] Routines: days off, steps that start by themselves, sounds, changing it while it plays, earlier reminders, longer stats
 - [x] Tasks: daily and weekly goals, reminders for tasks with a time
 - [x] Second round of situations: 58 more, and the bugs they found
-- [ ] The missing features the second round found (`e2e/situations/not-yet.ts`)
+- [x] Budget: suggestions, already added, what's left, taking back an import, one category for a whole store
+- [ ] The other missing features the second round found (`e2e/situations/not-yet.ts`)
 - [ ] Morning summary for W: what's new, what was fixed, how the situations went, what needs W
 
 ## Choices made (nobody to ask at night)
@@ -42,6 +43,8 @@ tests, Help, What's new and notes; merge when both checks are green.
 - Moving money between banks is its own record, not two fake purchases: it doesn't count as spending anywhere. Moving money
   into a goal doesn't lower what the goal gets each month. A split is one transaction per category.
 - Banks may still go below zero when money is moved out of them; the window shows it in red first.
+- A purchase that seems to be there already can still be added; the app only points at the other one.
+- Suggestions for what something was come from everything ever typed or imported, what was typed by hand first.
 - Getting started goes away for good once there are amounts, some pay and a purchase.
 - The average in History leaves out the month that isn't over yet, and months without any spending.
 - "Who" is whoever is signed in; when that can't be told from the names in Setup, the last choice on that device.

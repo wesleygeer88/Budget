@@ -478,6 +478,34 @@ async function search(db: D1Database, params: URLSearchParams): Promise<{ txns: 
   }
 }
 
+/** What was typed before and has these letters in it, each with the category it went to last; what starts with them first. */
+async function namesLike(db: D1Database, typed: string, kind: string) {
+  const r = await db
+    .prepare(
+      `SELECT description, category_id, MAX(date) FROM budget_txns
+       WHERE deleted_at IS NULL AND kind = ?2 AND instr(lower(description), ?1) > 0 AND description NOT IN ('Expense', 'Income')
+       GROUP BY lower(description)
+       ORDER BY instr(lower(description), ?1) = 1 DESC, SUM(source = 'manual') > 0 DESC, COUNT(*) DESC, MAX(date) DESC LIMIT 5`,
+    )
+    .bind(lower(typed), kind)
+    .all<{ description: string; category_id: string | null }>()
+  return r.results.map((n) => ({ name: n.description, categoryId: n.category_id }))
+}
+
+/** The last statements that were imported, to take one back as a whole. */
+async function lastImports(db: D1Database) {
+  const r = await db
+    .prepare(
+      `SELECT batch_id, MIN(created_at) AS at, MIN(date) AS first, MAX(date) AS last, json_group_array(id) AS ids,
+              SUM(CASE WHEN kind = 'expense' THEN amount_cents ELSE 0 END) AS spent, SUM(CASE WHEN kind = 'income' THEN amount_cents ELSE 0 END) AS income,
+              (SELECT name FROM app_people WHERE email = created_by) AS who
+       FROM budget_txns WHERE source = 'import' AND deleted_at IS NULL AND batch_id IS NOT NULL AND batch_id NOT LIKE 'split-%'
+       GROUP BY batch_id HAVING COUNT(*) > 1 ORDER BY at DESC, batch_id LIMIT 5`,
+    )
+    .all<{ batch_id: string; at: string; first: string; last: string; ids: string; spent: number; income: number; who: string | null }>()
+  return r.results.map((b) => ({ id: b.batch_id, at: b.at, first: b.first, last: b.last, ids: JSON.parse(b.ids) as string[], spent: b.spent / 100, income: b.income / 100, who: b.who }))
+}
+
 // ---------- whole-budget replace (restore a backup, start over) ----------
 
 function replaceAll(db: D1Database, data: Json, who: string | null): D1PreparedStatement[] | Problem {
@@ -610,6 +638,15 @@ export const budgetApi: ModuleApi = async (req, db, who, path, env) => {
     return isProblem(found) ? bad(found.msg) : json(found)
   }
 
+  // While typing what something was: ways to finish it.
+  if (path === '/names' && method === 'GET') {
+    const typed = url.searchParams.get('q')?.trim().slice(0, 80)
+    const kind = url.searchParams.get('kind') ?? 'expense'
+    return json({ names: typed && TXN_KINDS.includes(kind) ? await namesLike(db, typed, kind) : [] })
+  }
+
+  if (path === '/imports' && method === 'GET') return json({ imports: await lastImports(db) })
+
   // For Search (Ctrl+K), which works in every section: all categories by name, and the newest transactions that fit.
   if (path === '/find' && method === 'GET') {
     const q = url.searchParams.get('q')?.trim()
@@ -646,6 +683,29 @@ export const budgetApi: ModuleApi = async (req, db, who, path, env) => {
     if (body instanceof Response) return body
     const s = markDeleted(db, mark[1] === 'txns' ? 'budget_txns' : 'budget_moves', body, mark[2] === 'delete', who)
     return isProblem(s) ? bad(s.msg) : commit(db, s)
+  }
+
+  // One category for several transactions (or none again).
+  if (path === '/txns/category' && method === 'POST') {
+    const body = await readJson(req, 2_000_000)
+    if (body instanceof Response) return body
+    const ids = (Array.isArray(body.ids) ? body.ids : []).filter((i): i is string => typeof i === 'string' && ID.test(i))
+    if (!ids.length) return bad('ids is required')
+    const category = body.categoryId ?? null
+    if (category !== null && !(typeof category === 'string' && (await idSet(db, 'budget_categories')).has(category))) return bad('No such category')
+    return commit(
+      db,
+      bulk(
+        db,
+        (cols) =>
+          `UPDATE budget_txns SET category_id = ?2, updated_by = ?3, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+           WHERE id IN (SELECT ${cols} FROM json_each(?1)) AND deleted_at IS NULL`,
+        ids.map((i) => [i]),
+        1,
+        category,
+        who,
+      ),
+    )
   }
 
   // Move money from one savings bank to another, or change that.

@@ -135,6 +135,9 @@ button.link:hover { text-decoration: underline; }
 @media (max-width: 899px) {
   .toasts { left: 12px; right: 12px; bottom: calc(12px + var(--bottom-bar, 0px)); max-width: none; align-items: stretch; }
   .toast span { flex: 1; }
+  /* Never over the round + or over the buttons at the bottom of an open window. */
+  body:has(.fab) .toasts { bottom: calc(84px + var(--bottom-bar, 0px)); }
+  body:has(.sheet-backdrop) .toasts { bottom: auto; top: calc(12px + env(safe-area-inset-top)); }
 }
 
 /* ---------- a section's tabs (phones; computers use the sidebar) ---------- */
@@ -244,6 +247,18 @@ button.link:hover { text-decoration: underline; }
 }
 .round-link.add { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-size: 18px; }
 .help-example { background: var(--chip); border-radius: 8px; padding: 8px 12px; }
+
+/* ---------- ways to finish what's being typed, under the field ---------- */
+.suggest-box { position: relative; display: flex; flex-direction: column; }
+.suggest {
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 8; margin: 0; padding: 4px; list-style: none; max-height: 260px; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+}
+.suggest li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 7px; font-size: 14px; cursor: pointer; }
+.suggest li[aria-selected='true'] { background: var(--chip); }
+.suggest li > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggest li > span + span { flex: none; }
+@media (pointer: coarse) { .suggest li { padding: 11px 10px; } }
 
 /* ---------- on paper: what a page says, without what you press ---------- */
 @media print {

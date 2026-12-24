@@ -5,6 +5,7 @@ import { toCsv } from '../lib/csv'
 import { money, monthLabel, today } from '../lib/format'
 import type { CategoryKind, Found, Txn } from '../lib/model'
 import { useBudget } from '../lib/store'
+import { useCategorize } from '../lib/useCategorize'
 import { Card, KIND_LABEL } from '../components/ui'
 import { TxnDialog } from '../components/TxnDialog'
 import { TxnRow } from '../components/TxnRows'
@@ -14,7 +15,7 @@ const KINDS: CategoryKind[] = ['semi', 'fixed', 'bank', 'goal', 'income']
 
 /** Every transaction there is: search them by what they say or cost, and by category, time and person. */
 export function TransactionsPage() {
-  const { data, version, search, categorize, deleteTxns } = useBudget()
+  const { data, version, search, deleteTxns } = useBudget()
   const [params, setParams] = useSearchParams()
   const [typed, setTyped] = useState(params.get('q') ?? '')
   const [found, setFound] = useState<Found | null>(null)
@@ -71,6 +72,8 @@ export function TransactionsPage() {
   const groups = (found?.months ?? []).map((m) => ({ ...m, txns: found!.txns.filter((t) => t.date.startsWith(m.month)) })).filter((g) => g.txns.length)
   /** Show a change here at once; what the server answers next replaces it. */
   const patch = (change: (l: Txn[]) => Txn[]) => setFound((f) => f && { ...f, txns: change(f.txns) })
+  const inCategory = (ids: string[], id: string) => patch((l) => l.map((y) => (ids.includes(y.id) ? { ...y, categoryId: id } : y)))
+  const categorize = useCategorize(found?.txns ?? [], (done, id) => inCategory(done.map((t) => t.id), id))
 
   const months = [...new Set([...activeMonths(data.totals), ...(when.length === 7 ? [when] : [])])].sort().reverse()
   const years = [...new Set([...months.map((m) => m.slice(0, 4)), ...(when.length === 4 ? [when] : [])])].sort().reverse()
@@ -183,7 +186,7 @@ export function TransactionsPage() {
                     txn={t}
                     onEdit={setEditing}
                     onCategory={(x, id) => {
-                      patch((l) => l.map((y) => (y.id === x.id ? { ...y, categoryId: id } : y)))
+                      inCategory([x.id], id)
                       categorize(x, id)
                     }}
                     onDelete={(x) => {
@@ -202,7 +205,7 @@ export function TransactionsPage() {
           )}
         </>
       )}
-      {editing && <TxnDialog txn={editing} onClose={() => setEditing(null)} onSaved={(t) => patch((l) => l.map((x) => (x.id === t.id ? t : x)))} />}
+      {editing && <TxnDialog txn={editing} onClose={() => setEditing(null)} onSaved={([t]) => patch((l) => l.map((x) => (x.id === t.id ? t : x)))} />}
     </div>
   )
 }

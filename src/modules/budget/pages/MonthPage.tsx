@@ -16,6 +16,8 @@ import { MoveRow, TxnRow } from '../components/TxnRows'
 import { GettingStarted, useGettingStarted } from '../components/GettingStarted'
 import { ImportDialog } from '../components/ImportDialog'
 import { LogButton } from '../components/LogButton'
+import { leftAfter } from '../lib/left'
+import { useCategorize } from '../lib/useCategorize'
 
 /** This month, also when nothing is in it yet, so a purchase never lands in an old month. Only when last month is empty too (looking at old years): the latest month with something in it. */
 function monthToOpen(data: Ledger): MonthKey {
@@ -26,7 +28,7 @@ function monthToOpen(data: Ledger): MonthKey {
 }
 
 export function MonthPage() {
-  const { data, categorize, deleteTxns } = useBudget()
+  const { data, deleteTxns } = useBudget()
   const toast = useToast()
   const [usual] = useState(() => monthToOpen(data))
   const [month, setMonth] = useMonth(usual)
@@ -92,6 +94,7 @@ export function MonthPage() {
   }, [picked, monthTxns])
 
   const uncategorized = (monthTxns ?? []).filter((t) => needsCategory(t, data.categories))
+  const categorize = useCategorize(uncategorized)
   const has = (...words: (string | undefined)[]) => words.some((w) => w?.toLowerCase().includes(filter.toLowerCase()))
   const txns = (monthTxns ?? []).filter((t) => !pickedCat || t.categoryId === pickedCat.id).filter((t) => !filter || has(t.description))
   const moves = data.moves
@@ -112,10 +115,12 @@ export function MonthPage() {
   const defaultBank = data.categories.find((c) => c.isDefault && !c.archived)?.name ?? 'your default bank'
   const closed = data.closes.find((c) => c.month === month)
   /** Something saved in another month isn't in the list on the screen, so say where it went. */
-  const sayWhere = (t: Txn) => {
+  const sayWhere = ([t]: Txn[], more = '') => {
     const to = monthOf(t.date)
-    if (to !== month) toast(`Saved in ${monthLabel(to)}`, { action: { label: 'Show', run: () => setMonth(to) } })
+    if (to !== month) toast(`Saved in ${monthLabel(to)}${more && `. ${more}`}`, { action: { label: 'Show', run: () => setMonth(to) } })
+    else if (more) toast(more)
   }
+  const onAdded = (added: Txn[]) => sayWhere(added, leftAfter(data, added))
 
   return (
     <div className="page">
@@ -339,9 +344,9 @@ export function MonthPage() {
         +
       </button>
       {importing && <ImportDialog onClose={() => setImporting(false)} />}
-      {adding === 'purchase' && <TxnDialog onClose={() => setAdding(null)} onSaved={sayWhere} defaultDate={month === currentMonth() ? undefined : `${month}-01`} />}
-      {adding === 'pay' && <TxnDialog defaultKind="income" onClose={() => setAdding(null)} onSaved={sayWhere} defaultDate={addDays(`${month}-01`, -1)} />}
-      {editing && <TxnDialog txn={editing} onClose={() => setEditing(null)} onSaved={sayWhere} />}
+      {adding === 'purchase' && <TxnDialog onClose={() => setAdding(null)} onSaved={onAdded} defaultDate={month === currentMonth() ? undefined : `${month}-01`} />}
+      {adding === 'pay' && <TxnDialog defaultKind="income" onClose={() => setAdding(null)} onSaved={(added) => sayWhere(added)} defaultDate={addDays(`${month}-01`, -1)} />}
+      {editing && <TxnDialog txn={editing} onClose={() => setEditing(null)} onSaved={(saved) => sayWhere(saved)} />}
       {moving && <MoveDialog move={moving === 'new' ? undefined : moving} defaultDate={logDate} onClose={() => setMoving(null)} />}
     </div>
   )

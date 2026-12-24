@@ -1,4 +1,6 @@
 import { useState, type MouseEvent } from 'react'
+import { useToast } from '../../../core/feedback'
+import { leftAfter } from '../lib/left'
 import type { Category, ISODate } from '../lib/model'
 import { useBudget } from '../lib/store'
 import { parseAmount, utilityLogTxn } from '../lib/utilities'
@@ -41,13 +43,17 @@ export function LogButton({
 }
 
 function LogForm({ category, date, onClose }: { category: Category; date: ISODate; onClose: () => void }) {
-  const { addTxns } = useBudget()
+  const { data, addTxns } = useBudget()
+  const toast = useToast()
   const [amount, setAmount] = useState('')
   const value = parseAmount(amount)
 
   const save = () => {
     if (value === null) return
-    addTxns([utilityLogTxn(category, value, date)])
+    const added = [utilityLogTxn(category, value, date)]
+    addTxns(added)
+    const left = leftAfter(data, added)
+    if (left) toast(left)
     onClose()
   }
 
