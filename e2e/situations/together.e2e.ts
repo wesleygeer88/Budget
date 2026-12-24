@@ -3,10 +3,11 @@ import { book, txn } from './book'
 
 /** Every page of the app, with something on it. */
 export const PAGES = [
-  '/budget/month', '/budget/banks', '/budget/import', '/budget/close', '/budget/history', '/budget/setup',
-  '/tasks/today', '/tasks/inbox', '/tasks/upcoming', '/tasks/search', '/tasks/completed', '/tasks/labels', '/tasks/assigned',
+  '/budget/month', '/budget/transactions', '/budget/banks', '/budget/banks/b-car', '/budget/import', '/budget/close', '/budget/history', '/budget/setup',
+  '/tasks/today', '/tasks/inbox', '/tasks/upcoming', '/tasks/browse', '/tasks/search?q=water', '/tasks/completed', '/tasks/labels', '/tasks/assigned', '/tasks/deleted',
   '/routines', '/routines/all', '/routines/week', '/routines/stats', '/routines/new',
-  '/house', '/house/things', '/house/info', '/house/maintenance', '/house/jobs', '/house/contractors', '/house/utilities',
+  '/house', '/house/things', '/house/info', '/house/maintenance', '/house/jobs', '/house/contractors', '/house/utilities', '/house/deleted',
+  '/help', '/help/new',
 ]
 
 /** A little of everything, with some long names, so each page has something to show. */
@@ -30,6 +31,20 @@ async function lived(app: App) {
 const checkOff = (page: Page, task: string) => page.getByRole('listitem').filter({ hasText: task }).getByRole('button', { name: 'Complete task' }).first().click()
 /** The page has something on it and is done loading. */
 const settled = (page: Page) => page.waitForFunction(() => /\S/.test(document.querySelector('main')?.innerText.replace(/Loading.*/g, '') ?? ''))
+/** What Search shows (pages underneath can have lists to choose from, too). */
+const results = (page: Page) => page.getByRole('dialog', { name: 'Search' }).getByRole('option')
+/** Open Search the way you would on this device. */
+async function openSearch(page: Page, words = '') {
+  if (page.viewportSize()!.width < 900) await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Search' }).click()
+  else {
+    await settled(page)
+    await page.keyboard.press('Control+k')
+  }
+  const box = page.getByRole('combobox', { name: 'Search everything' })
+  await expect(box).toBeFocused()
+  if (words) await box.fill(words)
+  return box
+}
 
 situation('A1', 'A mistyped or old address says so and offers a way back', 'both', async ({ page }) => {
   for (const path of ['/nothing-here', '/budget/nope', '/tasks/nope', '/routines/nope', '/house/nope', '/routines/r/gone', '/tasks/projects/gone']) {
@@ -49,6 +64,10 @@ situation('A2', 'On a small phone nothing makes the page slide sideways', 'phone
     const over = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth)
     if (over > 0) wide.push(`${path} by ${over}px`)
   }
+  await page.goto('/house')
+  await openSearch(page, 'call')
+  await expect(results(page).filter({ hasText: 'Call the insurance' })).toBeVisible()
+  expect(await page.locator('.search-list').evaluate((el) => el.scrollWidth - el.clientWidth), 'Search').toBe(0)
   expect(wide).toEqual([])
 })
 
@@ -100,6 +119,10 @@ async function readable(page: Page, app: App, colorScheme: 'light' | 'dark') {
     await settled(page)
     for (const f of await faint(page)) bad.push(`${path}: ${f}`)
   }
+  await page.goto('/budget')
+  await openSearch(page, 'a')
+  await expect(results(page).nth(5)).toBeVisible()
+  for (const f of await faint(page)) bad.push(`Search: ${f}`)
   expect([...new Set(bad)]).toEqual([])
 }
 situation('A3', 'Everything is readable in daylight colors', 'both', ({ page, app }) => readable(page, app, 'light'))
@@ -146,11 +169,133 @@ situation('A8', 'Find anything from anywhere with Ctrl+K', 'computer', async ({ 
   await settled(page)
   for (const [words, url] of [['cordless', /\/house\/things\?item=/], ['water the plants', /\/tasks\//], ['morning reset', /\/routines\/r\//], ['banks', /\/budget\/banks/]] as const) {
     await page.keyboard.press('Control+k')
-    await page.getByRole('dialog').getByRole('combobox').or(page.getByRole('dialog').getByRole('searchbox')).fill(words)
-    await expect(page.getByRole('option').first()).toBeVisible()
+    await page.getByRole('combobox', { name: 'Search everything' }).fill(words)
+    await expect(results(page).first()).toBeVisible()
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(url)
   }
+})
+
+situation('A15', 'On the phone, find what the plumber charged last month, and open it', 'phone', async ({ page, app }) => {
+  await app.budget(book({ txns: [txn(`${month(-1)}-12`, 325.5, 'Pat the plumber', 'b-gen'), txn(day(), 40, 'Shell', 's-fuel')] }))
+  await page.goto('/tasks/today')
+  await openSearch(page, 'plumber')
+  await expect(results(page).first()).toContainText('$325.50')
+  await results(page).first().tap()
+  const box = page.getByRole('dialog', { name: /transaction/ })
+  await expect(box.getByPlaceholder('$0.00')).toHaveValue('325.50')
+  await expect(page.getByRole('heading', { level: 1, name: monthName(month(-1)) })).toBeVisible()
+  // Closing it leaves you on that month, and a reload doesn't open it again.
+  await box.getByRole('button', { name: 'Cancel' }).click()
+  await page.reload()
+  await expect(page.getByRole('main')).toContainText('Pat the plumber')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+situation('A16', 'Type a thought in Search; nothing fits, so make it a task', 'both', async ({ page, app }) => {
+  await app.budget(book())
+  await page.goto('/budget')
+  await openSearch(page, 'buy a birthday present tomorrow')
+  await expect(page.getByText('Nothing found for')).toBeVisible()
+  await expect(results(page)).toHaveText([/Add task “buy a birthday present tomorrow”/])
+  await page.keyboard.press('Enter')
+  const add = page.getByRole('dialog', { name: 'Quick add' })
+  await add.getByRole('button', { name: 'Add task', exact: true }).click()
+  await expect.poll(async () => (await app.tasks()).tasks.map((t) => [t.content, t.due_date])).toEqual([['buy a birthday present', day(1)]])
+  await expect(page).toHaveURL(/\/budget/)
+})
+
+situation('A17', 'On Android, Back closes the window on top, not the page', 'phone', async ({ page, app }) => {
+  // The browser's own close signal, which tests can't press: what the Back button does, step by step.
+  await page.addInitScript(() => {
+    const all: EventTarget[] = []
+    Object.assign(window, {
+      CloseWatcher: class extends EventTarget {
+        constructor() {
+          super()
+          all.push(this)
+        }
+        destroy() {
+          if (all.includes(this)) all.splice(all.indexOf(this), 1)
+        }
+      },
+      pressBack: () => (all.length ? void all[all.length - 1].dispatchEvent(new Event('cancel', { cancelable: true })) : history.back()),
+    })
+  })
+  const back = () => page.evaluate(() => (window as unknown as { pressBack(): void }).pressBack())
+  await app.budget(book())
+  await page.goto('/tasks/today')
+  await page.goto('/budget')
+  await page.getByRole('button', { name: 'Add transaction' }).last().click()
+  const add = page.getByRole('dialog', { name: 'Add transaction' })
+  await add.getByPlaceholder('$0.00').fill('12')
+  await back()
+  // Something was typed, so it asks; Back again keeps it.
+  const ask = page.getByRole('alertdialog').or(page.getByRole('dialog', { name: 'Close without saving?' }))
+  await expect(ask).toBeVisible()
+  await back()
+  await expect(ask).toHaveCount(0)
+  await expect(add.getByPlaceholder('$0.00')).toHaveValue('12')
+  await back()
+  await ask.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(add).toHaveCount(0)
+  await openSearch(page)
+  await back()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page).toHaveURL(/\/budget/)
+  await back()
+  await expect(page).toHaveURL(/\/tasks\/today/)
+})
+
+situation('A18', '"How do I split a purchase?" typed in Search opens the answer in Help', 'both', async ({ page }) => {
+  await page.goto('/routines')
+  await openSearch(page, 'How do I split a purchase?')
+  await results(page).filter({ hasText: 'Split one purchase' }).click()
+  await expect(page).toHaveURL(/\/help\/budget#split$/)
+  await expect(page.getByText('+ Another category')).toBeVisible()
+})
+
+situation('A19', 'Search again for what I just had open: it is at the top', 'computer', async ({ page, app }) => {
+  await lived(app)
+  await page.goto('/budget')
+  await openSearch(page, 'drill cordless')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog', { name: /Cordless drill/ })).toBeVisible()
+  await page.goto('/tasks')
+  const box = await openSearch(page)
+  const recent = page.getByRole('group', { name: 'Recent' }).getByRole('option')
+  await expect(recent).toHaveText([/Cordless drill/])
+  // The arrows go down the list and around; Escape closes it and nothing happened.
+  await expect(recent).toHaveAttribute('aria-selected', 'true')
+  await box.press('ArrowDown')
+  await expect(results(page).filter({ hasText: 'Add transaction' })).toHaveAttribute('aria-selected', 'true')
+  await box.press('ArrowUp')
+  await box.press('ArrowUp')
+  await expect(results(page).last()).toHaveAttribute('aria-selected', 'true')
+  await box.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page).toHaveURL(/\/tasks/)
+})
+
+situation('A20', 'Ctrl+K in the middle of adding a purchase asks before throwing it away', 'computer', async ({ page, app }) => {
+  await app.budget(book())
+  await page.goto('/budget')
+  await page.getByRole('button', { name: /Add transaction/ }).first().click()
+  const box = page.getByRole('dialog', { name: 'Add transaction' })
+  await box.getByPlaceholder('$0.00').fill('12')
+  await page.keyboard.press('Control+k')
+  await page.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(page.getByRole('dialog', { name: 'Search' })).toHaveCount(0)
+  await expect(box.getByPlaceholder('$0.00')).toHaveValue('12')
+  await page.keyboard.press('Control+k')
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(box).toHaveCount(0)
+  // With nothing typed there's nothing to lose, so Search just opens.
+  await page.getByRole('button', { name: /Add transaction/ }).first().click()
+  await expect(box).toBeVisible()
+  await page.keyboard.press('Control+k')
+  await expect(page.getByRole('combobox', { name: 'Search everything' })).toBeFocused()
+  await expect(box).toHaveCount(0)
 })
 
 situation('A9', 'One of us in Budget and the other in Tasks at the same moment', 'both', async ({ page, ann, app }) => {

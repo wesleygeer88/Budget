@@ -7,6 +7,7 @@ import { PlayerOverlay } from './components/Player'
 import { colorOf } from './components/bits'
 import { routinesHelp } from './help'
 import { byTime } from './lib/derive'
+import { useFindRoutines } from './lib/find'
 import { RoutinesProvider, useRoutines } from './lib/store'
 import { AllRoutinesPage, NewRoutinePage } from './pages/NewRoutinePage'
 import { RoutinePage } from './pages/RoutinePage'
@@ -103,6 +104,8 @@ export const routinesModule: LifeModule = {
   path: '/routines',
   Root: RoutinesRoot,
   Provider,
+  pages: TABS,
   Sidebar: RoutinesSidebar,
+  useFind: useFindRoutines,
   help: routinesHelp,
 }

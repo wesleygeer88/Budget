@@ -1,8 +1,9 @@
-import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, Route, Routes, useLocation } from 'react-router-dom'
 import type { LifeModule } from '../../core/module'
 import { NotFound } from '../../core/NotFound'
 import { SectionTabs } from '../../core/SectionTabs'
 import { houseHelp } from './help'
+import { useFindHouse } from './lib/find'
 import { HouseProvider, useHouse } from './lib/store'
 import { AskPage } from './pages/AskPage'
 import { ContactsPage } from './pages/ContactsPage'
@@ -58,18 +59,6 @@ function HouseRoot() {
   )
 }
 
-function HouseSidebar() {
-  return (
-    <>
-      {PAGES.map((p) => (
-        <NavLink key={p.to} to={p.to} end={p.end} className="nav-section">
-          {p.label}
-        </NavLink>
-      ))}
-    </>
-  )
-}
-
 export const houseModule: LifeModule = {
   id: 'house',
   name: 'House',
@@ -77,6 +66,7 @@ export const houseModule: LifeModule = {
   path: '/house',
   Root: HouseRoot,
   Provider: HouseProvider,
-  Sidebar: HouseSidebar,
+  pages: PAGES,
+  useFind: useFindHouse,
   help: houseHelp,
 }

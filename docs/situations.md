@@ -1,7 +1,7 @@
 # Real-life situations
 
 Things W and Allie would really do in the app, each one an automatic browser check with made-up data (`e2e/situations/`).
-**171 situations: 170 work now. 128 of them were tried on the app as it was, and 63 of those worked.**
+**180 situations: 180 work now. 128 of them were tried on the app as it was, and 63 of those worked.**
 
 "First time" is how it went on the app as it was when the situation was written ("new" came with the change that made it
 work). "Not yet" is a bug to fix or a feature to build (`e2e/situations/not-yet.ts`); everything marked "works" is checked again on
@@ -60,6 +60,7 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | B46 | Tax time: everything we gave last year, as a file for the spreadsheet | computer | new | works |
 | B47 | I remember paying $84.37 for something: find it, and fix its category right there | computer and phone | new | works |
 | B48 | Will moves money while Ann looks at the banks: Ann sees it too | computer and phone | new | works |
+| B49 | Long-press the app on the phone and pick Add transaction | phone | new | works |
 
 ## Tasks
 
@@ -124,6 +125,7 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | T57 | Planned for next week, but the deadline is today: it shows in Today | computer and phone | new | works |
 | T58 | See what's already done in a project, below what's left | computer and phone | new | works |
 | T59 | Put the sections of a project in another order, and fold one away for good | computer and phone | new | works |
+| T60 | Twelve tasks mention paint: see them all from Search, and narrow it down | computer and phone | new | works |
 
 ## Routines
 
@@ -151,6 +153,7 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | R20 | Odd steps: no time at all, a very long name, and three hours | computer and phone | works | works |
 | R21 | A bedtime routine that runs past midnight counts for the evening it began | computer | works | works |
 | R22 | Deleted a step by mistake: Undo | computer and phone | failed | works |
+| R23 | Look something up in the middle of a routine: the player makes room and keeps counting | computer | new | works |
 
 ## House
 
@@ -196,7 +199,13 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | A5 | The back button closes an open task instead of leaving the page | computer and phone | failed | works |
 | A6 | Signed out overnight: the app says to sign in again instead of showing nothing | computer and phone | failed | works |
 | A7 | Bad signal in the store: the change is kept and goes through once the signal is back | computer and phone | failed | works |
-| A8 | Find anything from anywhere with Ctrl+K | computer | failed | not yet |
+| A8 | Find anything from anywhere with Ctrl+K | computer | failed | works |
+| A15 | On the phone, find what the plumber charged last month, and open it | phone | new | works |
+| A16 | Type a thought in Search; nothing fits, so make it a task | computer and phone | new | works |
+| A17 | On Android, Back closes the window on top, not the page | phone | new | works |
+| A18 | "How do I split a purchase?" typed in Search opens the answer in Help | computer and phone | new | works |
+| A19 | Search again for what I just had open: it is at the top | computer | new | works |
+| A20 | Ctrl+K in the middle of adding a purchase asks before throwing it away | computer | new | works |
 | A9 | One of us in Budget and the other in Tasks at the same moment | computer and phone | works | works |
 | A10 | Help explains every section, and searching it finds the answer | computer and phone | failed | works |
 | A11 | On a phone the tab you are on is always in view | phone | failed | works |

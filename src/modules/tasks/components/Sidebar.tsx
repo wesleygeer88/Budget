@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import type { ReactNode } from 'react'
+import { NavLink } from 'react-router-dom'
 import { useSortable } from '../../../core/useSortable'
 import { bySort, isNow } from '../lib/arrange'
 import { formatDue } from '../lib/dates'
@@ -13,8 +13,6 @@ import { Dot } from './bits'
 /** Tasks' part of the sidebar: the views, favorites, then projects. A task can be dropped on Inbox, Today or a project. */
 export function TasksSidebar() {
   const { data, open, projects, today, openQuickAdd, edit, status, updateTasks } = useTasks()
-  const navigate = useNavigate()
-  const [q, setQ] = useState('')
   if (status === 'offline') return null
   const todayCount = open.filter((t) => isNow(t, today)).length
   const overdue = open.some((t) => t.due_date && t.due_date < today)
@@ -24,14 +22,6 @@ export function TasksSidebar() {
       <button type="button" className="side-add" onClick={() => openQuickAdd()} title="Add task (Q)">
         <span className="plus">+</span> Add task
       </button>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          navigate(`/tasks/search?q=${encodeURIComponent(q)}`)
-        }}
-      >
-        <input className="side-search" type="search" placeholder="Search tasks" value={q} onChange={(e) => setQ(e.target.value)} />
-      </form>
       <SideLink to="/tasks/inbox" onTask={(id) => updateTasks([id], () => ({ project_id: null, section_id: null, parent_id: null }), 'Moved to Inbox')}>
         Inbox <Count n={open.filter((t) => !t.project_id && !t.parent_id).length} />
       </SideLink>

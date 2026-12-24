@@ -9,9 +9,10 @@ export function monthLabel(m: string, opts: Intl.DateTimeFormatOptions = { month
   return new Date(y, mo - 1, 1).toLocaleDateString('en-US', opts)
 }
 
-export const shortDate = (d: string) => {
+/** "Nov 3" (and with `year`, "Nov 3, 2025" when that isn't this year). */
+export const shortDate = (d: string, year = false) => {
   const [y, m, day] = d.split('-').map(Number)
-  return new Date(y, m - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return new Date(y, m - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(year && y !== new Date().getFullYear() ? { year: 'numeric' } : {}) })
 }
 
 export const today = () => {

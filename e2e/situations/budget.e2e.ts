@@ -641,3 +641,21 @@ situation('B48', 'Will moves money while Ann looks at the banks: Ann sees it too
   await comeBack(ann)
   await expect.poll(() => amount(ann)).toBeCloseTo(before + 75.25, 2)
 })
+
+situation('B49', 'Long-press the app on the phone and pick Add transaction', 'phone', async ({ page, app }) => {
+  await app.budget(book())
+  const shortcuts = ((await (await page.request.get('/manifest.webmanifest')).json()) as { shortcuts: { name: string; url: string }[] }).shortcuts
+  await page.goto(shortcuts.find((s) => s.name === 'Add transaction')!.url)
+  const box = page.getByRole('dialog', { name: 'Add transaction' })
+  await box.getByPlaceholder('$0.00').fill('18.20')
+  await box.getByPlaceholder(/What was it/).fill('Bakery')
+  await box.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(box).toHaveCount(0)
+  await expect(page.getByRole('main')).toContainText('Bakery')
+  // It asked once: a reload is just the month.
+  await page.reload()
+  await expect(page.getByRole('main')).toContainText('Bakery')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.goto(shortcuts.find((s) => s.name === 'Add task')!.url)
+  await expect(page.getByRole('dialog', { name: 'Quick add' })).toBeVisible()
+})

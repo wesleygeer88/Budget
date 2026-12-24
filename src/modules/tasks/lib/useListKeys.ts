@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { dialogOpen } from '../../../core/dialogKeys'
+import { useOpenSearch } from '../../../core/openSearch'
 import { NO_DUE } from '../components/bits'
 import { rowsOnPage } from '../components/TaskList'
 import type { Priority } from './model'
@@ -13,6 +14,7 @@ const GO: Record<string, string> = { i: 'inbox', t: 'today', u: 'upcoming', l: '
 export function useListKeys() {
   const store = useTasks()
   const navigate = useNavigate()
+  const openSearch = useOpenSearch()
   const now = useRef(store)
   now.current = store
   useEffect(() => {
@@ -48,7 +50,7 @@ export function useListKeys() {
         wentG = key === 'g' ? Date.now() : 0
         if (key === 'ArrowDown' || key === 'j') return rows.length > 0 && (focus(i < 0 && at === 0 ? 0 : i < 0 ? at : i + 1), true)
         if (key === 'ArrowUp' || key === 'k') return rows.length > 0 && (focus(i < 0 ? at : i - 1), true)
-        if (key === '/' || key === 'f') return document.querySelector<HTMLElement>('.side-search[type=search]')?.focus(), true
+        if (key === 'f') return openSearch(), true
         if (key === '?') return navigate('/help/tasks#keys'), true
         if (key === 'a') return press('.add-line')
         if (key === 's') return press('.add-section')
@@ -72,5 +74,5 @@ export function useListKeys() {
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [navigate])
+  }, [navigate, openSearch])
 }

@@ -22,8 +22,6 @@
 
 /* ---------- sidebar ---------- */
 .tasks-side { display: flex; flex-direction: column; gap: 2px; }
-.tasks-side form { margin: 2px 0 4px 22px; }
-.side-search { width: 100%; font-size: 13px !important; padding: 5px 8px !important; }
 .side-add {
   margin: 2px 0 4px 22px; justify-content: flex-start; gap: 8px; border: none; background: transparent;
   color: var(--accent); font-weight: 600; font-size: 14px; padding: 6px 10px;
@@ -318,7 +316,6 @@ p.query { margin: -10px 0 16px; }
 .tasks-head .push { margin-left: auto; }
 
 /* ---------- Browse (phones) ---------- */
-.browse-search { width: 100%; margin-bottom: 8px; }
 .browse-list { margin: 0 0 20px; }
 .browse-list a { display: flex; align-items: center; gap: 10px; padding: 12px 4px; border-bottom: 1px solid var(--border); color: var(--fg); text-decoration: none; }
 .browse-list .count { margin-left: auto; color: var(--muted); font-size: 13px; }
@@ -339,3 +336,5 @@ p.query { margin: -10px 0 16px; }
   .task-actions { opacity: 1; }
 }
 button.link.small { font-size: 13px; }
+
+.task-search { width: 100%; margin-bottom: 12px; }

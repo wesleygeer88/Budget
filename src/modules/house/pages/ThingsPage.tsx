@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useToast } from '../../../core/feedback'
+import { useAsked } from '../../../core/useAsked'
 import { Empty, Field, ItemSelect, PlaceSelect, Sheet, TxnPicker } from '../components/ui'
 import type { Category, Fact, Item, Place, PlaceKind } from '../lib/model'
 import { itemAndInside, itemsIn, matches, money, placeAndInside, placePath, placeTree, whereIs } from '../lib/places'
@@ -17,6 +18,8 @@ export function ThingsPage() {
   const itemId = params.get('item')
   const [q, setQ] = useState('')
   const [quick, setQuick] = useState('')
+  const newThing = useRef<HTMLInputElement>(null)
+  useAsked('add', () => newThing.current?.focus())
   const [editPlace, setEditPlace] = useState<Partial<Place> | null>(null)
   const [categories, setCategories] = useState(false)
 
@@ -118,7 +121,7 @@ export function ThingsPage() {
               addQuick()
             }}
           >
-            <input placeholder={place ? `Add a thing to ${place.name}…` : 'Add a thing…'} value={quick} onChange={(e) => setQuick(e.target.value)} />
+            <input ref={newThing} placeholder={place ? `Add a thing to ${place.name}…` : 'Add a thing…'} value={quick} onChange={(e) => setQuick(e.target.value)} />
             <button type="submit" className="primary" disabled={!quick.trim()}>
               Add
             </button>

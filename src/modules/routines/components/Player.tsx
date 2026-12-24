@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Dialog } from '../../../core/Dialog'
-import { dialogOpen } from '../../../core/dialogKeys'
+import { dialogOpen, useBack } from '../../../core/dialogKeys'
 import type { Run } from '../lib/model'
 import { addTime, aheadBy, backStep, completeStep, doLater, isFinished, jumpTo, pause, remainingPlanned, resume, skipStep, stepElapsed, stepRemaining } from '../lib/player'
 import { useNow, useRoutines } from '../lib/store'
@@ -70,6 +71,14 @@ export function PlayerOverlay() {
     if (play) setSmall(false)
   }, [play?.runId]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Going to another page (with Search, or a link) makes room for it.
+  const { pathname } = useLocation()
+  const page = useRef(pathname)
+  useEffect(() => {
+    if (page.current !== pathname) setSmall(true)
+    page.current = pathname
+  }, [pathname])
+
   const saved = useRef<string | null>(null)
   useEffect(() => {
     if (play && isFinished(play) && saved.current !== play.runId) {
@@ -97,6 +106,7 @@ function Player({ onShrink, onStop }: { onShrink(): void; onStop(save: boolean):
   const color = colorOf(routine?.color ?? 'green')
   const paused = p.pausedAt !== null
   useScreenOn(!paused)
+  useBack(onShrink)
 
   // Chime once when the current step's time runs out; notify too if the tab is in the background.
   useEffect(() => {

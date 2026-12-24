@@ -1,31 +1,19 @@
+import { useMemo } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { findAmong, type Findable, type Findings, type Ranked } from '../../../core/find'
 import { SERVICES, STATUSES, TOPICS, type HouseData } from './model'
-import { itemsIn, matches, placePath, whereIs } from './places'
+import { itemsIn, placePath, whereIs } from './places'
+import { useHouse } from './store'
 import { onDate } from './words'
 
-export interface Found {
-  key: string
-  icon: string
-  label: string
-  detail: string
-  /** The page that shows it, opened. */
-  to: string
-}
+/** Everything about the house that fits the words, best first. Works for a question, too. */
+export const findInHouse = (data: HouseData, query: string): Ranked[] => findAmong(houseThings(data), query)
 
-/** Words that say nothing about what's being looked for: "What paint did we use in the living room?" */
-const FILLER = new Set(
-  "a an the is are was were do does did have has had i we you our my me it its in on at of for to from with and or what whats which where wheres when who whos how much many kind use used take takes put size's please find show".split(' '),
-)
-
-/** Everything about the house that matches all the words, best matches first. Works for a question, too. */
-export function findInHouse(data: HouseData, query: string): Found[] {
-  const words = query.toLowerCase().replace(/[?!,;"“”]|[.'’](?=\s|$)/g, ' ').split(/\s+/).filter(Boolean)
-  const telling = words.filter((w) => !FILLER.has(w.replace(/['’]/g, '')))
-  const q = (telling.length ? telling : words).map((w) => (w.length > 3 ? w.replace(/s$/, '') : w)).join(' ')
-  if (!q) return []
+function houseThings(data: HouseData): Findable[] {
   const place = (id: string | null) => placePath(data.places, id)
   const item = (id: string | null) => data.items.find((i) => i.id === id)?.name ?? ''
   const contact = (id: string | null) => data.contacts.find((c) => c.id === id)?.name ?? ''
-  const found: (Found & { text: string })[] = [
+  const things: Findable[] = [
     ...data.items.map((i) => {
       const facts = data.facts.filter((f) => f.item_id === i.id).map((f) => `${f.label}: ${f.value}`)
       const where = whereIs(data.places, data.items, i)
@@ -61,9 +49,16 @@ export function findInHouse(data: HouseData, query: string): Found[] {
       text: `${j.notes} ${item(j.item_id)} ${place(j.place_id)}`,
     })),
   ]
-  const named = (f: Found) => (matches(f.label, q) ? 0 : 1)
-  return found
-    .filter((f) => matches(`${f.label} ${f.detail} ${f.text}`, q))
-    .sort((a, b) => named(a) - named(b))
-    .map(({ text: _t, ...f }) => f)
+  // "What's in the garage?": the place, trade or company next to a name counts, too.
+  return things.map((t) => ({ ...t, text: `${t.detail} ${t.text}` }))
+}
+
+export function useFindHouse(query: string): Findings {
+  const { data } = useHouse()
+  const navigate = useNavigate()
+  const all = useMemo(() => houseThings(data), [data])
+  return {
+    found: useMemo(() => findAmong(all, query), [all, query]),
+    add: [{ label: 'Add a thing to House', words: 'new item own bought where', run: () => navigate('/house/things?add=1') }],
+  }
 }

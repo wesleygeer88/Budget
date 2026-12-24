@@ -15,6 +15,20 @@ export interface Change {
 export const whatsNew: Change[] = [
   {
     date: '2026-12-24',
+    section: 'The whole app',
+    title: 'Search finds anything, from anywhere',
+    text: 'Press Search at the top left, Ctrl + K, or the magnifier on a phone. One box for tasks, routines, things in the house, contractors, transactions, pages and Help. When nothing fits, it can turn what you typed into a task. It replaces the search box in the sidebar of Tasks.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'The whole app',
+    title: 'On Android: Back closes a window, and shortcuts on the icon',
+    text: 'The Back button now closes what is open on top instead of leaving the page. Press and hold the app icon on the home screen to go straight to Add transaction, Add task, Today’s routines or Ask the house.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
     section: 'Budget',
     title: 'Split a purchase, and move money between banks',
     text: 'One Costco trip, two categories: press Split when adding or changing a transaction. Move money, on Banks and on Month, takes an amount out of one bank and puts it in another. Removing a bank that still holds money now asks where it should go.',

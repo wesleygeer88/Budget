@@ -432,7 +432,7 @@ const lower = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase())
  * Transactions from any month, newest first: `q` words in the description, category or who, or an amount;
  * `category` an id, or expense / income / none (still needs one); `when` a year or a month.
  */
-async function search(db: D1Database, params: URLSearchParams): Promise<Json | Problem> {
+async function search(db: D1Database, params: URLSearchParams): Promise<{ txns: Json[]; months: { month: string; count: number; spent: number; income: number }[] } | Problem> {
   const where = ['t.deleted_at IS NULL']
   const values: unknown[] = []
   const and = (sql: string, ...v: unknown[]) => {
@@ -608,6 +608,19 @@ export const budgetApi: ModuleApi = async (req, db, who, path, env) => {
   if (path === '/search' && method === 'GET') {
     const found = await search(db, url.searchParams)
     return isProblem(found) ? bad(found.msg) : json(found)
+  }
+
+  // For Search (Ctrl+K), which works in every section: all categories by name, and the newest transactions that fit.
+  if (path === '/find' && method === 'GET') {
+    const q = url.searchParams.get('q')?.trim()
+    const cats = await db.prepare('SELECT id, name, kind, archived FROM budget_categories ORDER BY position').all<{ id: string; name: string; kind: string; archived: number }>()
+    const found = q ? await search(db, new URLSearchParams({ q, limit: '6' })) : { txns: [], months: [] }
+    if (isProblem(found)) return bad(found.msg)
+    return json({
+      categories: cats.results.map((c) => ({ ...c, archived: !!c.archived })),
+      txns: found.txns,
+      count: found.months.reduce((n, m) => n + m.count, 0),
+    })
   }
 
   // Add transactions (and remember category rules learned with them).

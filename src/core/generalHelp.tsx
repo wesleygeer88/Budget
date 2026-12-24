@@ -14,6 +14,20 @@ export const generalHelp: HelpTopic[] = [
     ),
   },
   {
+    id: 'search',
+    title: 'Find anything',
+    words: 'search look for where magnifier ctrl k shortcut keyboard jump go to quick',
+    body: (
+      <>
+        <p>
+          On a computer, press <strong>Search</strong> at the top left, or <kbd>Ctrl</kbd> + <kbd>K</kbd> (<kbd>⌘</kbd> + <kbd>K</kbd> on a Mac), or <kbd>/</kbd>. On a phone, press the magnifier at the top.
+        </p>
+        <p>It looks in everything at once: tasks, projects, routines and their steps, what's in the house, contractors, repairs, categories, every transaction, all pages, and Help. Type a few letters, words in any order, an amount, or just ask: “where is the drill?”. The arrows and Enter pick one.</p>
+        <p>Before you type, it shows what you opened from it lately, and the ways to add something. When nothing fits, press Enter to make a task out of what you typed.</p>
+      </>
+    ),
+  },
+  {
     id: 'phone',
     title: 'Put the app on your phone',
     words: 'install home screen iphone android icon',
@@ -29,6 +43,7 @@ export const generalHelp: HelpTopic[] = [
           </li>
         </ul>
         <p>It opens full screen with its own icon. The bar at the bottom switches between Budget, Tasks, Routines and House, and each section has its own tabs across the top. Slide the tabs sideways if they fade out at the edge.</p>
+        <p>On Android, press and hold the app's icon for Add transaction, Add task, Today's routines and Ask the house. The Back button closes an open window first.</p>
       </>
     ),
   },

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useToast } from '../../../core/feedback'
+import { useAsked } from '../../../core/useAsked'
 import { useBudget, useMonthTxns } from '../lib/store'
 import { useMonth } from '../lib/useMonth'
 import { activeMonths, at, currentMonth, monthOf, monthSummary, needsCategory, nextMonth, prevMonth } from '../lib/calc'
@@ -49,6 +50,17 @@ export function MonthPage() {
       },
       { replace: true },
     )
+  // Links from Search: a new transaction, or one of this month's.
+  useAsked('add', () => setAdding(true))
+  useAsked(
+    't',
+    (id) => {
+      const txn = monthTxns?.find((t) => t.id === id)
+      if (txn) setEditing(txn)
+      else toast("That transaction isn't there any more")
+    },
+    !!monthTxns,
+  )
   const pickedCat = data.categories.filter((c) => c.id === picked).map((c) => at(c, month))[0]
   const listRef = useRef<HTMLElement>(null)
   const jumpToList = useRef(!!picked)

@@ -27,7 +27,7 @@ section works; `docs/situations.md` lists the real-life situations that are chec
 ## Where things are
 - `src/core/`: what every section uses. The shell (sidebar, phone bar, page titles), `SectionTabs` (tabs on phones),
   `Dialog`, `Popover` (menus), `drag.ts` (dragging, also with a finger), `feedback.tsx` (messages with Undo, "are you
-  sure", asking for a name), `useServerCopy` (a section's data in step with the server, also with no signal), `server.ts`
+  sure", asking for a name), `Search` and `find.ts` (Ctrl+K; a section's part is `useFind`), `useAsked` (do what `?add=1` asks once), `useServerCopy` (a section's data in step with the server, also with no signal), `server.ts`
   (every call to the server goes through `api()`), Help, What's new. Use these instead of making another one.
 - `src/modules/<section>/`: one folder per section, registered in `src/modules/registry.ts`.
   Budget math is in `budget/lib/calc.ts`, dates in words in `tasks/lib/dates.ts`, the routine player in `routines/lib/player.ts`.

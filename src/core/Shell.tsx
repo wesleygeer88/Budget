@@ -6,6 +6,8 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { FeedbackProvider } from './feedback'
 import { HelpPage } from './Help'
 import { NotFound } from './NotFound'
+import { SearchIcon, searchKeys, useOpenSearch } from './openSearch'
+import { SearchProvider } from './Search'
 import { api } from './server'
 
 function useSignedIn() {
@@ -45,7 +47,9 @@ export function Shell() {
     <ErrorBoundary>
       <FeedbackProvider>
         <Providers>
-          <ShellLayout />
+          <SearchProvider>
+            <ShellLayout />
+          </SearchProvider>
         </Providers>
       </FeedbackProvider>
     </ErrorBoundary>
@@ -61,11 +65,15 @@ function ShellLayout() {
   const email = useSignedIn()
   const { pathname } = useLocation()
   const content = useRef<HTMLElement>(null)
+  const openSearch = useOpenSearch()
   usePageTitle(content, modules.find((m) => isInside(pathname, m.path))?.name)
   return (
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">Life App</div>
+        <button type="button" className="nav-search" onClick={openSearch}>
+          <SearchIcon /> Search <kbd aria-hidden>{searchKeys}</kbd>
+        </button>
         <nav>
           {modules.map((m) => {
             // Only the section you're in shows its sub-items; the others collapse to their name.
@@ -79,9 +87,9 @@ function ShellLayout() {
                   (m.Sidebar ? (
                     <m.Sidebar />
                   ) : (
-                    m.sections?.map((s) => (
-                      <NavLink key={s.path} to={`${m.path}/${s.path}`} className="nav-section">
-                        {s.label}
+                    m.pages.map((p) => (
+                      <NavLink key={p.to} to={p.to} end={p.end} className="nav-section">
+                        {p.label}
                       </NavLink>
                     ))
                   ))}
