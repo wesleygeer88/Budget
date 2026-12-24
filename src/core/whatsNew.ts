@@ -15,6 +15,27 @@ export interface Change {
 export const whatsNew: Change[] = [
   {
     date: '2026-12-24',
+    section: 'Tasks',
+    title: 'Repeating tasks do what you mean',
+    text: 'A daily task you finish late moves to tomorrow instead of back to today. Sub-tasks of a repeating task open up again for next time. Moving one to another day keeps it repeating. New: “every 2nd sat”, “every other month on the 15th”, “every first workday”, “until june 1” and more (see Repeating tasks in Help).',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Tasks',
+    title: 'Undo a delete, even days later',
+    text: 'Deleting a task, section or project shows Undo, and everything deleted in the last 30 days is in Recently deleted, under Completed. Delete task and Copy link to task are under ⋯ on an open task.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Tasks',
+    title: 'Paste a list, drag with a finger, tap a link',
+    text: 'Paste several lines to add them as separate tasks. On a phone, press and hold a task to move it. Web addresses in a task can be clicked. Back closes an open task. “Chapter 3/4 of the book” and “2nd floor” are no longer taken for dates.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
     section: 'The whole app',
     title: 'No signal? Keep going',
     text: "If the internet drops, a bar at the top says so, and what you change is kept on your device and saved once you're back online. If you've been signed out, it says that too and offers Sign in.",

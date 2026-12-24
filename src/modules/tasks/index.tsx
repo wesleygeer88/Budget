@@ -9,6 +9,7 @@ import { TasksProvider, useTasks } from './lib/store'
 import { Dot } from './components/bits'
 import { QuickAddDialog, TaskDetail } from './components/TaskDetail'
 import { BrowsePage } from './pages/BrowsePage'
+import { DeletedPage, TaskLink } from './pages/DeletedPage'
 import { ProjectView } from './pages/ProjectView'
 import { TodayView, UpcomingView } from './pages/DateViews'
 import { AssignedView, CompletedView, LabelsPage, LabelView, PriorityView, SearchView } from './pages/OtherPages'
@@ -54,6 +55,8 @@ function TasksRoot() {
         <Route path="assigned" element={<AssignedView />} />
         <Route path="priority" element={<PriorityView />} />
         <Route path="completed" element={<CompletedView />} />
+        <Route path="deleted" element={<DeletedPage />} />
+        <Route path="task/:id" element={<TaskLink />} />
         <Route path="search" element={<SearchView />} />
         <Route path="browse" element={<BrowsePage />} />
         <Route path="*" element={<NotFound to="/tasks/today" back="Go to Today" />} />

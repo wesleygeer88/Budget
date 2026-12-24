@@ -131,6 +131,9 @@ export function CompletedView() {
     <div className="tasks-page">
       <header className="tasks-head">
         <h1>Completed</h1>
+        <Link className="small push" to="/tasks/deleted">
+          Recently deleted
+        </Link>
       </header>
       {[...byDay].map(([day, list]) => (
         <section key={day} className="task-group">

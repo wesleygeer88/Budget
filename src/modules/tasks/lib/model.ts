@@ -59,7 +59,19 @@ export interface Completion {
   completed_by: string | null
   prev_due_date: string | null
   prev_due_time: string | null
+  /** Sub-tasks that were checked off along with it. */
   closed_ids: string[]
+  /** Sub-tasks of a repeating task that opened again for next time, with when they had been checked off. */
+  reopened: [id: string, completed_at: string][]
+}
+
+/** Something deleted, with everything that went with it. */
+export interface Deletion {
+  id: string
+  kind: 'task' | 'section' | 'project'
+  name: string
+  deleted_by: string | null
+  deleted_at: string
 }
 
 export interface Person {
@@ -76,6 +88,8 @@ export interface TasksData {
   tasks: Task[]
   completions: Completion[]
   people: Person[]
+  /** The last 30 days. */
+  deletions: Deletion[]
 }
 
 export const COLORS: { id: string; name: string; hex: string }[] = [

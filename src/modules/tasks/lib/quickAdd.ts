@@ -47,3 +47,11 @@ export function matchByName<T extends { name: string }>(items: T[], typed: strin
   const n = normalizeName(typed)
   return items.find((x) => normalizeName(x.name) === n) ?? items.find((x) => normalizeName(x.name).startsWith(n))
 }
+
+/** The lines of a pasted list, without blank lines and the bullets, numbers or check boxes in front. */
+export function listLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*(?:[-*•–◦▪]\s+|\d{1,3}[.)]\s+)?(?:\[[ xX]?\]\s+|[☐☑✓✔]\s*)?/, '').trim())
+    .filter(Boolean)
+}

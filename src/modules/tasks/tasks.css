@@ -153,7 +153,9 @@ button.icon-btn:hover { background: var(--chip); color: var(--fg); }
 }
 .detected.warn { background: color-mix(in srgb, var(--warn) 22%, transparent); }
 .te-chips, .te-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.te-foot { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 2px; }
+.te-foot button { flex: none; }
+.te-foot select { flex: 0 1 auto; min-width: 0; }
+.te-foot { flex-wrap: nowrap; border-top: 1px solid var(--border); padding-top: 8px; margin-top: 2px; }
 .te-foot .spacer, .plain-list .spacer { flex: 1; }
 .te-foot button { font-size: 13px; padding: 6px 12px; }
 button.chip-btn, select.chip-select {
@@ -201,6 +203,8 @@ select.chip-select { max-width: 200px; }
 .dialog.quick-add .task-editor { border: none; margin: 0; }
 .task-detail { max-width: 860px; max-height: 88vh; display: flex; flex-direction: column; }
 .detail-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.detail-head .pop-wrap { margin-left: auto; }
+.detail-head button.icon { margin-left: 8px; }
 .detail-head .crumbs { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .detail-head button.icon { font-size: 22px; }
 .detail-body { display: flex; min-height: 0; flex: 1; }
@@ -237,6 +241,21 @@ button.field-btn {
 .plain-list li select, .plain-list li input { font-size: 13px; padding: 4px 6px; }
 .done-row { display: flex; align-items: center; gap: 10px; padding: 8px 0 8px 16px; border-bottom: 1px solid var(--border); font-size: 14px; }
 .done-text { flex: 1; color: var(--muted); }
+
+/* ---------- dragging with a finger ---------- */
+@media (pointer: coarse) {
+  .task-row { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+}
+.task-row.lifted { opacity: 0.4; }
+.drag-ghost {
+  position: fixed; top: 0; left: 0; z-index: 60; max-width: 70vw; padding: 10px 14px; border-radius: 10px; pointer-events: none;
+  background: var(--surface); border: 1px solid var(--border); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25); font-size: 14px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.links-in { list-style: none; margin: 0 0 8px 30px; padding: 0; font-size: 13px; }
+.links-in a { overflow-wrap: anywhere; }
+.te-pasted { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; }
+.tasks-head .push { margin-left: auto; }
 
 /* ---------- Browse (phones) ---------- */
 .browse-search { width: 100%; margin-bottom: 8px; }

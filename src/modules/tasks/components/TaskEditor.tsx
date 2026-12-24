@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { describeRecurrence, formatDue } from '../lib/dates'
 import type { Priority, Task } from '../lib/model'
-import { matchByName, parseQuickAdd } from '../lib/quickAdd'
+import { listLines, matchByName, parseQuickAdd, type QuickParse } from '../lib/quickAdd'
 import { useTasks } from '../lib/store'
 import {
   AssigneeSelect,
@@ -44,20 +44,31 @@ export function TaskEditor({
   const [labels, setLabels] = useState<string[] | null>(null)
   const [place, setPlace] = useState<{ project_id: string | null; section_id: string | null } | null>(null)
   const [assignee, setAssignee] = useState<string | null | undefined>(undefined)
+  /** Several lines were pasted: one task each, or all in one? */
+  const [pasted, setPasted] = useState<string[] | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
+  /** What a typed line becomes, together with the buttons and the defaults. */
+  const understand = (q: QuickParse) => {
+    const typedProject = q.project ? matchByName(data.projects.filter((p) => !p.archived), q.project) : undefined
+    const projectId = place ? place.project_id : typedProject ? typedProject.id : (defaults?.project_id ?? null)
+    const typedSection = q.section ? matchByName(data.sections.filter((s) => s.project_id === projectId), q.section) : undefined
+    const sectionId = place ? place.section_id : typedSection ? typedSection.id : typedProject ? null : (defaults?.section_id ?? null)
+    const typedPerson = q.assignee ? matchByName(data.people, q.assignee) : undefined
+    return {
+      typedProject,
+      typedSection,
+      projectId,
+      sectionId,
+      due: due ?? (q.due ? dueFrom(q.due.due) : defaults?.due_date ? { ...NO_DUE, due_date: defaults.due_date } : NO_DUE),
+      priority: priority ?? q.priority ?? defaults?.priority ?? 4,
+      assignee: assignee !== undefined ? assignee : typedPerson ? typedPerson.email : (defaults?.assignee ?? null),
+    }
+  }
   const q = useMemo(() => parseQuickAdd(text, today, { noDate }), [text, today, noDate])
-  const typedProject = q.project ? matchByName(data.projects.filter((p) => !p.archived), q.project) : undefined
-  const projectId = place ? place.project_id : typedProject ? typedProject.id : (defaults?.project_id ?? null)
-  const typedSection = q.section ? matchByName(data.sections.filter((s) => s.project_id === projectId), q.section) : undefined
-  const sectionId = place ? place.section_id : typedSection ? typedSection.id : typedProject ? null : (defaults?.section_id ?? null)
-  const typedPerson = q.assignee ? matchByName(data.people, q.assignee) : undefined
-
-  const effDue: DueValue = due ?? (q.due ? dueFrom(q.due.due) : defaults?.due_date ? { ...NO_DUE, due_date: defaults.due_date } : NO_DUE)
-  const effPriority: Priority = priority ?? q.priority ?? defaults?.priority ?? 4
+  const { typedProject, projectId, sectionId, due: effDue, priority: effPriority, assignee: effAssignee } = understand(q)
   const typedLabelNames = q.labels
   const existingLabelIds = labels ?? defaults?.labels ?? []
-  const effAssignee = assignee !== undefined ? assignee : typedPerson ? typedPerson.email : (defaults?.assignee ?? null)
 
   const reset = () => {
     setText('')
@@ -67,29 +78,43 @@ export function TaskEditor({
     setPriority(null)
     setLabels(null)
     setAssignee(undefined)
+    setPasted(null)
     inputRef.current?.focus()
   }
 
-  const submit = () => {
-    const content = q.content.trim()
-    if (!content) return
-    let section = sectionId
+  const add = (q: QuickParse, position?: number) => {
+    const u = understand(q)
     // "/New section" in a project creates it, like typing a new label does.
-    if (q.section && !typedSection && !place) section = addSection({ name: q.section, project_id: projectId }).id
-    const ids = [...new Set([...existingLabelIds, ...labelIds(typedLabelNames)])]
-    addTask({
-      content,
+    const section = q.section && !u.typedSection && !place ? addSection({ name: q.section, project_id: u.projectId }).id : u.sectionId
+    return addTask({
+      content: q.content.trim(),
       description: description.trim(),
-      project_id: projectId,
+      project_id: u.projectId,
       section_id: section,
       parent_id: defaults?.parent_id ?? null,
-      priority: effPriority,
-      labels: ids,
-      assignee: effAssignee,
-      ...effDue,
+      priority: u.priority,
+      labels: [...new Set([...existingLabelIds, ...labelIds(q.labels)])],
+      assignee: u.assignee,
+      ...u.due,
+      ...(position === undefined ? {} : { position }),
     })
+  }
+  const done = () => {
     if (keepOpen) reset()
     else onClose()
+  }
+  const submit = () => {
+    if (!q.content.trim()) return
+    add(q)
+    done()
+  }
+  const addEach = (lines: string[]) => {
+    let position: number | undefined
+    for (const line of lines) {
+      const parsed = parseQuickAdd(line, today)
+      if (parsed.content) position = add(parsed, position === undefined ? undefined : position + 1).position
+    }
+    done()
   }
 
   const labelName = (id: string) => data.labels.find((l) => l.id === id)?.name ?? '?'
@@ -117,8 +142,33 @@ export function TaskEditor({
         placeholder="Task name, e.g. Pay water bill tomorrow 5pm #Home @errand p1"
         value={text}
         onChange={(e) => setText(e.target.value)}
+        onPaste={(e) => {
+          const lines = listLines(e.clipboardData.getData('text/plain'))
+          if (lines.length < 2) return
+          e.preventDefault()
+          setPasted(lines)
+        }}
         aria-label="Task name"
       />
+      {pasted && (
+        <div className="te-pasted" role="group" aria-label="Pasted lines">
+          <span>You pasted {pasted.length} lines.</span>
+          <button type="button" className="primary small" autoFocus onClick={() => addEach(pasted)}>
+            Add {pasted.length} tasks
+          </button>
+          <button
+            type="button"
+            className="small"
+            onClick={() => {
+              setText((t) => [t.trim(), ...pasted].filter(Boolean).join(' '))
+              setPasted(null)
+              inputRef.current?.focus()
+            }}
+          >
+            Make it one task
+          </button>
+        </div>
+      )}
       <textarea
         className="te-desc"
         placeholder="Description"

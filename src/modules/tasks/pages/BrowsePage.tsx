@@ -36,6 +36,9 @@ export function BrowsePage() {
         <li>
           <Link to="/tasks/completed">Completed</Link>
         </li>
+        <li>
+          <Link to="/tasks/deleted">Recently deleted</Link>
+        </li>
       </ul>
       <header className="section-head">
         <h2>Projects</h2>

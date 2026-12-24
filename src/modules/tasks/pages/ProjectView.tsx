@@ -76,7 +76,7 @@ export function ProjectView({ inbox }: { inbox?: boolean }) {
                   onClick={async () => {
                     close()
                     const n = data.tasks.filter((t) => t.project_id === project.id && !t.completed_at).length
-                    const text = `${n ? `Its ${n} open task${n > 1 ? 's' : ''} go too. ` : ''}This can't be undone.`
+                    const text = n ? `Its ${n} open task${n > 1 ? 's go' : ' goes'} too. It stays in Recently deleted for 30 days.` : undefined
                     if (await confirm({ title: `Delete “${project.name}”?`, text, confirm: 'Delete', danger: true })) {
                       deleteProject(project.id)
                       navigate('/tasks/today')
@@ -167,8 +167,8 @@ function SectionBlock({ section, tasks, onDropTask }: { section: Section; tasks:
                 className="danger"
                 onClick={async () => {
                   close()
-                  const text = count ? `Its ${count} task${count > 1 ? 's' : ''} go too.` : undefined
-                  if (await confirm({ title: `Delete “${section.name}”?`, text, confirm: 'Delete', danger: true })) deleteSection(section.id)
+                  const text = `Its ${count} task${count > 1 ? 's go' : ' goes'} too. It stays in Recently deleted for 30 days.`
+                  if (!count || (await confirm({ title: `Delete “${section.name}”?`, text, confirm: 'Delete', danger: true }))) deleteSection(section.id)
                 }}
               >
                 Delete section

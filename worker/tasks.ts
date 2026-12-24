@@ -109,12 +109,50 @@ const commit = (db: D1Database, stmts: D1PreparedStatement[], extra: Json = {}) 
 async function withDescendants(db: D1Database, id: string, openOnly: boolean): Promise<string[]> {
   const rows = await db
     .prepare(
-      `WITH RECURSIVE t(id) AS (SELECT ?1 UNION ALL SELECT tasks.id FROM tasks JOIN t ON tasks.parent_id = t.id ${openOnly ? 'WHERE tasks.completed_at IS NULL' : ''})
+      `WITH RECURSIVE t(id) AS (
+         SELECT ?1 UNION
+         SELECT tasks.id FROM tasks JOIN t ON tasks.parent_id = t.id WHERE tasks.deletion_id IS NULL ${openOnly ? 'AND tasks.completed_at IS NULL' : ''}
+       )
        SELECT id FROM t`,
     )
     .bind(id)
     .all<{ id: string }>()
   return rows.results.map((r) => r.id)
+}
+
+/** How long something deleted is listed under Recently deleted. */
+const DELETED_DAYS = 30
+const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString()
+
+const KIND_OF: Record<string, 'task' | 'section' | 'project'> = { tasks: 'task', task_sections: 'section', task_projects: 'project' }
+
+/** Delete a task with its sub-tasks, or a section or project with its tasks. Everything that goes is marked with the same id. */
+export async function deleteStatements(db: D1Database, table: string, id: string, deletion: string, who: string | null): Promise<D1PreparedStatement[]> {
+  const row = await db.prepare(`SELECT * FROM ${table} WHERE id = ?1 AND deletion_id IS NULL`).bind(id).first<Json>()
+  if (!row) return []
+  const mark = (t: string, where: string, ...more: unknown[]) => db.prepare(`UPDATE ${t} SET deletion_id = ?1 WHERE deletion_id IS NULL AND ${where}`).bind(deletion, ...more)
+  const stmts = [
+    db
+      .prepare('INSERT INTO task_deletions (id, kind, name, deleted_by) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(id) DO NOTHING')
+      .bind(deletion, KIND_OF[table], (row.content ?? row.name) as string, who),
+  ]
+  if (table === 'tasks') stmts.push(mark('tasks', 'id IN (SELECT value FROM json_each(?2))', JSON.stringify(await withDescendants(db, id, false))))
+  if (table === 'task_sections') stmts.push(mark('tasks', 'section_id = ?2', id), mark('task_sections', 'id = ?2', id))
+  if (table === 'task_projects') stmts.push(mark('tasks', 'project_id = ?2', id), mark('task_sections', 'project_id = ?2', id), mark('task_projects', 'id = ?2', id))
+  return stmts
+}
+
+/** Bring back everything that went in one delete. What it was in may be gone meanwhile; then it lands in the Inbox. */
+function restoreStatements(db: D1Database, deletion: string): D1PreparedStatement[] {
+  const gone = (t: string) => `(SELECT id FROM ${t} WHERE deletion_id IS NOT NULL AND deletion_id != ?1)`
+  return [
+    db.prepare(`UPDATE tasks SET project_id = NULL, section_id = NULL WHERE deletion_id = ?1 AND project_id IN ${gone('task_projects')}`).bind(deletion),
+    db.prepare(`UPDATE tasks SET section_id = NULL WHERE deletion_id = ?1 AND section_id IN ${gone('task_sections')}`).bind(deletion),
+    db.prepare(`UPDATE tasks SET parent_id = NULL WHERE deletion_id = ?1 AND parent_id IN ${gone('tasks')}`).bind(deletion),
+    db.prepare(`UPDATE task_sections SET deletion_id = NULL WHERE deletion_id = ?1 AND (project_id IS NULL OR project_id NOT IN ${gone('task_projects')})`).bind(deletion),
+    ...['tasks', 'task_projects'].map((t) => db.prepare(`UPDATE ${t} SET deletion_id = NULL WHERE deletion_id = ?1`).bind(deletion)),
+    db.prepare('DELETE FROM task_deletions WHERE id = ?1').bind(deletion),
+  ]
 }
 
 export const tasksApi: ModuleApi = async (req, db, who, path) => {
@@ -124,15 +162,15 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
 
   if (path === '' && method === 'GET') {
     await rememberPerson(db, who)
-    const cutoff = new Date(Date.now() - 30 * 86400000).toISOString()
-    const [ver, projects, sections, labels, tasks, completions, people] = await db.batch([
+    const [ver, projects, sections, labels, tasks, completions, people, deletions] = await db.batch([
       db.prepare('SELECT v FROM tasks_version WHERE id = 1'),
-      db.prepare('SELECT * FROM task_projects ORDER BY position'),
-      db.prepare('SELECT * FROM task_sections ORDER BY position'),
+      db.prepare('SELECT * FROM task_projects WHERE deletion_id IS NULL ORDER BY position'),
+      db.prepare('SELECT * FROM task_sections WHERE deletion_id IS NULL ORDER BY position'),
       db.prepare('SELECT * FROM task_labels ORDER BY position, name'),
-      db.prepare('SELECT * FROM tasks WHERE completed_at IS NULL OR completed_at > ?1 ORDER BY position').bind(cutoff),
+      db.prepare('SELECT * FROM tasks WHERE deletion_id IS NULL AND (completed_at IS NULL OR completed_at > ?1) ORDER BY position').bind(daysAgo(30)),
       db.prepare('SELECT * FROM task_completions ORDER BY completed_at DESC LIMIT 300'),
       db.prepare('SELECT * FROM app_people ORDER BY name'),
+      db.prepare('SELECT * FROM task_deletions WHERE deleted_at > ?1 ORDER BY deleted_at DESC LIMIT 100').bind(daysAgo(DELETED_DAYS)),
     ])
     return json({
       version: (ver.results[0] as { v: number } | undefined)?.v ?? 0,
@@ -141,8 +179,9 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
       sections: sections.results,
       labels: labels.results,
       tasks: tasks.results.map((t) => parseRow(t as Json, ['labels', 'recurrence'])),
-      completions: completions.results.map((c) => parseRow(c as Json, ['closed_ids'])),
+      completions: completions.results.map((c) => parseRow(c as Json, ['closed_ids', 'reopened'])),
       people: people.results,
+      deletions: deletions.results,
     })
   }
 
@@ -171,6 +210,7 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
     // Already undone: by the other person, or by a first try the browser never heard back from.
     if (!c) return commit(db, [])
     const closed = JSON.parse(c.closed_ids as string) as string[]
+    const reopened = JSON.parse(c.reopened as string) as [string, string][]
     const stmts = [
       db.prepare('DELETE FROM task_completions WHERE id = ?1').bind(id),
       db
@@ -180,9 +220,12 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
         )
         .bind(c.task_id, c.prev_due_date ?? null, c.prev_due_time ?? null, now(), who),
       ...closed.map((t) => db.prepare('UPDATE tasks SET completed_at = NULL, updated_at = ?2 WHERE id = ?1').bind(t, now())),
+      ...reopened.map(([t, at]) => db.prepare('UPDATE tasks SET completed_at = ?2, updated_at = ?3 WHERE id = ?1 AND completed_at IS NULL').bind(t, at, now())),
     ]
     return commit(db, stmts)
   }
+
+  if (kind === 'deletions' && action === 'undo' && method === 'POST' && id) return commit(db, restoreStatements(db, id))
 
   const entry = tables[kind]
   if (!entry) return notFound()
@@ -218,25 +261,8 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
     return commit(db, stmts)
   }
 
-  if (method === 'DELETE' && id && !action) {
-    if (table === 'tasks') {
-      const ids = await withDescendants(db, id, false)
-      return commit(db, ids.map((t) => db.prepare('DELETE FROM tasks WHERE id = ?1').bind(t)))
-    }
-    if (table === 'task_projects') {
-      return commit(db, [
-        db.prepare('DELETE FROM tasks WHERE project_id = ?1').bind(id),
-        db.prepare('DELETE FROM task_sections WHERE project_id = ?1').bind(id),
-        db.prepare('DELETE FROM task_projects WHERE id = ?1').bind(id),
-      ])
-    }
-    if (table === 'task_sections') {
-      return commit(db, [
-        db.prepare('DELETE FROM tasks WHERE section_id = ?1').bind(id),
-        db.prepare('DELETE FROM task_sections WHERE id = ?1').bind(id),
-      ])
-    }
-    // Label: take it off every task too.
+  // Label: take it off every task too.
+  if (table === 'task_labels' && method === 'DELETE' && id && !action) {
     return commit(db, [
       db
         .prepare(
@@ -248,25 +274,43 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
     ])
   }
 
-  // Complete: recurring tasks move to their next date, others close along with their open sub-tasks.
+  // Delete a task, section or project; the browser picks the id to undo it with. (A plain DELETE is from an app opened before undo existed.)
+  if (table !== 'task_labels' && id && ((action === 'delete' && method === 'POST') || (!action && method === 'DELETE'))) {
+    const body = method === 'POST' ? await readJson(req) : {}
+    if (body instanceof Response) return body
+    const deletion = typeof body.deletion_id === 'string' && ID.test(body.deletion_id) ? body.deletion_id : crypto.randomUUID()
+    return commit(db, await deleteStatements(db, table, id, deletion, who), { deletion_id: deletion })
+  }
+
+  // Complete: a repeating task moves to its next date and its checked-off sub-tasks open again; others close along with
+  // their open sub-tasks.
   if (table === 'tasks' && action === 'complete' && method === 'POST' && id) {
     const body = await readJson(req)
     if (body instanceof Response) return body
     const cid = typeof body.completion_id === 'string' && ID.test(body.completion_id) ? body.completion_id : crypto.randomUUID()
     // The same completion sent again changes nothing.
     if (await db.prepare('SELECT 1 FROM task_completions WHERE id = ?1').bind(cid).first()) return commit(db, [], { completion_id: cid })
-    const task = await db.prepare('SELECT * FROM tasks WHERE id = ?1').bind(id).first<Json>()
+    const task = await db.prepare('SELECT * FROM tasks WHERE id = ?1 AND deletion_id IS NULL').bind(id).first<Json>()
     if (!task) return notFound()
     if (task.completed_at) return bad('Already completed')
     const at = now()
     const next = body.next_due as { date?: unknown; time?: unknown } | undefined
     const stmts: D1PreparedStatement[] = []
     let closed: string[] = []
+    let reopened: [string, string][] = []
     if (next && typeof next.date === 'string' && DATE.test(next.date)) {
       const time = typeof next.time === 'string' && TIME.test(next.time) ? next.time : null
       stmts.push(
         db.prepare('UPDATE tasks SET due_date = ?2, due_time = ?3, updated_at = ?4, updated_by = ?5 WHERE id = ?1').bind(id, next.date, time, at, who),
       )
+      const inside = JSON.stringify((await withDescendants(db, id, false)).filter((t) => t !== id))
+      const done = await db
+        .prepare('SELECT id, completed_at FROM tasks WHERE completed_at IS NOT NULL AND id IN (SELECT value FROM json_each(?1))')
+        .bind(inside)
+        .all<{ id: string; completed_at: string }>()
+      reopened = done.results.map((t) => [t.id, t.completed_at])
+      if (reopened.length)
+        stmts.push(db.prepare('UPDATE tasks SET completed_at = NULL, updated_at = ?2 WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(reopened.map(([t]) => t)), at))
     } else {
       const ids = await withDescendants(db, id, true)
       closed = ids.filter((t) => t !== id)
@@ -283,6 +327,7 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
         prev_due_date: next ? task.due_date ?? null : null,
         prev_due_time: next ? task.due_time ?? null : null,
         closed_ids: JSON.stringify(closed),
+        reopened: JSON.stringify(reopened),
       }),
     )
     return commit(db, stmts, { completion_id: cid })

@@ -175,7 +175,7 @@ async function loadForPrompt(db: D1Database) {
     db.prepare('SELECT * FROM house_items ORDER BY name COLLATE NOCASE'),
     db.prepare('SELECT * FROM house_categories ORDER BY position, name'),
     db.prepare('SELECT * FROM house_facts ORDER BY position, created_at'),
-    db.prepare('SELECT m.*, t.due_date, t.due_string, (SELECT MAX(c.completed_at) FROM task_completions c WHERE c.task_id = m.task_id) AS last_done_at FROM house_maintenance m LEFT JOIN tasks t ON t.id = m.task_id'),
+    db.prepare('SELECT m.*, t.due_date, t.due_string, (SELECT MAX(c.completed_at) FROM task_completions c WHERE c.task_id = m.task_id) AS last_done_at FROM house_maintenance m LEFT JOIN tasks t ON t.id = m.task_id AND t.deletion_id IS NULL'),
     db.prepare('SELECT * FROM house_contacts ORDER BY name'),
     db.prepare('SELECT * FROM house_jobs ORDER BY created_at DESC LIMIT 200'),
     db.prepare('SELECT * FROM house_providers ORDER BY service, name'),

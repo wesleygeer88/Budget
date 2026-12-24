@@ -1,30 +1,32 @@
 import { useEffect, useRef, useState } from 'react'
-import { useConfirm } from '../../../core/feedback'
+import { useToast } from '../../../core/feedback'
 import { describeRecurrence, formatDue } from '../lib/dates'
 import { useTasks } from '../lib/store'
 import { AssigneeSelect, CheckCircle, DuePanel, Flag, LabelPanel, Popover, PriorityPanel, ProjectSelect, CalendarIcon, Dot } from './bits'
+import { LinksIn } from './Rich'
 import { TaskTree } from './TaskList'
 import { AddTaskLine, TaskEditor } from './TaskEditor'
 
 /** Full view of one task: edit everything, see and add sub-tasks. */
 export function TaskDetail() {
-  const { data, today, openTaskId, openTask, updateTask, deleteTask, completeTask, uncompleteTask } = useTasks()
+  const { status, data, today, openTaskId, openTask, updateTask, deleteTask, completeTask, uncompleteTask } = useTasks()
   const task = data.tasks.find((t) => t.id === openTaskId)
   /** What's typed but not saved yet; null while untouched, so the other person's changes show and aren't overwritten. */
   const [typedName, setTypedName] = useState<string | null>(null)
   const [typedDesc, setTypedDesc] = useState<string | null>(null)
   const [showDone, setShowDone] = useState(false)
   const closeRef = useRef(() => {})
-  const confirm = useConfirm()
+  const toast = useToast()
 
   useEffect(() => {
     setTypedName(null)
     setTypedDesc(null)
   }, [openTaskId])
 
+  // Deleted here or by the other person.
   useEffect(() => {
-    if (openTaskId && !task) openTask(null)
-  }, [openTaskId, task, openTask])
+    if (openTaskId && !task && status === 'ready') openTask(null)
+  }, [openTaskId, task, openTask, status])
 
   useEffect(() => {
     if (!openTaskId) return
@@ -89,6 +91,34 @@ export function TaskDetail() {
               </>
             )}
           </span>
+          <Popover button="⋯" className="icon-btn" title="More actions" align="right">
+            {(shut) => (
+              <div className="menu">
+                <button
+                  type="button"
+                  onClick={() => {
+                    shut()
+                    navigator.clipboard?.writeText(`${location.origin}/tasks/task/${task.id}`).then(
+                      () => toast('Link copied'),
+                      () => toast("Couldn't copy the link", { bad: true }),
+                    )
+                  }}
+                >
+                  Copy link to task
+                </button>
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => {
+                    shut()
+                    deleteTask(task.id)
+                  }}
+                >
+                  Delete task
+                </button>
+              </div>
+            )}
+          </Popover>
           <button type="button" className="icon" aria-label="Close" onClick={close}>
             ×
           </button>
@@ -120,6 +150,7 @@ export function TaskDetail() {
               onChange={(e) => setTypedDesc(e.target.value)}
               onBlur={saveText}
             />
+            <LinksIn text={`${content}\n${desc}`} />
             <div className="subtasks">
               <h3>
                 Sub-tasks {kids.length > 0 && <span className="muted">{doneKids.length}/{kids.length}</span>}
@@ -206,17 +237,6 @@ export function TaskDetail() {
             <div className="field muted small">
               Added by {person(task.created_by)} · {new Date(task.created_at).toLocaleDateString()}
             </div>
-            <button
-              type="button"
-              className="danger small"
-              onClick={async () => {
-                const n = kids.length
-                const text = n ? `Its ${n} sub-task${n > 1 ? 's' : ''} go too.` : undefined
-                if (await confirm({ title: `Delete “${task.content}”?`, text, confirm: 'Delete', danger: true })) deleteTask(task.id)
-              }}
-            >
-              Delete task
-            </button>
           </aside>
         </div>
       </div>

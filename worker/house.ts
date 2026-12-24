@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 import { bump, commit as commitTo, insert, rememberPerson, update, versionOf } from './db'
+import { deleteStatements } from './tasks'
 import { DATE, ID, bad, json, notFound, now, readJson, type Json, type ModuleApi } from './http'
 import { askHouse } from './houseAi'
 
@@ -217,9 +218,17 @@ export function parseSchedule(v: unknown): Schedule | null | string {
   return { due_date: s.due_date, due_string: s.due_string.slice(0, 200), recurrence: (s.recurrence as Json) ?? null }
 }
 
+/** The repeating task of a maintenance item. One deleted in Tasks doesn't count: the item stays, without a schedule. */
+async function maintenanceTask(db: D1Database, id: string): Promise<{ name: string; task_id: string | null } | null> {
+  return db
+    .prepare('SELECT m.name, t.id AS task_id FROM house_maintenance m LEFT JOIN tasks t ON t.id = m.task_id AND t.deletion_id IS NULL WHERE m.id = ?1')
+    .bind(id)
+    .first()
+}
+
 /** The Tasks project that holds house maintenance; made on first use. */
 async function homeProjectId(db: D1Database): Promise<{ id: string; stmts: D1PreparedStatement[] }> {
-  const found = await db.prepare("SELECT id FROM task_projects WHERE name = 'Home' AND archived = 0 ORDER BY position LIMIT 1").first<{ id: string }>()
+  const found = await db.prepare("SELECT id FROM task_projects WHERE name = 'Home' AND archived = 0 AND deletion_id IS NULL ORDER BY position LIMIT 1").first<{ id: string }>()
   if (found) return { id: found.id, stmts: [] }
   const id = crypto.randomUUID()
   const pos = await db.prepare('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM task_projects').first<{ p: number }>()
@@ -236,10 +245,10 @@ async function loadAll(db: D1Database, who: string | null) {
     db.prepare('SELECT * FROM house_items ORDER BY name COLLATE NOCASE'),
     db.prepare('SELECT * FROM house_facts ORDER BY position, created_at'),
     db.prepare(
-      `SELECT m.*, t.due_date, t.due_string, t.completed_at AS task_completed_at, t.content AS task_content,
+      `SELECT m.*, t.id AS live_task_id, t.due_date, t.due_string, t.completed_at AS task_completed_at, t.content AS task_content,
               (SELECT MAX(c.completed_at) FROM task_completions c WHERE c.task_id = m.task_id) AS last_done_at,
               (SELECT COUNT(*) FROM task_completions c WHERE c.task_id = m.task_id) AS times_done
-       FROM house_maintenance m LEFT JOIN tasks t ON t.id = m.task_id
+       FROM house_maintenance m LEFT JOIN tasks t ON t.id = m.task_id AND t.deletion_id IS NULL
        ORDER BY m.position, m.created_at`,
     ),
     db.prepare('SELECT * FROM house_contacts ORDER BY name COLLATE NOCASE'),
@@ -271,7 +280,10 @@ async function loadAll(db: D1Database, who: string | null) {
     categories: categories.results,
     items: items.results,
     facts: facts.results,
-    maintenance: maint.results,
+    maintenance: maint.results.map((m) => {
+      const { live_task_id, ...row } = m as Json
+      return { ...row, task_id: live_task_id }
+    }),
     contacts: contacts.results,
     jobs: jobs.results,
     jobTxns: jobTxns.results,
@@ -394,7 +406,7 @@ export const houseApi: ModuleApi = async (req, db, who, path, env) => {
     if (kind === 'maintenance') {
       const sched = parseSchedule(body.schedule)
       if (typeof sched === 'string') return bad(sched)
-      const m = await db.prepare('SELECT task_id FROM house_maintenance WHERE id = ?1').bind(id).first<{ task_id: string | null }>()
+      const m = await maintenanceTask(db, id)
       if (!m) return notFound()
       if (m.task_id && (sched || fields.name)) {
         const t: Json = { updated_at: now(), updated_by: who }
@@ -408,7 +420,7 @@ export const houseApi: ModuleApi = async (req, db, who, path, env) => {
           ...home.stmts,
           insert(db, 'tasks', {
             id: taskId,
-            content: (fields.name as string) ?? (await db.prepare('SELECT name FROM house_maintenance WHERE id = ?1').bind(id).first<{ name: string }>())?.name ?? 'Maintenance',
+            content: (fields.name as string) ?? m.name,
             description: 'House maintenance',
             project_id: home.id,
             position: Date.now() / 1000,
@@ -447,9 +459,9 @@ export const houseApi: ModuleApi = async (req, db, who, path, env) => {
     }
     if (kind === 'maintenance') {
       // Its reminder task goes too; the done log (task completions) stays in Tasks history.
-      const m = await db.prepare('SELECT task_id FROM house_maintenance WHERE id = ?1').bind(id).first<{ task_id: string | null }>()
+      const m = await maintenanceTask(db, id)
       stmts.push(db.prepare(`DELETE FROM ${res.table} WHERE id = ?1`).bind(id))
-      if (m?.task_id) stmts.push(db.prepare('DELETE FROM tasks WHERE id = ?1 OR parent_id = ?1').bind(m.task_id), bump(db, 'tasks_version'))
+      if (m?.task_id) stmts.push(...(await deleteStatements(db, 'tasks', m.task_id, crypto.randomUUID(), who)), bump(db, 'tasks_version'))
       return commit(db, stmts)
     }
     stmts.push(db.prepare(`DELETE FROM ${res.table} WHERE id = ?1`).bind(id))

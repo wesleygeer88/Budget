@@ -37,7 +37,7 @@ export function Popover({
   }, [open])
   return (
     <span className="pop-wrap" ref={ref}>
-      <button type="button" className={className ?? 'chip-btn'} title={title} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button type="button" className={className ?? 'chip-btn'} title={title} aria-label={title} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {button}
       </button>
       {open && <div className={`popover ${align}`}>{children(() => setOpen(false))}</div>}
@@ -126,9 +126,13 @@ export function DuePanel({ value, onChange, close }: { value: DueValue; onChange
   const { today } = useTasks()
   const [text, setText] = useState(value.due_string ?? '')
   const parsed = text.trim() ? parseDue(text, today) : null
-  const set = (v: DueValue) => {
-    onChange(v)
+  const set = ({ due_date, due_time, due_string, recurrence }: DueValue) => {
+    onChange({ due_date, due_time, due_string, recurrence })
     close()
+  }
+  const change = (part: Partial<DueValue>) => {
+    const { due_date, due_time, due_string, recurrence } = value
+    onChange({ due_date, due_time, due_string, recurrence, ...part })
   }
   const sat = addDays(today, (6 - weekday(today) + 7) % 7 || 7)
   const mon = addDays(today, (1 - weekday(today) + 7) % 7 || 7)
@@ -165,8 +169,9 @@ export function DuePanel({ value, onChange, close }: { value: DueValue; onChange
         </div>
       )}
       <div className="due-shortcuts">
+        {/* A repeating task moves just this once; it still repeats. */}
         {shortcuts.map(([label, d]) => (
-          <button type="button" key={label} onClick={() => set({ ...NO_DUE, due_date: d, due_time: value.recurrence ? null : value.due_time })}>
+          <button type="button" key={label} onClick={() => set({ ...value, due_date: d })}>
             <span>{label}</span>
             <span className="muted small">{formatDue(d, null, today).label === label ? '' : formatDue(d, null, today).label}</span>
           </button>
@@ -182,20 +187,20 @@ export function DuePanel({ value, onChange, close }: { value: DueValue; onChange
           type="date"
           aria-label="Date"
           value={value.due_date ?? ''}
-          onChange={(e) => e.target.value && onChange({ ...value, due_date: e.target.value })}
+          onChange={(e) => e.target.value && change({ due_date: e.target.value })}
         />
         <input
           type="time"
           aria-label="Time"
           value={value.due_time ?? ''}
           disabled={!value.due_date}
-          onChange={(e) => onChange({ ...value, due_time: e.target.value || null })}
+          onChange={(e) => change({ due_time: e.target.value || null })}
         />
       </div>
       {value.recurrence && (
         <div className="muted small">
           Repeats {value.due_string || describeRecurrence(value.recurrence)}.{' '}
-          <button type="button" className="link" onClick={() => onChange({ ...value, recurrence: null, due_string: null })}>
+          <button type="button" className="link" onClick={() => change({ recurrence: null, due_string: null })}>
             Stop repeating
           </button>
         </div>
