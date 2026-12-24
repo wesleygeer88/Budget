@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DateInput } from '../../../core/DateInput'
 import { Dialog } from '../../../core/Dialog'
 import type { Routine } from '../lib/model'
 import { useRoutines } from '../lib/store'
@@ -44,18 +45,17 @@ export function BreakDialog({ routine, onClose }: { routine?: Routine; onClose()
       <div className="rt-field-row">
         <label className="rt-field">
           <span>First day off</span>
-          <input
-            type="date"
+          <DateInput
             value={from}
-            onChange={(e) => {
-              setFrom(e.target.value)
-              if (e.target.value && to < e.target.value) setTo(e.target.value)
+            onChange={(d) => {
+              setFrom(d)
+              if (d && to < d) setTo(d)
             }}
           />
         </label>
         <label className="rt-field">
           <span>Last day off</span>
-          <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
+          <DateInput value={to} min={from} onChange={setTo} />
         </label>
       </div>
       <div className="rt-quick">

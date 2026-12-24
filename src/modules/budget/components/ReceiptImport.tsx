@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { DateInput } from '../../../core/DateInput'
 import { useBudget } from '../lib/store'
 import { defaultWho } from '../lib/who'
 import { isPdf, prepareReceipt, readReceipt, splitTotal, type ReceiptRead } from '../import/receipt'
@@ -170,10 +171,13 @@ export function ReceiptImport({ onDone }: { onDone?: (msg: string) => void }) {
               </label>
               <label>
                 <span>Date</span>
-                <input type="date" value={date} onChange={(e) => {
-                  setDate(e.target.value)
-                  void checkDuplicate(e.target.value, value)
-                }} />
+                <DateInput
+                  value={date}
+                  onChange={(d) => {
+                    setDate(d)
+                    void checkDuplicate(d, value)
+                  }}
+                />
               </label>
               <label>
                 <span>Total paid</span>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { activeMonths } from '../lib/calc'
 import { toCsv } from '../lib/csv'
 import { money, monthLabel, today } from '../lib/format'
@@ -144,7 +144,15 @@ export function TransactionsPage() {
       ) : (
         <>
           <p className="found" role="status">
-            {total.count === 0 ? 'Nothing found.' : `${total.count} ${total.count === 1 ? 'transaction' : 'transactions'}`}
+            {total.count > 0 ? (
+              `${total.count} ${total.count === 1 ? 'transaction' : 'transactions'}`
+            ) : asked ? (
+              'Nothing found.'
+            ) : (
+              <>
+                No transactions yet. Add what you spend on <Link to="/budget/month">Month</Link>, or <Link to="/budget/import">import</Link> a statement from your bank.
+              </>
+            )}
             {(total.spent !== 0 || (total.count > 0 && total.income === 0)) && (
               <>
                 {' · '}

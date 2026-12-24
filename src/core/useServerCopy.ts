@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { useToast } from './feedback'
-import { api, countSaving, Unreachable } from './server'
+import { api, countSaving, Stumbled, Unreachable } from './server'
 
 interface Change {
   method: string
@@ -25,6 +25,8 @@ export interface ServerCopy<T> {
 
 const CHECK_EVERY = 15_000
 const RETRY_EVERY = 5_000
+/** How often one change is sent when the server keeps stumbling over it, before saying it couldn't be saved. */
+const TRIES = 4
 
 /**
  * A section's data, kept in memory and in step with the server. Changes show here at once and go to the server in
@@ -86,6 +88,7 @@ export function useServerCopy<T extends { version: number }>(base: string, empty
   const flush = useCallback(async () => {
     if (sending.current || !waiting.current.length) return
     sending.current = true
+    let tries = 1
     while (waiting.current.length) {
       const c = waiting.current[0]
       try {
@@ -94,9 +97,14 @@ export function useServerCopy<T extends { version: number }>(base: string, empty
         else if (c.reload || typeof r.version === 'number') stale.current = true
       } catch (e) {
         if (e instanceof Unreachable) break
+        if (e instanceof Stumbled && tries < TRIES) {
+          await new Promise((again) => setTimeout(again, tries++ * 1000))
+          continue
+        }
         stale.current = true
         toast(`Couldn't save: ${(e as Error).message}`, { bad: true })
       }
+      tries = 1
       waiting.current = waiting.current.slice(1)
       writeWaiting(key, waiting.current)
     }

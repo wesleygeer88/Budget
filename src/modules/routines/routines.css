@@ -324,3 +324,26 @@ button.rt-done:active { transform: scale(0.97); }
   .rt-week { overflow-x: auto; grid-template-columns: 48px repeat(7, minmax(96px, 1fr)); }
   .rt-week-corner, .rt-week-label, .rt-week-hours { position: sticky; left: 0; z-index: 3; background: var(--surface); border-right: 1px solid var(--border); }
 }
+
+/* A phone held sideways: the time on the left, everything else beside it. */
+@media (max-height: 520px) and (min-width: 560px) {
+  .rt-player { padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  .rt-player-head { padding-top: calc(4px + env(safe-area-inset-top)); padding-bottom: 4px; }
+  .rt-stage {
+    display: grid; grid-template: 1fr repeat(5, auto) 1fr / auto minmax(0, 420px); align-content: center; justify-content: center; justify-items: start; gap: 8px 28px;
+    min-height: calc(100% - 40px); padding: 8px 16px;
+  }
+  .rt-ring { grid-area: 1 / 1 / -1; align-self: center; width: min(58vh, 220px); }
+  .rt-step-name { grid-area: 2 / 2; }
+  .rt-step-notes { grid-area: 3 / 2; }
+  button.rt-done { grid-area: 4 / 2; }
+  .rt-controls { grid-area: 5 / 2; }
+  .rt-pace { grid-area: 6 / 2; }
+  .rt-step-emoji { font-size: 34px; }
+  .rt-time { font-size: 38px; }
+  .rt-step-name { font-size: 22px; text-align: left; }
+  .rt-step-notes { text-align: left; }
+  button.rt-done { padding: 10px 40px; margin: 0; }
+  .rt-controls { justify-content: flex-start; }
+}
+@media print { .rt-player, .rt-mini { display: none; } }

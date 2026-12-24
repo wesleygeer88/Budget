@@ -249,6 +249,8 @@ export function withoutDeleted(all: Rows): Rows {
   const by = (rows: Row[]) => new Map(rows.map((r) => [r.id, r]))
   const [places, items, contacts] = [by(all.places), by(all.items), by(all.contacts)]
   const live = (rows: Map<string, Row>, id: unknown) => (typeof id === 'string' && rows.get(id)?.deleted_at === null ? id : null)
+  /** The name of something that was deleted since, so an old repair still says who did it and on what. */
+  const was = (rows: Map<string, Row>, id: unknown) => (typeof id === 'string' && rows.get(id)?.deleted_at ? rows.get(id)!.name : null)
   /** The place, or the nearest one around it that's still there. */
   const placeOf = (id: unknown): string | null => {
     let at = typeof id === 'string' ? places.get(id) : undefined
@@ -275,7 +277,14 @@ export function withoutDeleted(all: Rows): Rows {
       .map((f) => ({ ...f, place_id: placeOf(f.place_id) })),
     maintenance: here(all.maintenance).map((m) => ({ ...m, item_id: live(items, m.item_id), place_id: placeOf(m.place_id) })),
     contacts: here(all.contacts),
-    jobs: here(all.jobs).map((j) => ({ ...j, item_id: live(items, j.item_id), place_id: placeOf(j.place_id), contact_id: live(contacts, j.contact_id) })),
+    jobs: here(all.jobs).map((j) => ({
+      ...j,
+      item_id: live(items, j.item_id),
+      place_id: placeOf(j.place_id),
+      contact_id: live(contacts, j.contact_id),
+      item_was: was(items, j.item_id),
+      contact_was: was(contacts, j.contact_id),
+    })),
     providers: here(all.providers),
   }
 }

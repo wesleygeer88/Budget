@@ -20,7 +20,8 @@ tests, Help, What's new and notes; merge when both checks are green.
 - [x] Search over the whole app (Ctrl+K), Android's Back button, shortcuts on the app's icon
 - [x] Routines: days off, steps that start by themselves, sounds, changing it while it plays, earlier reminders, longer stats
 - [x] Tasks: daily and weekly goals, reminders for tasks with a time
-- [ ] Second round of situations
+- [x] Second round of situations: 58 more, and the bugs they found
+- [ ] The missing features the second round found (`e2e/situations/not-yet.ts`)
 - [ ] Morning summary for W: what's new, what was fixed, how the situations went, what needs W
 
 ## Choices made (nobody to ask at night)
@@ -30,6 +31,8 @@ tests, Help, What's new and notes; merge when both checks are green.
 - Search (Ctrl+K) replaces the search box Tasks had, so there's one place to look. Transactions come after names that fit,
   and Help comes last.
 - Ctrl+K with a window open closes that window first, and asks when something was typed in it.
+- After an update, the open app says so and waits for you to press Reload, instead of reloading by itself while you type.
+- Dates can be from 1950 to 2099.
 
 **Budget**
 - Month opens on the current month when it or the month before has anything in it; otherwise on the latest month that does.
@@ -39,12 +42,14 @@ tests, Help, What's new and notes; merge when both checks are green.
 - Moving money between banks is its own record, not two fake purchases: it doesn't count as spending anywhere. Moving money
   into a goal doesn't lower what the goal gets each month. A split is one transaction per category.
 - Banks may still go below zero when money is moved out of them; the window shows it in red first.
+- Getting started goes away for good once there are amounts, some pay and a purchase.
 - The average in History leaves out the month that isn't over yet, and months without any spending.
 - "Who" is whoever is signed in; when that can't be told from the names in Setup, the last choice on that device.
 - Restore and Start over download the old budget first instead of only asking.
 
 **Tasks**
 - Finishing a repeating task late moves it to the next date after today (Todoist's rule), and its sub-tasks open up again.
+- A date typed for a repeating task moves just that one; a schedule typed ("every fri") replaces the old one.
 - "chapter 3/4" in the middle of a sentence is not a date.
 - Deleted tasks and projects go to Recently deleted instead of being erased.
 - Clicking a task opens it; Ctrl/⌘ or Shift + click selects. Phones have the Select tasks button for that.

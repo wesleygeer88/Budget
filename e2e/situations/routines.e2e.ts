@@ -486,3 +486,122 @@ situation('R32', "A routine that is Ann's shows Ann's streak, whoever looks at i
   await expect(page.locator('.rt-routine-stats')).toContainText('🔥 3')
   await expect(page.getByRole('button', { name: 'Take a break' })).toHaveCount(0)
 })
+
+// ---- the second round ----
+
+const routineRow = (page: Page, name: string) => page.locator('.rt-row').filter({ hasText: name })
+const more = async (page: Page, name: string, item: string | RegExp) => {
+  await routineRow(page, name).getByRole('button', { name: `More for ${name}` }).click()
+  await page.getByRole('button', { name: item }).click()
+}
+
+situation('R33', 'Did the routine without the app: mark it done, and the streak goes on', 'both', async ({ page, app }) => {
+  const r = await routine(app, 'Evening walk', [['Shoes', 60], ['Walk', 1200]], { start_time: '00:01' })
+  for (let i = 1; i <= 3; i++) await ran(app, r, day(-i))
+  await page.goto('/routines')
+  await more(page, 'Evening walk', 'Mark as done')
+  await expect(routineRow(page, 'Evening walk')).toContainText('✓ Done')
+  await expect.poll(async () => (await saved(app)).runs[0]).toMatchObject({ local_date: day(), status: 'done', steps_done: 2, steps_total: 2 })
+  await page.goto(`/routines/r/${r.id}`)
+  await expect(page.locator('.rt-routine-stats')).toContainText('🔥 4')
+  // It says nothing about how long the steps take.
+  await expect(page.locator('.rt-avg')).toHaveCount(2)
+  await expect(page.locator('.rt-avg').first()).toHaveText('avg 1m')
+})
+
+situation('R34', 'Coat before shoes: put the steps in another order with a finger', 'phone', async ({ page, app }) => {
+  const r = await routine(app, 'Leave the house', [['Shoes', 60], ['Coat', 30], ['Keys', 15]])
+  await page.goto(`/routines/r/${r.id}`)
+  const steps = page.locator('.rt-step')
+  const [a, b] = [(await steps.nth(1).boundingBox())!, (await steps.nth(0).boundingBox())!]
+  const touch = await page.context().newCDPSession(page)
+  const x = Math.round(a.x + 30)
+  const at = (y: number) => [{ x, y: Math.round(y) }]
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(a.y + a.height / 2) })
+  await page.waitForTimeout(600)
+  for (let i = 1; i <= 8; i++) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(a.y + a.height / 2 + ((b.y + 4 - a.y - a.height / 2) * i) / 8) })
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect.poll(async () => (await saved(app)).steps.map((s) => s.name)).toEqual(['Coat', 'Shoes', 'Keys'])
+})
+
+situation('R35', 'Put the pool routine away for the winter, and bring it back', 'both', async ({ page, app }) => {
+  const r = await routine(app, 'Pool care', [['Skim', 300]])
+  await page.goto(`/routines/r/${r.id}`)
+  await page.getByRole('button', { name: 'Archive', exact: true }).click()
+  await page.goto('/routines')
+  await expect(page.getByRole('main')).not.toContainText('Pool care')
+  await page.goto('/routines/all')
+  await page.getByRole('main').getByText('Archived').first().click()
+  await page.getByRole('link', { name: /Pool care/ }).click()
+  await page.getByRole('button', { name: 'Unarchive' }).click()
+  await page.goto('/routines')
+  await expect(routineRow(page, 'Pool care')).toBeVisible()
+})
+
+situation('R36', 'Pressed Start on the wrong routine and saved it: delete that run, and Undo', 'both', async ({ page, app }) => {
+  const r = await routine(app, 'Yard work', [['Mow', 1800]])
+  for (let i = 0; i < 3; i++) await ran(app, r, day(-i))
+  await page.goto(`/routines/r/${r.id}`)
+  const streak = page.locator('.rt-routine-stats .card').first()
+  await expect(streak).toContainText('🔥 3')
+  await page.locator('.rt-run').first().click()
+  await page.getByRole('button', { name: 'Delete this run' }).click()
+  await expect(streak).toContainText('🔥 2')
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click()
+  await expect(streak).toContainText('🔥 3')
+  await expect.poll(async () => (await saved(app)).runs.length).toBe(3)
+})
+
+situation('R37', 'Midnight passes with the app open: the routines are ready for the new day', 'both', async ({ page, app }) => {
+  const r = await routine(app, 'Morning', [['Make bed', 60]], { start_time: '07:00' })
+  await ran(app, r, day())
+  await page.clock.install({ time: new Date(`${day()}T23:58:00`) })
+  await page.goto('/routines')
+  await expect(routineRow(page, 'Morning')).toContainText('✓ Done')
+  await page.clock.runFor(5 * 60_000)
+  await expect(routineRow(page, 'Morning')).toContainText('Later')
+})
+
+situation('R38', 'Ann already locked up tonight: Will sees that before starting it too', 'both', async ({ page, app }) => {
+  await app.people()
+  const r = await routine(app, 'Close the house', [['Lock the doors', 60], ['Lights', 60]], { start_time: '00:01' })
+  await ran(app, r, day(), 60, ANN)
+  await page.goto('/routines')
+  await expect(routineRow(page, 'Close the house')).toContainText(/Ann did (it|this) at/)
+})
+
+situation('R39', 'Two more minutes, please: the finish time moves along', 'both', async ({ page, app }) => {
+  await page.clock.install({ time: new Date(`${day()}T07:00:00`) })
+  await routine(app, 'Morning', [['Stretch', 300], ['Shower', 600]])
+  await page.goto('/routines')
+  await start(page)
+  await expect(player(page)).toContainText('finish around 7:15 AM')
+  await player(page).getByRole('button', { name: '+1 min' }).click()
+  await player(page).getByRole('button', { name: '+1 min' }).click()
+  await expect(player(page)).toContainText('finish around 7:17 AM')
+  await expect(player(page)).toContainText('of 7m')
+})
+
+situation('R40', 'The phone turned sideways in the middle of a routine: the time and the buttons still fit', 'phone', async ({ page, app }) => {
+  await routine(app, 'Yoga', [['Child pose', 120], ['Down dog', 120], ['Rest', 300]])
+  await page.goto('/routines')
+  await start(page)
+  await page.setViewportSize({ width: 860, height: 390 })
+  for (const x of [player(page).locator('.rt-time'), stepName(page), player(page).getByRole('button', { name: '✓ Done' }), player(page).getByRole('button', { name: /Pause/ })]) await expect(x).toBeInViewport({ ratio: 0.99 })
+  await done(page)
+  await expect(stepName(page)).toHaveText('Down dog')
+})
+
+situation('R41', 'A step with a whole recipe in its notes, and a link', 'both', async ({ page, app }) => {
+  const recipe = 'Two scoops per bottle\nWater to the 4 oz line\nWarm it, not hot\nhttps://example.com/bottles\n' + Array.from({ length: 12 }, (_, i) => `Line ${i + 1} of the notes`).join('\n')
+  await routine(app, 'Feed the baby', [['Make a bottle', 300, recipe], ['Burp', 120]])
+  await page.goto('/routines')
+  await start(page)
+  await expect(player(page).locator('.rt-step-notes')).toContainText('Water to the 4 oz line')
+  await expect(player(page).getByRole('link', { name: /example.com/ })).toHaveAttribute('href', 'https://example.com/bottles')
+  // All of it can be read, and Done can still be reached.
+  await player(page).getByText('Line 12 of the notes').scrollIntoViewIfNeeded()
+  await expect(player(page).getByText('Line 12 of the notes')).toBeInViewport()
+  await done(page)
+  await expect(stepName(page)).toHaveText('Burp')
+})

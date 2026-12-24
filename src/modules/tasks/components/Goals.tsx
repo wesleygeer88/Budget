@@ -51,28 +51,35 @@ export function Goals() {
   const kinds = known.slice(0, 6)
   if ([...totals.keys()].some((id) => !kinds.some((k) => k.id === id))) kinds.push({ id: 'other', name: 'Other', color: 'var(--other)' })
 
+  /** With nothing finished lately there's nothing to draw. */
+  const drawn = p.weeks.some((w) => w.n > 0)
+
   return (
     <section className="goals card" aria-label="Goals">
       <div className="goal-cols">
         <div>
           <Meter title="Today" n={p.today} goal={settings.daily_goal} streak={p.dayStreak} unit="day" />
-          <Bars
-            title="Last 7 days"
-            spans={p.days}
-            goal={settings.daily_goal}
-            kinds={kinds}
-            name={(d) => (d === today ? ['Today', `Today, ${shortDay(d)}`] : [WEEKDAY_NAMES[weekday(d)].slice(0, 3), longDay(d)])}
-          />
+          {drawn && (
+            <Bars
+              title="Last 7 days"
+              spans={p.days}
+              goal={settings.daily_goal}
+              kinds={kinds}
+              name={(d) => (d === today ? ['Today', `Today, ${shortDay(d)}`] : [WEEKDAY_NAMES[weekday(d)].slice(0, 3), longDay(d)])}
+            />
+          )}
         </div>
         <div>
           <Meter title="This week" n={p.week} goal={settings.weekly_goal} streak={p.weekStreak} unit="week" />
-          <Bars
-            title="Last 4 weeks"
-            spans={p.weeks}
-            goal={settings.weekly_goal}
-            kinds={kinds}
-            name={(d, last) => (last ? ['This week', 'This week'] : [shortDay(d), `${shortDay(d)} to ${shortDay(addDays(d, 6))}`])}
-          />
+          {drawn && (
+            <Bars
+              title="Last 4 weeks"
+              spans={p.weeks}
+              goal={settings.weekly_goal}
+              kinds={kinds}
+              name={(d, last) => (last ? ['This week', 'This week'] : [shortDay(d), `${shortDay(d)} to ${shortDay(addDays(d, 6))}`])}
+            />
+          )}
         </div>
       </div>
       <footer>

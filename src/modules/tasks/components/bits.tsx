@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DateInput } from '../../../core/DateInput'
 import { describeRecurrence, formatDate, formatDue, parseDue, addDays, weekday, type Due } from '../lib/dates'
 import { colorHex, type Priority, type Task } from '../lib/model'
 import { useTasks } from '../lib/store'
@@ -18,6 +19,17 @@ export function Dot({ color }: { color: string }) {
   return <span className="dot" style={{ background: colorHex(color) }} aria-hidden />
 }
 
+/** The last time a task was checked off, and where. */
+let lastCheck = { at: -Infinity, x: 0, y: 0 }
+/** Its row goes away and the next one takes its place, so the second half of a double tap would check that one off too. */
+function halfOfDoubleTap(e: MouseEvent) {
+  const { at, x, y } = lastCheck
+  // Pressed with the keyboard, it isn't anywhere.
+  if (e.detail && e.timeStamp - at < 300 && Math.hypot(e.clientX - x, e.clientY - y) < 32) return true
+  lastCheck = { at: e.timeStamp, x: e.clientX, y: e.clientY }
+  return false
+}
+
 /** The round check box. Shift + click checks a repeating task off forever. */
 export function CheckCircle({ task, onToggle }: { task: Task; onToggle: (forever: boolean) => void }) {
   return (
@@ -28,7 +40,7 @@ export function CheckCircle({ task, onToggle }: { task: Task; onToggle: (forever
       title={task.completed_at ? 'Mark not done' : 'Complete'}
       onClick={(e) => {
         e.stopPropagation()
-        onToggle(e.shiftKey && !!task.recurrence)
+        if (!halfOfDoubleTap(e.nativeEvent)) onToggle(e.shiftKey && !!task.recurrence)
       }}
     >
       <svg viewBox="0 0 16 16" aria-hidden>
@@ -122,6 +134,8 @@ export function DuePanel({ value, onChange, close, several, dayOnly }: { value: 
   const [text, setText] = useState(value.due_string ?? '')
   const typed = text.trim() ? parseDue(text, today) : null
   const parsed = dayOnly && (typed?.recurrence || typed?.time) ? null : typed
+  /** Just a day typed for a task that repeats moves it this once, like the buttons below do. */
+  const once = !!parsed && !parsed.recurrence && !!value.recurrence
   const set = ({ due_date, due_time, due_string, recurrence }: DueValue) => {
     onChange({ due_date, due_time, due_string, recurrence })
     close()
@@ -148,7 +162,7 @@ export function DuePanel({ value, onChange, close, several, dayOnly }: { value: 
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault()
-            if (parsed) set(dueFrom(parsed))
+            if (parsed) set(once ? { ...value, due_date: parsed.date, due_time: parsed.time ?? value.due_time } : dueFrom(parsed))
           }
         }}
       />
@@ -158,6 +172,7 @@ export function DuePanel({ value, onChange, close, several, dayOnly }: { value: 
             <>
               {formatDue(parsed.date, parsed.time, today).label}
               {parsed.recurrence && <span className="muted"> · {describeRecurrence(parsed.recurrence)}</span>}
+              {once && <span className="muted"> · then still {value.due_string || describeRecurrence(value.recurrence!)}</span>}
             </>
           ) : (
             "Didn't catch a date"
@@ -179,12 +194,7 @@ export function DuePanel({ value, onChange, close, several, dayOnly }: { value: 
         )}
       </div>
       <div className="due-manual">
-        <input
-          type="date"
-          aria-label="Date"
-          value={value.due_date ?? ''}
-          onChange={(e) => e.target.value && change({ due_date: e.target.value })}
-        />
+        <DateInput aria-label="Date" value={value.due_date ?? ''} onChange={(d) => d && change({ due_date: d })} />
         {!several && !dayOnly && (
           <input
             type="time"

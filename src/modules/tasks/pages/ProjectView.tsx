@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useConfirm, usePrompt } from '../../../core/feedback'
+import { hasMouse } from '../../../core/drag'
 import { NotFound } from '../../../core/NotFound'
 import { Popover } from '../../../core/Popover'
 import { bySort, groupTasks } from '../lib/arrange'
@@ -82,7 +83,7 @@ export function ProjectView({ inbox }: { inbox?: boolean }) {
         nothing
           ? {
               title: inbox ? 'Your Inbox is clear' : 'No tasks yet',
-              hint: inbox ? 'Anything you add without a project lands here. Press Q to add a task from anywhere.' : undefined,
+              hint: inbox ? `Anything you add without a project lands here. Press ${hasMouse() ? 'Q' : '+'} to add a task from anywhere.` : undefined,
             }
           : null
       }

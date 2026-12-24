@@ -84,6 +84,9 @@ export interface Job {
   item_id: string | null
   place_id: string | null
   contact_id: string | null
+  /** The name of the thing or the contact, when it was deleted since. */
+  item_was?: string | null
+  contact_was?: string | null
   started_on: string | null
   done_on: string | null
   budget_cents: number | null

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { addDays } from '../../../core/days'
 import { useToast } from '../../../core/feedback'
 import { useAsked } from '../../../core/useAsked'
 import { useBudget, useMonthTxns } from '../lib/store'
@@ -12,6 +13,7 @@ import { Card, CategorySelect, Meter, Signed, Stat, catName } from '../component
 import { MoveDialog } from '../components/MoveDialog'
 import { TxnDialog } from '../components/TxnDialog'
 import { MoveRow, TxnRow } from '../components/TxnRows'
+import { GettingStarted, useGettingStarted } from '../components/GettingStarted'
 import { ImportDialog } from '../components/ImportDialog'
 import { LogButton } from '../components/LogButton'
 
@@ -29,7 +31,8 @@ export function MonthPage() {
   const [usual] = useState(() => monthToOpen(data))
   const [month, setMonth] = useMonth(usual)
   const monthTxns = useMonthTxns(month)
-  const [adding, setAdding] = useState(false)
+  /** What's being added: something bought, or last month's pay. */
+  const [adding, setAdding] = useState<'purchase' | 'pay' | null>(null)
   const [editing, setEditing] = useState<Txn | null>(null)
   /** Moving money: a move to change, or a new one. */
   const [moving, setMoving] = useState<Move | 'new' | null>(null)
@@ -51,7 +54,7 @@ export function MonthPage() {
       { replace: true },
     )
   // Links from Search: a new transaction, or one of this month's.
-  useAsked('add', () => setAdding(true))
+  useAsked('add', () => setAdding('purchase'))
   useAsked(
     't',
     (id) => {
@@ -102,7 +105,11 @@ export function MonthPage() {
         (pickedCat.kind === 'fixed' ? ` A fixed bill with none counts as paid at its usual ${money(pickedCat.amount ?? 0)}.` : '')
       : 'Nothing yet. Add a transaction, or import a statement.'
 
+  const { needed: starting } = useGettingStarted()
   const semiSpent = s.semi.reduce((a, l) => a + l.actual, 0)
+  const lastMonth = monthLabel(prevMonth(month), { month: 'long' })
+  const thisMonth = monthLabel(month, { month: 'long' })
+  const defaultBank = data.categories.find((c) => c.isDefault && !c.archived)?.name ?? 'your default bank'
   const closed = data.closes.find((c) => c.month === month)
   /** Something saved in another month isn't in the list on the screen, so say where it went. */
   const sayWhere = (t: Txn) => {
@@ -126,7 +133,7 @@ export function MonthPage() {
           <button className="import-btn" onClick={() => setImporting(true)}>
             Import
           </button>
-          <button className="primary add-txn" onClick={() => setAdding(true)}>
+          <button className="primary add-txn" onClick={() => setAdding('purchase')}>
             + Add transaction
           </button>
         </div>
@@ -139,6 +146,8 @@ export function MonthPage() {
         </p>
       )}
 
+      {starting && <GettingStarted lastMonth={lastMonth} onPay={() => setAdding('pay')} onPurchase={() => setAdding('purchase')} />}
+
       <div className="stats">
         <Stat label={`Income (from ${monthLabel(prevMonth(month), { month: 'short' })})`} value={s.income} />
         <Stat label="Fixed bills" value={s.fixedTotal} />
@@ -146,6 +155,13 @@ export function MonthPage() {
         <Stat label="Goals" value={s.goalsTotal} />
         <Stat label="Left to split into banks" value={s.leftover} tone={s.leftover < 0 ? 'bad' : 'good'} />
       </div>
+      {s.leftover < 0 && !starting && month >= data.settings.startMonth && (
+        <p className="short-note">
+          {s.income
+            ? `The bills, everyday budget and goals for ${thisMonth} come to ${money(-s.leftover)} more than the income from ${lastMonth}. That comes out of ${defaultBank}.`
+            : `There's no income in ${lastMonth} yet, and that's what ${thisMonth} is paid from. Until it's added, all of ${thisMonth} comes out of ${defaultBank}.`}
+        </p>
+      )}
 
       {uncategorized.length > 0 && (
         <Card title={`${uncategorized.length} ${uncategorized.length === 1 ? 'needs' : 'need'} a category`} className="attention">
@@ -319,11 +335,12 @@ export function MonthPage() {
         )}
       </Card>
 
-      <button className="fab" onClick={() => setAdding(true)} aria-label="Add transaction">
+      <button className="fab" onClick={() => setAdding('purchase')} aria-label="Add transaction">
         +
       </button>
       {importing && <ImportDialog onClose={() => setImporting(false)} />}
-      {adding && <TxnDialog onClose={() => setAdding(false)} onSaved={sayWhere} defaultDate={month === currentMonth() ? undefined : `${month}-01`} />}
+      {adding === 'purchase' && <TxnDialog onClose={() => setAdding(null)} onSaved={sayWhere} defaultDate={month === currentMonth() ? undefined : `${month}-01`} />}
+      {adding === 'pay' && <TxnDialog defaultKind="income" onClose={() => setAdding(null)} onSaved={sayWhere} defaultDate={addDays(`${month}-01`, -1)} />}
       {editing && <TxnDialog txn={editing} onClose={() => setEditing(null)} onSaved={sayWhere} />}
       {moving && <MoveDialog move={moving === 'new' ? undefined : moving} defaultDate={logDate} onClose={() => setMoving(null)} />}
     </div>

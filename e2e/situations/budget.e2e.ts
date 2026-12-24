@@ -1,4 +1,5 @@
-import { comeBack, day, drag, expect, month, monthName, situation, type Page } from '../app'
+import { readFileSync } from 'node:fs'
+import { comeBack, day, drag, expect, month, monthName, situation, type App, type Page } from '../app'
 import { book, pay, thisMonth, txn } from './book'
 
 const card = (page: Page, title: string | RegExp) => page.locator('section.card').filter({ has: page.getByRole('heading', { name: title }) })
@@ -658,4 +659,238 @@ situation('B49', 'Long-press the app on the phone and pick Add transaction', 'ph
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.goto(shortcuts.find((s) => s.name === 'Add task')!.url)
   await expect(page.getByRole('dialog', { name: 'Quick add' })).toBeVisible()
+})
+
+// ---- the second round ----
+
+const dialog = (page: Page, name = 'Add transaction') => page.getByRole('dialog', { name })
+const saved = async (app: App) => (await app.send('get', '/budget/export')) as unknown as { txns: Record<string, unknown>[]; closes: Record<string, unknown>[]; categories: Record<string, unknown>[] }
+const stat = (page: Page, label: string | RegExp) => page.locator('.stat').filter({ hasText: label }).locator('.stat-value')
+
+situation('B50', 'The very first time: an empty budget says how to begin', 'both', async ({ page, app }) => {
+  await page.goto('/budget')
+  const begin = card(page, 'Getting started')
+  await expect(begin.getByRole('listitem')).toHaveCount(3)
+  // First the amounts,
+  await begin.getByRole('link', { name: 'Setup' }).click()
+  const amount = card(page, 'Fixed bills').getByLabel(/: monthly$/).first()
+  await amount.fill('1500')
+  await amount.blur()
+  await page.goBack()
+  await expect(begin.locator('li.done')).toHaveCount(1)
+  // then last month's pay,
+  await begin.getByRole('button', { name: /pay/ }).click()
+  await expect(dialog(page).getByRole('button', { name: 'Income' })).toHaveAttribute('aria-pressed', 'true')
+  await dialog(page).getByPlaceholder('$0.00').fill('5000')
+  await dialog(page).getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(stat(page, /^Income/)).toHaveText('$5,000.00')
+  // and what was spent. After that it's not needed any more.
+  await begin.getByRole('button', { name: 'Add a purchase' }).click()
+  await dialog(page).getByPlaceholder('$0.00').fill('12')
+  await dialog(page).getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(begin).toHaveCount(0)
+  expect((await saved(app)).txns).toHaveLength(2)
+})
+
+situation('B51', 'Imported the wrong file: take the whole import back at once', 'both', async ({ page, app }) => {
+  await app.budget(book())
+  await page.goto('/budget/import')
+  const d = us(thisMonth())
+  await csv(page, 'wrong-account.csv', `Date,Description,Amount\n${d},SOMEONE ELSES STORE,-54.20\n${d},AND ANOTHER,-20.00\n${d},A THIRD,-5.00\n`)
+  await page.getByRole('button', { name: 'Import 3 transactions' }).click()
+  await expect.poll(async () => (await saved(app)).txns.length).toBe(8)
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(async () => (await saved(app)).txns.length).toBe(5)
+  await openMonth(page)
+  await expect(list(page)).toContainText('Nothing yet')
+})
+
+situation('B52', 'A bank file with money out and money in side by side, and dates like 1/5/27', 'computer', async ({ page, app }) => {
+  await app.budget(book())
+  await page.goto('/budget/import')
+  const [y, m, d] = thisMonth().split('-').map(Number)
+  const short = `${m}/${d}/${y % 100}`
+  await csv(page, 'bank.csv', `Account,Posted Date,Check,Description,Debit,Credit,Balance\n1234,${short},,"TRADER, JOE #55",45.10,,"1,000.00"\n1234,${short},,PAYROLL MADE UP CO,,"2,000.00","3,000.00"\n`)
+  const rows = page.locator('.txn-list.review li')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.nth(0)).toContainText('$45.10')
+  await expect(rows.nth(1)).toContainText('+$2,000.00')
+  await page.getByRole('button', { name: 'Import 2 transactions' }).click()
+  await expect.poll(async () => (await saved(app)).txns.slice(-2).map((t) => [t.date, t.kind, t.amount]).sort()).toEqual([
+    [thisMonth(), 'expense', 45.1],
+    [thisMonth(), 'income', 2000],
+  ])
+})
+
+situation('B53', 'Ann already added dinner: adding it again points at the one that is there', 'both', async ({ page, app }) => {
+  await app.budget(book({ txns: [txn(thisMonth(), 62.4, "Luigi's", 's-gro', { who: 'Ann' })] }))
+  await openMonth(page)
+  await addButton(page).click()
+  const box = dialog(page)
+  await box.getByPlaceholder('$0.00').fill('62.40')
+  await expect(box).toContainText(/already .*Luigi's.*Ann/i)
+  // It can still be another one.
+  await box.getByPlaceholder(/What was it/).fill('Birthday present')
+  await box.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(list(page)).toContainText('Birthday present')
+})
+
+situation('B54', 'Type "cor" and pick Corner Market, with its category, from what was bought before', 'both', async ({ page, app }) => {
+  await app.budget(book())
+  await openMonth(page)
+  await addButton(page).click()
+  const box = dialog(page)
+  await box.getByPlaceholder('$0.00').fill('12')
+  await box.getByPlaceholder(/What was it/).pressSequentially('cor')
+  await box.getByRole('listbox').getByRole('option', { name: /Corner Market/ }).click()
+  await expect(box.getByPlaceholder(/What was it/)).toHaveValue('Corner Market')
+  await expect(box.locator('select').first()).toHaveValue('s-gro')
+  await box.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(line(page, 'Everyday spending', 'Groceries')).toContainText('$12.00 / $600.00')
+})
+
+situation('B55', 'In the store: right after adding it, see what is left for groceries', 'both', async ({ page, app }) => {
+  await app.budget(book())
+  await openMonth(page)
+  await add(page, '84.37', 'Costco', 'Groceries')
+  await expect(toast(page)).toContainText('$515.63 left')
+  await add(page, '530', 'Party', 'Groceries')
+  await expect(toast(page).last()).toContainText('$14.37 over')
+})
+
+situation('B56', 'A year typed as 0027 is refused, and one a year off says where it went', 'computer', async ({ page, app }) => {
+  await app.budget(book())
+  await openMonth(page)
+  await addButton(page).click()
+  const box = dialog(page)
+  await box.getByPlaceholder('$0.00').fill('20')
+  await box.getByLabel('Date').fill('0027-01-05')
+  await box.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(box).toBeVisible()
+  expect((await saved(app)).txns).toHaveLength(5)
+  const next = `${Number(day().slice(0, 4)) + 1}${day().slice(4).replace('02-29', '02-28')}`
+  await box.getByLabel('Date').fill(next)
+  await box.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(toast(page)).toContainText(monthName(next.slice(0, 7)))
+})
+
+situation('B57', 'The bills come to more than the pay: Month says so in words', 'both', async ({ page, app }) => {
+  await app.budget(book({ categories: [{ id: 'f-home', name: 'Mortgage', kind: 'fixed', amount: 6000 }] }))
+  await openMonth(page)
+  // 5,000 came in; 6,060 of bills, 920 a month for everyday things and 500 of tithing.
+  await expect(page.getByRole('main')).toContainText(/\$2,480\.00 more than/)
+})
+
+situation('B58', 'Eight lines from the same store need a category: pick it once and the rest can follow', 'both', async ({ page, app }) => {
+  const lines = Array.from({ length: 8 }, (_, i) => txn(thisMonth(), 10 + i, `KROGER #${100 + i} SPRINGFIELD`, undefined, { source: 'import' }))
+  await app.budget(book({ txns: [...lines, txn(thisMonth(), 30, 'SHELL OIL 5522', undefined, { source: 'import' })] }))
+  await openMonth(page)
+  const need = card(page, /needs? a category/)
+  await expect(need.getByRole('listitem')).toHaveCount(9)
+  await need.getByRole('listitem').filter({ hasText: 'KROGER' }).first().getByRole('combobox').selectOption({ label: 'Groceries' })
+  await page.getByRole('button', { name: /other 7/ }).click()
+  await expect(need.getByRole('listitem')).toHaveCount(1)
+  await expect(line(page, 'Everyday spending', 'Groceries')).toContainText('$108.00 / $600.00')
+  await expect.poll(async () => (await saved(app)).txns.filter((t) => t.categoryId === 's-gro' && String(t.description).startsWith('KROGER')).length).toBe(8)
+})
+
+situation('B59', "New Year: December's pay pays for January, and both years are in History", 'both', async ({ page, app }) => {
+  const y = Number(day().slice(0, 4)) + 1
+  await page.clock.install({ time: new Date(`${y}-01-02T09:00:00`) })
+  const b = book()
+  await app.budget({ ...b, settings: { ...b.settings, startMonth: `${y - 1}-11` }, txns: [pay(`${y - 1}-12-15`, 4000), txn(`${y - 1}-12-20`, 75, 'Gifts', 's-gro'), txn(`${y}-01-01`, 30, 'Brunch', 's-gro')] })
+  await openMonth(page)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`January ${y}`)
+  await expect(stat(page, /^Income/)).toHaveText('$4,000.00')
+  await page.goto('/budget/history')
+  const groceries = page.getByRole('row').filter({ hasText: 'Groceries' })
+  await expect(groceries).toContainText('$30')
+  await page.getByLabel('Year').selectOption(String(y - 1))
+  await expect(groceries).toContainText('$75')
+})
+
+situation('B60', 'Closed the month too early: add what was missing, and closing again has the right numbers', 'both', async ({ page, app }) => {
+  await app.budget(book())
+  await page.goto(`/budget/close?m=${month(-1)}`)
+  const needed = async () => dollars(await stat(page, 'Cash banks need').textContent())
+  const before = await needed()
+  await page.getByLabel(/^Checking/).fill('9000')
+  await page.getByRole('button', { name: /^Close / }).click()
+  await page.goto(`/budget/month?m=${month(-1)}`)
+  await add(page, '100', 'Forgotten receipt', 'Groceries')
+  await page.locator('.closed-note').getByRole('link', { name: 'Month end' }).click()
+  await expect.poll(needed).toBeCloseTo(before - 100, 2)
+  await expect(page.getByLabel(/^Checking/)).toHaveValue('9000')
+  await page.getByRole('button', { name: 'Update close' }).click()
+  await expect(toast(page)).toContainText('Saved')
+  expect((await saved(app)).closes).toHaveLength(1)
+})
+
+situation('B61', 'Back from an old backup: splits, moves, the order and the closes all return', 'computer', async ({ page, app }) => {
+  const half = { batchId: 'split-made-up' }
+  await app.budget(book({ txns: [{ ...txn(thisMonth(), 80, 'Costco', 's-gro'), ...half }, { ...txn(thisMonth(), 40, 'Costco', 's-fuel'), ...half }], closes: [{ month: month(-1), closedAt: `${day(-1)}T12:00:00.000Z`, balances: { 'a-chk': 9000 }, cardsOwed: 120 }] }))
+  await app.send('post', '/budget/moves', { id: 'move-1', date: thisMonth(), amount: 200, from: 'b-gen', to: 'b-vac', note: 'For the trip' })
+  await app.send('put', '/budget/categories/order', { ids: ['s-fuel', 's-gro'] })
+  const before = await app.send('get', '/budget/export')
+  await page.goto('/budget/setup')
+  const file = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download backup' }).click()
+  const path = await (await file).path()
+  app.clear()
+  await page.goto('/budget/setup')
+  await page.locator('input[type=file]').setInputFiles({ name: 'budget-backup.json', mimeType: 'application/json', buffer: readFileSync(path) })
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Replace' }).click()
+  await expect(toast(page)).toContainText('Done')
+  expect(await app.send('get', '/budget/export')).toEqual(before)
+})
+
+situation('B62', 'Ann closes last month while Will is adding a late purchase to it: both are kept, and Will is told', 'both', async ({ page, ann, app }) => {
+  await app.budget(book())
+  await Promise.all([page.goto(`/budget/month?m=${month(-1)}`), ann.goto(`/budget/close?m=${month(-1)}`)])
+  await addButton(page).click()
+  await dialog(page).getByPlaceholder('$0.00').fill('31')
+  await dialog(page).getByPlaceholder(/What was it/).fill('Late one')
+  await ann.getByRole('button', { name: /^Close / }).click()
+  await expect.poll(async () => (await saved(app)).closes.length).toBe(1)
+  await dialog(page).getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(page.locator('.closed-note')).toBeVisible()
+  const { txns, closes } = await saved(app)
+  expect([txns.some((t) => t.description === 'Late one'), closes.length]).toEqual([true, 1])
+})
+
+situation('B63', 'Adding Groceries a second time in Setup: it says there already is one', 'both', async ({ page, app }) => {
+  await app.budget(book())
+  await page.goto('/budget/setup')
+  const everyday = card(page, 'Everyday spending')
+  await everyday.getByRole('button', { name: '+ Add' }).click()
+  await everyday.getByLabel('Name').last().fill('groceries')
+  await expect(everyday).toContainText(/already.*Groceries/i)
+})
+
+situation('B64', 'Amounts the way people type them: 12.5, .5, 1,234 and $ 12', 'both', async ({ page, app }) => {
+  await app.budget(book())
+  await openMonth(page)
+  for (const [typed, shown] of [['12.5', '$12.50'], ['.5', '$0.50'], ['1,234', '$1,234.00'], ['$ 12', '$12.00']]) {
+    await add(page, typed, `Typed ${typed}`, 'General')
+    await expect(list(page).getByRole('listitem').filter({ hasText: `Typed ${typed}` })).toContainText(shown)
+  }
+})
+
+situation('B65', 'The internet bill came to $64.12 instead of $60: the row says so, and the difference comes out of General', 'both', async ({ page, app }) => {
+  await app.budget(book())
+  await openMonth(page)
+  const general = async () => dollars(await line(page, 'Savings banks this month', 'General').getByRole('cell').last().textContent())
+  const before = await general()
+  await add(page, '64.12', 'Internet bill', 'Internet')
+  await expect(line(page, 'Fixed bills', 'Internet')).toContainText('$64.12')
+  await expect(line(page, 'Fixed bills', 'Internet')).toContainText(/[−-]\$4\.12/)
+  await expect.poll(general).toBeCloseTo(before - 4.12, 2)
+})
+
+situation('B66', 'What did Ann spend this month?', 'both', async ({ page, app }) => {
+  await app.budget(book({ txns: [txn(thisMonth(), 20, 'Yarn', 'b-gen', { who: 'Ann' }), txn(thisMonth(), 30, 'Lunch', 's-gro', { who: 'Ann' }), txn(thisMonth(), 100, 'Tools', 'b-gen', { who: 'Will' })] }))
+  await page.goto('/budget/transactions')
+  await page.getByLabel('Who').selectOption('Ann')
+  await page.getByLabel('When').selectOption({ label: monthName(month()) })
+  await expect(page.locator('.found')).toContainText('2 transactions · $50.00 spent')
 })

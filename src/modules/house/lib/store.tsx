@@ -206,6 +206,11 @@ function withoutRow(d: HouseData, kind: Kind, id: string): HouseData {
     const bin = d.items.find((i) => i.id === id)
     next.items = next.items.map((i) => (i.in_item_id === id ? { ...i, in_item_id: bin?.in_item_id ?? null, place_id: i.place_id ?? bin?.place_id ?? null } : i))
     next.facts = next.facts.filter((f) => f.item_id !== id)
+    next.jobs = next.jobs.map((j) => (j.item_id === id ? { ...j, item_id: null, item_was: bin?.name } : j))
+  }
+  if (kind === 'contacts') {
+    const name = d.contacts.find((c) => c.id === id)?.name
+    next.jobs = next.jobs.map((j) => (j.contact_id === id ? { ...j, contact_id: null, contact_was: name } : j))
   }
   if (kind === 'categories') next.items = next.items.map((i) => (i.category_id === id ? { ...i, category_id: null } : i))
   return next

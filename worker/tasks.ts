@@ -137,6 +137,19 @@ async function withDescendants(db: D1Database, id: string, openOnly: boolean): P
   return rows.results.map((r) => r.id)
 }
 
+/**
+ * The other person can have deleted the project, section or task this one is going into. Then it goes where there still
+ * is a place, in the end Inbox, instead of disappearing along with it.
+ */
+async function whereThereIsRoom(db: D1Database, fields: Json): Promise<Json> {
+  const gone = async (table: string, id: unknown) => typeof id === 'string' && !!(await db.prepare(`SELECT 1 FROM ${table} WHERE id = ?1 AND deletion_id IS NOT NULL`).bind(id).first())
+  const out = { ...fields }
+  if (await gone('task_projects', out.project_id)) Object.assign(out, { project_id: null, section_id: null, parent_id: null })
+  if (await gone('task_sections', out.section_id)) out.section_id = null
+  if (await gone('tasks', out.parent_id)) out.parent_id = null
+  return out
+}
+
 /** What each person can set for themselves, and what counts until they do. */
 const SETTINGS: Record<string, { usual: number; max: number; orNot?: boolean }> = {
   daily_goal: { usual: 5, max: 200 },
@@ -358,8 +371,9 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
     const body = await readJson(req)
     if (body instanceof Response) return body
     if (typeof body.id !== 'string' || !ID.test(body.id)) return bad('id is required')
-    const fields = clean(body, spec, true)
-    if (typeof fields === 'string') return bad(fields)
+    const given = clean(body, spec, true)
+    if (typeof given === 'string') return bad(given)
+    const fields = table === 'tasks' ? await whereThereIsRoom(db, given) : given
     const extra: Json = table === 'tasks' ? { created_by: who, updated_by: who } : table === 'task_comments' ? { created_by: who } : {}
     return commit(db, [insert(db, table, { id: body.id, ...fields, ...extra })])
   }
@@ -367,9 +381,10 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
   if (method === 'PATCH' && id && !action) {
     const body = await readJson(req)
     if (body instanceof Response) return body
-    const fields = clean(body, spec, false)
-    if (typeof fields === 'string') return bad(fields)
-    if (!Object.keys(fields).length) return bad('Nothing to change')
+    const given = clean(body, spec, false)
+    if (typeof given === 'string') return bad(given)
+    if (!Object.keys(given).length) return bad('Nothing to change')
+    const fields = table === 'tasks' ? await whereThereIsRoom(db, given) : given
     if (table === 'tasks' || table === 'task_projects') fields.updated_at = now()
     if (table === 'tasks') fields.updated_by = who
     if (table === 'task_comments') fields.edited_at = now()

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { DateInput } from '../../../core/DateInput'
 import { useConfirm, useToast } from '../../../core/feedback'
 import { useSortable } from '../../../core/useSortable'
 import { useBudget } from '../lib/store'
@@ -28,7 +29,7 @@ export function SetupPage() {
         <div className="form-grid">
           <label>
             <span>Budget starts</span>
-            <input type="month" value={data.settings.startMonth} onChange={(e) => e.target.value && saveSettings({ startMonth: e.target.value })} />
+            <DateInput month value={data.settings.startMonth} onChange={(m) => m && saveSettings({ startMonth: m })} />
           </label>
           <label>
             <span>Who uses it</span>
@@ -250,8 +251,8 @@ function CategoryEditor({ kind, from }: { kind: CategoryKind; from?: MonthKey })
                 {kind === 'goal' && (
                   <>
                     <td data-label="Target"><NumInput label={`${c.name}: target`} value={c.target} onChange={(v) => set(c, { target: v })} /></td>
-                    <td data-label="From"><input type="month" aria-label={`${c.name}: from`} value={c.startMonth ?? ''} onChange={(e) => set(c, { startMonth: e.target.value || undefined })} /></td>
-                    <td data-label="To"><input type="month" aria-label={`${c.name}: to`} value={c.endMonth ?? ''} onChange={(e) => set(c, { endMonth: e.target.value || undefined })} /></td>
+                    <td data-label="From"><DateInput month aria-label={`${c.name}: from`} value={c.startMonth ?? ''} onChange={(m) => set(c, { startMonth: m || undefined })} /></td>
+                    <td data-label="To"><DateInput month aria-label={`${c.name}: to`} value={c.endMonth ?? ''} onChange={(m) => set(c, { endMonth: m || undefined })} /></td>
                     <td data-label="Starting balance"><NumInput label={`${c.name}: starting balance`} value={c.openingBalance} onChange={(v) => set(c, { openingBalance: v })} /></td>
                     <td className="center" data-label="Cash only"><input type="checkbox" aria-label={`${c.name}: cash only`} checked={!!c.needsCash} onChange={(e) => set(c, { needsCash: e.target.checked })} /></td>
                     <td className="num muted" data-label="Per month">{money(goalMonthly(c, laterOf(from ?? currentMonth(), c.startMonth)))}</td>

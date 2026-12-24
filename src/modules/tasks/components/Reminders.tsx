@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DateInput } from '../../../core/DateInput'
 import { Popover } from '../../../core/Popover'
 import { NotifyPrompt } from '../../../core/reminders'
 import { todayLocal } from '../lib/dates'
@@ -105,7 +106,7 @@ function ReminderPanel({ task, value, onAdd, onRemove, close }: { task: For; val
       )}
       {!timed && <p className="hint">Give the task a time to be reminded so long before it, or pick a moment:</p>}
       <div className="due-manual">
-        <input type="date" aria-label="Day of the reminder" value={day} min={todayLocal()} onChange={(e) => setDay(e.target.value)} />
+        <DateInput aria-label="Day of the reminder" value={day} min={todayLocal()} onChange={setDay} />
         <input type="time" aria-label="Time of the reminder" value={time} onChange={(e) => setTime(e.target.value)} />
       </div>
       {own && (

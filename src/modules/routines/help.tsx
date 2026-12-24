@@ -26,7 +26,7 @@ export const routinesHelp: HelpTopic[] = [
           <strong>▶ Start</strong> shows one step at a time with a countdown, and when you'll be finished. When the time is up it keeps counting until you press ✓ Done. For hands-free routines, turn on “Start the next step by itself” in the routine's settings or in the player's ⋯ menu. The screen stays on while it runs.
         </p>
         <ul>
-          <li>Up next lists every step still to come (on a phone, scroll down). Press one to do it now; the ones you skipped over come right after it.</li>
+          <li>Up next lists every step still to come (on a phone, scroll down). Press one to do it now; the ones you skipped over come right after it. Turn the phone on its side to have the time next to the buttons.</li>
           <li>✓ Done goes to the next step, ↷ Do later moves the step to the end, ⏭ Skip leaves it out.</li>
           <li>⏸ Pause stops the clock, +1 min gives the step more time, ↩ Back returns to the last step.</li>
           <li>The arrow at the top left shrinks it to a small bar so you can use the rest of the app. End saves what you got done, or throws it away.</li>

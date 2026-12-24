@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useToast } from '../../../core/feedback'
 import { useAsked } from '../../../core/useAsked'
 import { Empty, Field, ItemSelect, PlaceSelect, Sheet, TxnPicker } from '../components/ui'
-import type { Category, Fact, Item, Place, PlaceKind } from '../lib/model'
+import type { Category, Fact, Item, Place, PlaceKind, Txn } from '../lib/model'
 import { itemAndInside, itemsIn, matches, money, placeAndInside, placePath, placeTree, whereIs } from '../lib/places'
 import { changes, newId, useHouse } from '../lib/store'
 import { onDate, onDay } from '../lib/words'
@@ -188,8 +188,10 @@ function ItemSheet({ item, onOpen, onClose }: { item: Item; onOpen(id: string): 
   const [newCat, setNewCat] = useState('')
   const [newInside, setNewInside] = useState('')
   const [picking, setPicking] = useState(false)
+  /** The purchase just picked: the server only sends along the ones that are saved with a thing. */
+  const [bought, setBought] = useState<Txn | null>(null)
   const facts = data.facts.filter((f) => f.item_id === item.id)
-  const txn = data.itemTxns.find((t) => t.id === draft.budget_txn_id)
+  const txn = [bought, ...data.itemTxns].find((t) => t && t.id === draft.budget_txn_id)
   const inside = data.items.filter((i) => i.in_item_id === item.id)
   const notInto = useMemo(() => itemAndInside(data.items, item.id), [data.items, item.id])
   /** Something in a bin is wherever the bin is. */
@@ -302,6 +304,7 @@ function ItemSheet({ item, onOpen, onClose }: { item: Item; onOpen(id: string): 
         <TxnPicker
           onClose={() => setPicking(false)}
           onPick={(t) => {
+            setBought(t)
             setDraft({ ...draft, budget_txn_id: t.id })
             setPicking(false)
           }}

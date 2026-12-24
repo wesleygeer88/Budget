@@ -12,7 +12,8 @@ export const json = (data: unknown, status = 200) =>
 export const bad = (msg: string) => json({ error: msg }, 400)
 export const notFound = () => json({ error: 'Not found' }, 404)
 
-export const DATE = /^\d{4}-\d{2}-\d{2}$/
+/** A day in a year that can be meant: one that's still being typed ("0027-01-05") would be lost in the past. */
+export const DATE = /^(?:19[5-9]\d|20\d\d)-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/
 export const MONTH = /^\d{4}-\d{2}$/
 export const TIME = /^\d{2}:\d{2}$/
 export const ID = /^[A-Za-z0-9_-]{1,64}$/

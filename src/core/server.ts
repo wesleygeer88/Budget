@@ -31,7 +31,10 @@ export const useSaving = () => useSyncExternalStore(subscribe, () => saving > 0)
 /** The request never got to the app's server: no signal, the server is down, or the sign-in ran out. Worth sending again. */
 export class Unreachable extends Error {}
 
-/** Call the app's server and give back its JSON. Throws `Unreachable`, or an Error with the server's own message. */
+/** The server answered, but something went wrong inside it (its database can stumble for a moment). Worth another try. */
+export class Stumbled extends Error {}
+
+/** Call the app's server and give back its JSON. Throws `Unreachable`, `Stumbled`, or an Error with the server's own message. */
 export async function api<T = Record<string, unknown>>(method: string, path: string, body?: unknown): Promise<T> {
   let r: Response
   try {
@@ -58,6 +61,6 @@ export async function api<T = Record<string, unknown>>(method: string, path: str
   }
   report('ok')
   const j = isJson ? await r.json().catch(() => null) : null
-  if (!r.ok) throw new Error((j as { error?: string } | null)?.error ?? `Error ${r.status}`)
+  if (!r.ok) throw new (r.status >= 500 ? Stumbled : Error)((j as { error?: string } | null)?.error ?? `Error ${r.status}`)
   return j as T
 }

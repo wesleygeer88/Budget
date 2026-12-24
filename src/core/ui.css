@@ -232,6 +232,7 @@ button.link:hover { text-decoration: underline; }
   background: color-mix(in srgb, var(--warn) 22%, var(--surface)); font-size: 14px; position: sticky; top: 8px; z-index: 13;
 }
 .connection-bar button { flex: none; }
+.connection-bar.new { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
 
 /* ---------- the round + for adding something (phones) ---------- */
 .fab { display: none; }
@@ -243,3 +244,19 @@ button.link:hover { text-decoration: underline; }
 }
 .round-link.add { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-size: 18px; }
 .help-example { background: var(--chip); border-radius: 8px; padding: 8px 12px; }
+
+/* ---------- on paper: what a page says, without what you press ---------- */
+@media print {
+  :root {
+    --bg: #fff !important; --fg: #1c1c1a !important; --muted: #5c5c57 !important; --accent: #2f6f4f !important; --surface: #fff !important;
+    --border: #d5d5cf !important; --good: #2f7d4f !important; --bad: #c0392b !important; --chip: #ececE7 !important; --bottom-bar: 0px !important;
+    color-scheme: light !important;
+  }
+  .shell { display: block; }
+  .content { max-width: none; padding: 0; }
+  .sidebar, .tabbar, .section-tabs, .fab, .toasts, .connection-bar, .drag-handle, .content form, .content input:placeholder-shown, .content input[type='search'] { display: none !important; }
+  /* A task's circle is a box to tick, and some lines are pressed to open them. */
+  .content button:not(.check, .t-desc, .hs-row-btn, .hs-tree-name, .rt-row-main) { display: none !important; }
+  .content select { appearance: none; border: none; background: none; padding: 0; }
+  .card, .task-row, .txn-list li, .hs-list li, tr { break-inside: avoid; }
+}

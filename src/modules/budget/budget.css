@@ -235,7 +235,22 @@ td.log-cell { position: relative; }
 }
 
 /* ---------- a closed month, and which month Setup changes count from ---------- */
-.closed-note { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--chip); font-size: 14px; }
+/* Getting started: a new budget's first three things, at the top of Month. */
+.begin ol { list-style: none; margin: 0; padding: 0; }
+.begin li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.begin li:first-child { border-top: none; }
+.begin-mark { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 1.5px solid var(--muted); border-radius: 50%; font-size: 13px; font-weight: 700; }
+.begin li.done .begin-mark { background: var(--good); border-color: var(--good); color: var(--surface); }
+.begin li.done { color: var(--muted); }
+.begin-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.begin-text span { color: var(--muted); }
+.begin li > a, .begin li > button { flex: none; }
+@media (max-width: 599px) {
+  .begin li:not(.done) { flex-wrap: wrap; }
+  .begin li:not(.done) .begin-text { flex-basis: calc(100% - 34px); }
+  .begin li > a, .begin li > button { margin-left: 34px; }
+}
+.closed-note, .short-note { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--chip); font-size: 14px; }
 .counts-from { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 10px 14px; border-radius: 10px; background: var(--chip); font-size: 14px; }
 .counts-from select { font-size: 14px; padding: 5px 8px; }
 .counts-from .hint { margin: 0; }
