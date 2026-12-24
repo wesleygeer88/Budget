@@ -258,6 +258,15 @@ const TXN_INSERT = (cols: string) =>
    SELECT ${cols}, ?2, ?2 FROM json_each(?1) WHERE 1
    ON CONFLICT(id) DO NOTHING`
 
+/** The same, but a row that's already there is changed, and comes back when it was deleted. */
+const TXN_SET = (cols: string) =>
+  TXN_INSERT(cols).replace(
+    'DO NOTHING',
+    `DO UPDATE SET date = excluded.date, month = excluded.month, amount_cents = excluded.amount_cents, description = excluded.description, kind = excluded.kind,
+     category_id = excluded.category_id, who = excluded.who, batch_id = excluded.batch_id, deleted_at = NULL,
+     updated_by = excluded.updated_by, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+  )
+
 const RULE_UPSERT = (cols: string) =>
   `INSERT INTO budget_rules (pattern, kind, category_id) SELECT ${cols} FROM json_each(?1) WHERE 1
    ON CONFLICT(pattern, kind) DO UPDATE SET category_id = excluded.category_id,
@@ -419,9 +428,15 @@ async function loadBooks(db: D1Database, who: string | null = null) {
 
 async function loadTxns(db: D1Database, from: string, to: string): Promise<Json[]> {
   const r = await db
-    .prepare('SELECT * FROM budget_txns WHERE deleted_at IS NULL AND date >= ?1 AND date <= ?2 ORDER BY date, created_at, id')
+    .prepare('SELECT * FROM budget_txns WHERE deleted_at IS NULL AND date >= ?1 AND date <= ?2 ORDER BY date, created_at, rowid')
     .bind(from, to)
     .all<TxnRow>()
+  return r.results.map(txnOut)
+}
+
+/** The parts of a purchase that's split over categories, in the order they were made. */
+async function loadParts(db: D1Database, batch: string): Promise<Json[]> {
+  const r = await db.prepare('SELECT * FROM budget_txns WHERE deleted_at IS NULL AND batch_id = ?1 ORDER BY created_at, rowid').bind(batch).all<TxnRow>()
   return r.results.map(txnOut)
 }
 
@@ -618,8 +633,10 @@ export const budgetApi: ModuleApi = async (req, db, who, path, env) => {
 
   if (path === '/version' && method === 'GET') return json({ version: await versionOf(db, 'budget_version') })
 
-  // Transactions for a month (?month=YYYY-MM) or a date range (?from=YYYY-MM-DD&to=YYYY-MM-DD).
+  // Transactions for a month (?month=YYYY-MM) or a date range (?from=YYYY-MM-DD&to=YYYY-MM-DD), or the parts of one purchase (?batch=split-…).
   if (path === '/txns' && method === 'GET') {
+    const batch = url.searchParams.get('batch')
+    if (batch) return json({ txns: await loadParts(db, batch) })
     const month = url.searchParams.get('month')
     let from = url.searchParams.get('from') ?? ''
     let to = url.searchParams.get('to') ?? ''
@@ -674,6 +691,31 @@ export const budgetApi: ModuleApi = async (req, db, who, path, env) => {
     const rules = (Array.isArray(body.rules) ? (body.rules as Json[]) : []).map((r) => ruleIn(r, cats)).filter((r): r is unknown[] => !!r)
     if (!rows.length && !rules.length) return bad('Nothing to add')
     return commit(db, [...bulk(db, TXN_INSERT, rows, 10, who), ...bulk(db, RULE_UPSERT, rules, 3)])
+  }
+
+  // A purchase that's split over categories, as a whole: all its parts the way they are now, and the ids of those that went away.
+  if (path === '/txns' && method === 'PUT') {
+    const body = await readJson(req)
+    if (body instanceof Response) return body
+    const cats = await idSet(db, 'budget_categories')
+    const rows: unknown[][] = []
+    for (const t of Array.isArray(body.txns) ? (body.txns as Json[]) : []) {
+      const v = txnIn(t, cats)
+      if (isProblem(v)) return bad(v.msg)
+      rows.push(v)
+    }
+    if (!rows.length) return bad('txns is required')
+    const gone = (Array.isArray(body.remove) ? body.remove : []).filter((i): i is string => typeof i === 'string' && ID.test(i))
+    // Deleted by the other person in the meantime: then there's nothing left to change.
+    const there = await db
+      .prepare('SELECT 1 FROM budget_txns WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?1))')
+      .bind(JSON.stringify([...rows.map((r) => r[0]), ...gone]))
+      .first()
+    if (!there) return notFound()
+    const removed = gone.length ? markDeleted(db, 'budget_txns', { ids: gone }, true, who) : []
+    if (isProblem(removed)) return bad(removed.msg)
+    const rules = (Array.isArray(body.rules) ? (body.rules as Json[]) : []).map((r) => ruleIn(r, cats)).filter((r): r is unknown[] => !!r)
+    return commit(db, [...bulk(db, TXN_SET, rows, 10, who), ...removed, ...bulk(db, RULE_UPSERT, rules, 3)])
   }
 
   // Delete transactions or moves, or bring deleted ones back. What House links to them is still linked when they come back.

@@ -205,7 +205,20 @@ export function TransactionsPage() {
           )}
         </>
       )}
-      {editing && <TxnDialog txn={editing} onClose={() => setEditing(null)} onSaved={([t]) => patch((l) => l.map((x) => (x.id === t.id ? t : x)))} />}
+      {editing && (
+        <TxnDialog
+          txn={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(saved, before) =>
+            patch((l) => {
+              const was = (t: Txn) => before.some((b) => b.id === t.id)
+              const others = l.filter((t) => !was(t))
+              const at = l.findIndex(was)
+              return [...others.slice(0, at), ...saved, ...others.slice(at)]
+            })
+          }
+        />
+      )}
     </div>
   )
 }

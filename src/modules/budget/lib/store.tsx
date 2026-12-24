@@ -5,6 +5,7 @@ import { useServerCopy } from '../../../core/useServerCopy'
 import type { Account, BudgetData, BudgetSettings, Category, Found, Imported, Ledger, MonthClose, MonthKey, Move, Rule, Txn, TxnKind } from './model'
 import { defaultData } from './defaults'
 import { learnRule } from './rules'
+import { isPart } from './split'
 import { addToTotals, monthOf } from './calc'
 import { money, monthLabel } from './format'
 
@@ -29,6 +30,8 @@ export interface BudgetStore {
   version: number
   /** Transactions in a date range (inclusive), straight from the server. */
   fetchTxns(from: string, to: string): Promise<Txn[]>
+  /** All parts of a purchase that's split over categories. */
+  fetchParts(batchId: string): Promise<Txn[]>
   /** Transactions from every month: `q`, `category`, `when`, `who`, `limit` (see search in worker/budget.ts). */
   search(params: URLSearchParams): Promise<Found>
   /** What was typed before that fits this, each with the category it had last. */
@@ -38,8 +41,8 @@ export interface BudgetStore {
   /** Take a whole import back; shows a message with Undo. */
   takeBack(i: Imported): void
   addTxns(txns: Txn[], rules?: Rule[]): void
-  /** Change a transaction; `rules` when a category was learned with it, `parts` when the rest of it became others. */
-  editTxn(before: Txn, after: Txn, more?: { rules?: Rule[]; parts?: Txn[] }): void
+  /** Change a purchase: one transaction, or one for each part when it's split. `rules` when a category was learned with it. */
+  editTxns(before: Txn[], after: Txn[], rules?: Rule[]): void
   /** Deleting shows a message with Undo, unless it is one itself (`quietly`). */
   deleteTxns(txns: Txn[], quietly?: boolean): void
   /** Set a transaction's category and remember it for similar descriptions. */
@@ -93,8 +96,25 @@ function changedRules(prev: Rule[], next: Rule[]): Rule[] {
   return next.filter((r) => have.get(`${r.kind}|${r.pattern}`) !== r.categoryId)
 }
 
+/** What can be changed about a transaction. */
+const FIELDS = ['date', 'amount', 'description', 'kind', 'categoryId', 'who', 'batchId'] as const
+
 const byDate = (a: { date: string }, b: { date: string }) => a.date.localeCompare(b.date)
-const sortTxns = (l: Txn[]) => [...l].sort(byDate)
+
+/** Transactions taken out and others put in. */
+interface Swap {
+  out: Txn[]
+  into: Txn[]
+}
+/** A month's list after that. Doing it twice changes nothing more. */
+function swapped(list: Txn[], m: MonthKey, { out, into }: Swap): Txn[] {
+  const ids = new Set([...out, ...into].map((t) => t.id))
+  const add = into.filter((t) => monthOf(t.date) === m)
+  return add.length || list.some((t) => ids.has(t.id)) ? [...list.filter((t) => !ids.has(t.id)), ...add].sort(byDate) : list
+}
+
+/** How often a month that couldn't be fetched is asked for again. */
+const RETRY_EVERY = 5_000
 
 export function BudgetProvider({ children }: { children: ReactNode }) {
   const [months, setMonths] = useState<Record<MonthKey, Txn[]>>({})
@@ -104,16 +124,36 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
   const timers = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; go: () => void; release: () => void }>())
   const toast = useToast()
 
-  const loadMonth = useCallback(async (m: MonthKey) => (await call<{ txns: Txn[] }>('GET', `/txns?month=${m}`)).txns, [])
+  /** What changes while months are on their way here: what arrives may not have it yet. */
+  const arriving = useRef(new Set<Swap[]>())
+  const loadMonths = useCallback(async (which: MonthKey[]) => {
+    const meanwhile: Swap[] = []
+    arriving.current.add(meanwhile)
+    try {
+      const got = await Promise.all(which.map(async (m) => ({ m, ...(await call<{ txns: Txn[] }>('GET', `/txns?month=${m}`)) })))
+      setMonths((all) => ({ ...all, ...Object.fromEntries(got.map(({ m, txns }) => [m, meanwhile.reduce((l, s) => swapped(l, m, s), txns)])) }))
+    } catch {
+      /* ConnectionBar shows it */
+    } finally {
+      arriving.current.delete(meanwhile)
+    }
+  }, [])
+  const have = useRef(months)
+  have.current = months
+  useEffect(() => {
+    const again = setInterval(() => {
+      const missing = [...watched.current.keys()].filter((m) => !(m in have.current))
+      if (missing.length && !arriving.current.size) void loadMonths(missing)
+    }, RETRY_EVERY)
+    return () => clearInterval(again)
+  }, [loadMonths])
 
   const { data, setData, status, send, hold, reload } = useServerCopy<Books>('/budget', EMPTY, async (b) => {
     // A brand-new budget: start from the default setup.
     if (!b.ready) return send('POST', '/restore', { data: defaultData(), onlyIfEmpty: true }, { reload: true })
-    try {
-      setMonths(Object.fromEntries(await Promise.all([...watched.current.keys()].map(async (m) => [m, await loadMonth(m)] as const))))
-    } catch {
-      /* ConnectionBar shows it */
-    }
+    // Months nobody looks at now may have changed too: they're fetched again when they're opened.
+    setMonths((all) => Object.fromEntries(Object.entries(all).filter(([m]) => watched.current.has(m))))
+    await loadMonths([...watched.current.keys()])
   })
 
   /** Typing in a field saves once it pauses, not on every keystroke. */
@@ -150,15 +190,8 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
   const store = useMemo<BudgetStore>(() => {
     /** Take transactions out and put others in: in the loaded months and in the figures, before the server answers. */
     const change = (out: Txn[], into: Txn[]) => {
-      const gone = new Set(out.map((t) => t.id))
-      setMonths((all) =>
-        Object.fromEntries(
-          Object.entries(all).map(([m, l]) => {
-            const add = into.filter((t) => monthOf(t.date) === m)
-            return [m, add.length || l.some((t) => gone.has(t.id)) ? sortTxns([...l.filter((t) => !gone.has(t.id)), ...add]) : l]
-          }),
-        ),
-      )
+      for (const meanwhile of arriving.current) meanwhile.push({ out, into })
+      setMonths((all) => Object.fromEntries(Object.entries(all).map(([m, l]) => [m, swapped(l, m, { out, into })])))
       setData((d) => ({ ...d, totals: addToTotals(addToTotals(d.totals, out, -1), into) }))
     }
     const setRules = (rules: Rule[]) => setData((d) => ({ ...d, rules }))
@@ -173,11 +206,7 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
       watchMonth: (m) => {
         const w = watched.current
         w.set(m, (w.get(m) ?? 0) + 1)
-        if (!(m in months))
-          loadMonth(m).then(
-            (l) => setMonths((all) => ({ ...all, [m]: l })),
-            () => {},
-          )
+        if (!(m in months)) void loadMonths([m])
         return () => {
           const n = (w.get(m) ?? 1) - 1
           if (n) w.set(m, n)
@@ -185,6 +214,7 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
         }
       },
       fetchTxns: async (from, to) => (await call<{ txns: Txn[] }>('GET', `/txns?from=${from}&to=${to}`)).txns,
+      fetchParts: async (batchId) => (await call<{ txns: Txn[] }>('GET', `/txns?batch=${batchId}`)).txns,
       search: (params) => call<Found>('GET', `/search?${params}`),
       namesLike: async (q, kind) => (await call<{ names: { name: string; categoryId: string | null }[] }>('GET', `/names?${new URLSearchParams({ q, kind })}`)).names,
       lastImports: async () => (await call<{ imports: Imported[] }>('GET', '/imports')).imports,
@@ -198,12 +228,18 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
         if (rules) setRules(rules)
         send('POST', '/txns', { txns, rules: newRules }, andTotals)
       },
-      editTxn: (before, after, { rules, parts = [] } = {}) => {
-        change([before], [after, ...parts])
+      editTxns: (before, after, rules) => {
+        change(before, after)
         const newRules = rules ? changedRules(data.rules, rules) : []
         if (rules) setRules(rules)
-        const { date, amount, description, kind, categoryId = null, who = null, batchId = null } = after
-        send('PATCH', `/txns/${before.id}`, { patch: { date, amount, description, kind, categoryId, who, batchId }, add: parts, rules: newRules }, andTotals)
+        const [first, ...parts] = after
+        if (before.length > 1) {
+          const remove = before.filter((t) => !after.some((x) => x.id === t.id)).map((t) => t.id)
+          return send('PUT', '/txns', { txns: after, remove, rules: newRules }, andTotals)
+        }
+        // Only what's different, so what the other person changed meanwhile stays.
+        const patch = Object.fromEntries(FIELDS.filter((k) => first[k] !== before[0][k]).map((k) => [k, first[k] ?? null]))
+        send('PATCH', `/txns/${first.id}`, { patch, add: parts, rules: newRules }, andTotals)
       },
       deleteTxns: (txns, quietly) => {
         const ids = txns.map((t) => t.id)
@@ -214,11 +250,16 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
           change([], txns)
           send('POST', '/txns/restore', { ids }, andTotals)
         }
-        toast(txns.length === 1 ? `“${txns[0].description}” deleted` : `${txns.length} transactions deleted`, { action: { label: 'Undo', run: undo } })
+        const [t, ...rest] = txns
+        // A split purchase is one thing, and × in a list deletes one part of it.
+        const several = rest.some((x) => !isPart(x) || x.batchId !== t.batchId)
+        const what = several ? `${txns.length} transactions` : `${isPart(t) && !rest.length ? `${money(t.amount)} of ` : ''}“${t.description}”`
+        toast(`${what} deleted`, { action: { label: 'Undo', run: undo } })
       },
       categorize: (t, categoryId) => {
         change([t], [{ ...t, categoryId }])
-        const rules = learnRule(data.rules, t.description, categoryId, t.kind)
+        // One part of a purchase says nothing about the next one from that store.
+        const rules = isPart(t) ? data.rules : learnRule(data.rules, t.description, categoryId, t.kind)
         setRules(rules)
         send('PATCH', `/txns/${t.id}`, { patch: { categoryId }, rules: changedRules(data.rules, rules) }, andTotals)
       },
@@ -301,7 +342,7 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
         await reload()
       },
     }
-  }, [data, setData, months, send, later, loadMonth, reload, toast])
+  }, [data, setData, months, send, later, loadMonths, reload, toast])
 
   if (status !== 'ready' || !data.ready)
     return (

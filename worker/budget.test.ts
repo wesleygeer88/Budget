@@ -299,6 +299,43 @@ describe('moving money, searching, splitting and ordering', () => {
     expect((await month('2027-01')).find((x) => x.id === 'a3')!.amount).toBe(90)
   })
 
+  it('changes a split purchase as a whole, also when it is sent twice', async () => {
+    const batchId = 'split-whole'
+    const part = (id: string, amount: number, categoryId: string, more: object = {}) => t(id, '2027-04-02', amount, 'TARGET', { categoryId, batchId, ...more })
+    const parts = async () => ((await call('GET', `/txns?batch=${batchId}`)).body as unknown as { txns: unknown[] }).txns
+    // They come back in the order they were typed.
+    await call('POST', '/txns', { txns: [part('w9', 50, 'gro'), part('w1', 20, 'vac'), part('w5', 10, 'gen')] })
+    expect(await parts()).toEqual([part('w9', 50, 'gro'), part('w1', 20, 'vac'), part('w5', 10, 'gen')])
+    // One amount changes, one part goes and another comes.
+    const next = { txns: [part('w9', 45, 'gro'), part('w1', 20, 'vac'), part('w7', 15, 'trip')], remove: ['w5'] }
+    for (let i = 0; i < 2; i++) expect((await call('PUT', '/txns', next)).status).toBe(200)
+    expect(await parts()).toEqual(next.txns)
+    // The other person deleted one part just before: it's there again, or the total would be wrong.
+    await call('POST', '/txns/delete', { ids: ['w1'] })
+    await call('PUT', '/txns', next)
+    expect(await parts()).toHaveLength(3)
+    // Something that can't be saved leaves everything as it was.
+    expect((await call('PUT', '/txns', { txns: [part('w9', 1, 'gro'), { ...part('w1', 1, 'vac'), date: 'soon' }], remove: ['w7'] })).status).toBe(400)
+    expect(await parts()).toEqual(next.txns)
+    // One purchase in one category again.
+    const whole = { ...part('w9', 80, 'gro'), batchId: undefined }
+    for (let i = 0; i < 2; i++) expect((await call('PUT', '/txns', { txns: [whole], remove: ['w1', 'w7'] })).status).toBe(200)
+    expect(await parts()).toEqual([])
+    expect(await month('2027-04')).toEqual([t('w9', '2027-04-02', 80, 'TARGET', { categoryId: 'gro' })])
+    // Once it's deleted there's nothing left to change.
+    await call('POST', '/txns/delete', { ids: ['w9'] })
+    expect((await call('PUT', '/txns', next)).status).toBe(404)
+    expect(await month('2027-04')).toEqual([])
+    expect((await call('PUT', '/txns', { txns: [] })).status).toBe(400)
+  })
+
+  it('lines of one import stay in the order of the file', async () => {
+    const line = (id: string, amount: number) => t(id, '2027-04-09', amount, 'From the bank', { source: 'import', batchId: 'file-2' })
+    const lines = [line('z1', 3), line('b1', 2), line('m1', 1)]
+    await call('POST', '/txns', { txns: lines })
+    expect(await month('2027-04')).toEqual(lines)
+  })
+
   it('keeps your own order of categories, also when one is changed later', async () => {
     const ids = async () => (await load()).categories.map((c) => c.id)
     expect((await call('PUT', '/categories/order', { ids: ['pay', 'trip', 'vac', 'gen', 'gro'] })).status).toBe(200)

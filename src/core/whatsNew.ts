@@ -15,6 +15,13 @@ export interface Change {
 export const whatsNew: Change[] = [
   {
     date: '2026-12-24',
+    section: 'Budget',
+    title: 'Change a split purchase as a whole',
+    text: 'Press any part of a split purchase and the whole of it opens: change the total or the parts, add a category, or press Don’t split. Fixed: correcting an amount could put back an old category when the other one had just picked it; a purchase added with a bad signal could be missing from the list until it was saved; a month opened without a signal shows by itself once it’s back; and Excel shows é and emoji right in the file from Download.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
     section: 'Tasks',
     title: 'Swipe a task on your phone',
     text: 'Swipe a task to the right to check it off, or to the left to pick its date.',

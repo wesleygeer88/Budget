@@ -1,7 +1,7 @@
 # Real-life situations
 
 Things W and Allie would really do in the app, each one an automatic browser check with made-up data (`e2e/situations/`).
-**322 situations: 320 work now. 240 of them were tried on the app as it was, and 133 of those worked.**
+**326 situations: 326 work now. 240 of them were tried on the app as it was, and 133 of those worked.**
 
 "First time" is how it went on the app as it was when the situation was written ("new" came with the change that made it
 work). "Not yet" is a bug to fix or a feature to build (`e2e/situations/not-yet.ts`); everything marked "works" is checked again on
@@ -80,8 +80,8 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | B66 | What did Ann spend this month? | computer and phone | works | works |
 | B67 | Two days later it turns out to be the wrong account: the import is still there to take back | computer and phone | new | works |
 | B68 | Three receipts in a row on the phone: the message about the last one is never in the way | phone | new | works |
-| B69 | The Costco split was off by ten dollars: put it right in one window | computer and phone | failed | not yet |
-| B70 | It was not two things after all: make a split purchase one again | computer and phone | failed | not yet |
+| B69 | The Costco split was off by ten dollars: put it right in one window | computer and phone | failed | works |
+| B70 | It was not two things after all: make a split purchase one again | computer and phone | failed | works |
 | B71 | Vacation is over full: see by how much, and move that to General | computer and phone | works | works |
 | B72 | Both pick a category for the same purchase at the same moment: both end up seeing the same one | computer | works | works |
 | B73 | Ann removes Fuel in Setup while Will is adding gas to it: the purchase is kept | computer and phone | works | works |
@@ -94,6 +94,10 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | B80 | Hands on the keyboard: amount, Tab, name, Enter, and the purchase is in | computer | works | works |
 | B81 | Ann puts back an old backup while Will has Month open: Will sees the old numbers | computer | works | works |
 | B82 | Took Will out of the names in Setup by mistake: what he bought still says so | computer | works | works |
+| B83 | Ann corrects an amount while Will picks its category: both are kept | computer and phone | new | works |
+| B84 | Found half of a split purchase on Transactions: it opens as a whole, add a third category, then delete it all and Undo | computer and phone | new | works |
+| B85 | A purchase added before the list had loaded, while the signal goes away: it is in the list, and saved later | computer and phone | new | works |
+| B86 | Looking at last month in a dead spot: it shows by itself once there is a signal again | computer and phone | new | works |
 
 ## Tasks
 
