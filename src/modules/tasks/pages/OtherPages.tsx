@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { useConfirm, usePrompt } from '../../../core/feedback'
+import { NotFound } from '../../../core/NotFound'
 import { COLORS } from '../lib/model'
 import { useTasks } from '../lib/store'
 import { Dot } from '../components/bits'
@@ -10,7 +12,7 @@ export function LabelView() {
   const { id } = useParams()
   const { data } = useTasks()
   const label = data.labels.find((l) => l.id === id)
-  if (!label) return <EmptyState title="Label not found" />
+  if (!label) return <NotFound what="label" to="/tasks/labels" back="Go to Labels" />
   return <FilterView title={`@${label.name}`} filter={(t) => t.labels.includes(label.id)} empty="No open tasks with this label" defaults={{ labels: [label.id] }} />
 }
 
@@ -39,6 +41,8 @@ export function SearchView() {
 export function LabelsPage() {
   const { data, addLabel, updateLabel, deleteLabel, renamePerson } = useTasks()
   const [name, setName] = useState('')
+  const confirm = useConfirm()
+  const prompt = usePrompt()
   const count = (id: string) => data.tasks.filter((t) => !t.completed_at && t.labels.includes(id)).length
   return (
     <div className="tasks-page">
@@ -75,14 +79,20 @@ export function LabelsPage() {
             <button
               type="button"
               className="small"
-              onClick={() => {
-                const n = prompt('Label name', l.name)
-                if (n?.trim()) updateLabel(l.id, { name: n.trim().replace(/^@/, '') })
+              onClick={async () => {
+                const n = await prompt({ title: 'Rename label', label: 'Name', value: l.name })
+                if (n) updateLabel(l.id, { name: n.replace(/^@/, '') })
               }}
             >
               Rename
             </button>
-            <button type="button" className="small danger" onClick={() => confirm(`Delete label “${l.name}”? Tasks keep everything else.`) && deleteLabel(l.id)}>
+            <button
+              type="button"
+              className="small danger"
+              onClick={async () => {
+                if (await confirm({ title: `Delete “${l.name}”?`, text: 'Tasks with this label keep everything else.', confirm: 'Delete', danger: true })) deleteLabel(l.id)
+              }}
+            >
               Delete
             </button>
           </li>

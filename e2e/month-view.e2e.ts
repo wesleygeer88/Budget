@@ -1,5 +1,4 @@
-import { test, expect, type Locator, type Page } from '@playwright/test'
-import { loadBudget } from './helpers'
+import { test, expect, loadBudget, type Locator, type Page } from './app'
 
 // Fixture (e2e/fixtures/month-view.json): a $3,000 paycheck in February funds March, the latest month with
 // anything in it, so the Month page opens on March 2025. March has 8 transactions: Rent, 3 Groceries

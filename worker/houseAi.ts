@@ -1,7 +1,8 @@
 /// <reference types="@cloudflare/workers-types" />
 import Anthropic from '@anthropic-ai/sdk'
 import { ID, bad, json, now, type Json } from './http'
-import { bump, clean, insert, RESOURCES, update } from './house'
+import { bump, insert, update } from './db'
+import { clean, RESOURCES } from './house'
 
 /**
  * The House assistant: ask where something is or what size it takes, tell it where you put
@@ -203,7 +204,7 @@ async function runTool(db: D1Database, who: string | null, name: string, input: 
       const fields = clean({ name: input.name, kind: parent ? 'spot' : input.kind === 'outside' ? 'outside' : input.kind === 'spot' ? 'spot' : 'room', parent_id: parent }, RESOURCES.places, true)
       if (typeof fields === 'string') return { result: fields, error: true }
       const id = crypto.randomUUID()
-      await db.batch([insert(db, 'house_places', { id, ...fields, position: Date.now() / 1000, created_by: who }), bump(db)])
+      await db.batch([insert(db, 'house_places', { id, ...fields, position: Date.now() / 1000, created_by: who }), bump(db, 'house_version')])
       return { result: `Created place ${id}`, change: `Added place “${fields.name}”` }
     }
     case 'add_items': {
@@ -238,7 +239,7 @@ async function runTool(db: D1Database, who: string | null, name: string, input: 
         }
         names.push(fields.name as string)
       }
-      await db.batch([...stmts, bump(db)])
+      await db.batch([...stmts, bump(db, 'house_version')])
       return { result: `Added ${names.length} item(s)`, change: names.length === 1 ? `Added “${names[0]}”` : `Added ${names.length} items: ${names.join(', ')}` }
     }
     case 'update_item': {
@@ -265,7 +266,7 @@ async function runTool(db: D1Database, who: string | null, name: string, input: 
       if (!Object.keys(fields).length) return { result: 'Nothing to change' }
       // Moving to a place without naming a bin takes it out of any bin it was in.
       if ('place_id' in fields && !('in_item_id' in fields)) fields.in_item_id = null
-      await db.batch([update(db, 'house_items', id, { ...fields, updated_at: now(), updated_by: who }), bump(db)])
+      await db.batch([update(db, 'house_items', id, { ...fields, updated_at: now(), updated_by: who }), bump(db, 'house_version')])
       return { result: 'Updated', change: 'place_id' in fields || 'in_item_id' in fields ? `Moved “${cur.name}”` : `Updated “${cur.name}”` }
     }
     case 'add_fact': {
@@ -275,7 +276,7 @@ async function runTool(db: D1Database, who: string | null, name: string, input: 
       if (!(await exists('house_places', place))) return { result: 'place_id not found', error: true }
       const fields = clean({ label: input.label, value: input.value, topic: input.topic, item_id: item, place_id: place }, RESOURCES.facts, true)
       if (typeof fields === 'string') return { result: fields, error: true }
-      await db.batch([insert(db, 'house_facts', { id: crypto.randomUUID(), ...fields, position: Date.now() / 1000, created_by: who }), bump(db)])
+      await db.batch([insert(db, 'house_facts', { id: crypto.randomUUID(), ...fields, position: Date.now() / 1000, created_by: who }), bump(db, 'house_version')])
       return { result: 'Saved', change: `Saved “${fields.label}: ${fields.value}”` }
     }
   }

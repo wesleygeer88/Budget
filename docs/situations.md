@@ -1,0 +1,161 @@
+# Real-life situations
+
+Things W and Allie would really do in the app, each one an automatic browser check with made-up data (`e2e/situations/`).
+**128 situations: 63 worked the first time they were tried, 76 work now.**
+
+"First time" is how it went on the app as it was when the situation was written. "Not yet" is a bug to fix or a feature to
+build (`e2e/situations/not-yet.ts`); everything marked "works" is checked again on every pull request.
+This file is written by `node e2e/situations/list.mjs`; run it after adding a situation or changing `not-yet.ts`.
+
+## Budget
+
+| # | Situation | Where | First time | Now |
+|---|---|---|---|---|
+| B1 | First purchase of the month: Ann adds $84.37 of groceries from the store | phone | failed | not yet |
+| B2 | Typing an amount the way it looks on paper: $1,234.56 | computer and phone | works | works |
+| B3 | Amounts that make no sense are refused | computer | works | works |
+| B4 | Taking something back to the store: a refund lowers what was spent | computer and phone | works | works |
+| B5 | The electric bill comes in: log it straight from its row | computer and phone | works | works |
+| B6 | Adding a receipt found in a coat pocket from last month | computer | works | works |
+| B7 | Typed $480 instead of $48: fix the amount without deleting it | computer and phone | failed | not yet |
+| B8 | Deleted the wrong transaction: Undo brings it back | computer and phone | failed | not yet |
+| B9 | Importing the same bank download twice does not double anything | computer | works | works |
+| B10 | A credit card download, where purchases are positive numbers, comes in as spending | computer | works | works |
+| B11 | A messy bank file: title lines, blank rows, commas in names, ($12.50) | computer | works | works |
+| B12 | Put Kroger in Groceries once and the next Kroger lands there by itself | computer and phone | works | works |
+| B13 | Internet goes up from $60 to $75: this month changes, past months keep $60 | computer | failed | not yet |
+| B14 | Paid off the car: remove the loan in Setup and past months still show it | computer | failed | not yet |
+| B15 | Removed a category by mistake: bring it back in Setup | computer and phone | failed | not yet |
+| B16 | Renaming a category renames it everywhere | computer | works | works |
+| B17 | This month's paycheck pays for next month | computer and phone | failed | not yet |
+| B18 | Bank shares that add up to more than 100% are pointed out | computer | works | works |
+| B19 | A trip costs more than the Vacation bank holds: it shows how far below zero | computer and phone | works | works |
+| B20 | Month end: type what is in each account and see short or over | computer and phone | works | works |
+| B21 | Adding to a month that was already closed says so | computer | failed | not yet |
+| B22 | History: tap a number to see what made it up | computer and phone | failed | not yet |
+| B23 | Restoring a backup asks first, because it replaces everything | computer | failed | not yet |
+| B24 | Picking the wrong file for a restore changes nothing | computer | works | works |
+| B25 | What did we spend on fuel this month? Tap Fuel to see only that | computer and phone | works | works |
+| B26 | How much have we ever spent at Corner Market? Search every month at once | computer and phone | failed | not yet |
+| B27 | One Costco trip, two categories: split $120 into groceries and household | computer and phone | failed | not yet |
+| B28 | Move $200 from General to Vacation | computer and phone | failed | not yet |
+| B29 | Both of us add a purchase at the same moment and both are kept | computer and phone | works | works |
+| B30 | Will changes Setup while Ann adds spending: neither loses anything | computer | failed | not yet |
+| B31 | Changing an amount in Setup and closing the tab right away still saves it | computer | works | works |
+| B32 | When Ann adds something on her phone it says Ann, not Will | computer and phone | failed | not yet |
+| B33 | A bigger paycheck raises the 10% tithing budget by itself | computer | failed | not yet |
+| B34 | The Import page fits a phone screen | phone | failed | works |
+
+## Tasks
+
+| # | Situation | Where | First time | Now |
+|---|---|---|---|---|
+| T1 | Everything in one line: "Pay water bill tomorrow 5pm #Home /Bills @errand p1 +Ann" | computer | works | works |
+| T2 | In the car: add "Buy diapers" for today on the phone | phone | works | works |
+| T3 | Trash goes out every Tuesday: check it off and it moves to the next Tuesday | computer and phone | works | works |
+| T4 | Repeating dates read back the way they were typed | computer | failed | not yet |
+| T5 | "every! 10 days" counts from the day it gets done, not the day it was due | computer | works | works |
+| T6 | A daily task done two days late moves to tomorrow, not to today again | computer and phone | failed | not yet |
+| T7 | Checked off the wrong thing: Undo puts it right back | computer and phone | works | works |
+| T8 | Deleted the wrong task, with its sub-tasks: Undo brings all of it back | computer and phone | failed | not yet |
+| T9 | Monday morning with a pile of overdue tasks: move them all to today | computer and phone | works | works |
+| T10 | A packing list: three sub-tasks, check two, then finish the whole thing | computer and phone | works | works |
+| T11 | Weekly cleaning has a checklist: next week every item is unchecked again | computer and phone | failed | not yet |
+| T12 | Will gives Ann a task and it shows up in her "Assigned to me" | computer and phone | works | works |
+| T13 | Find a task on the phone by typing part of its name | phone | failed | works |
+| T14 | Start a new project from the phone | phone | failed | works |
+| T15 | Drag tasks into a better order with the mouse, and it sticks | computer | works | works |
+| T16 | Reorder a list with a finger: press, hold and drag | phone | failed | not yet |
+| T17 | Paste a five-line shopping list and get five tasks | computer and phone | failed | not yet |
+| T18 | Rename a project and its tasks stay put | computer and phone | failed | works |
+| T19 | Deleted a whole project by mistake: Undo brings back the project and every task | computer and phone | failed | not yet |
+| T20 | Words that only look like dates stay in the name | computer | failed | not yet |
+| T21 | This week the trash goes out a day later: move just this one, it still repeats | computer and phone | failed | not yet |
+| T22 | Planning the week: add a task to a day in Upcoming | computer and phone | works | works |
+| T23 | Tag a few things @errand and see them together | computer and phone | works | works |
+| T24 | Odd names: very long, emoji, and <b>code</b> show exactly as typed | computer and phone | works | works |
+| T25 | No mouse: arrow to a task, Enter to open, Escape, then E to check it off | computer | failed | not yet |
+| T26 | A web address in a task can be clicked | computer and phone | failed | not yet |
+| T27 | Checked it off yesterday but it is not done: bring it back from Completed | computer and phone | works | works |
+| T28 | The internet drops while adding a task: it says so, keeps the task, and saves it once back | computer and phone | failed | works |
+| T29 | At 9 at night, today is still today | computer | works | works |
+| T30 | Ann renames a task while Will changes its date: both changes are kept | computer and phone | works | works |
+| T31 | Ann deletes the task Will is looking at | computer and phone | works | works |
+| T32 | Change the name shown for Ann | computer | failed | works |
+| T33 | On the phone, the date picker of an open task fits on the screen | phone | works | works |
+| T34 | Leave a note on a task for each other | computer and phone | failed | not yet |
+| T35 | Save a view of "overdue or due today, and priority 1" | computer and phone | failed | not yet |
+| T36 | Move five tasks to Saturday at once | computer | failed | not yet |
+
+## Routines
+
+| # | Situation | Where | First time | Now |
+|---|---|---|---|---|
+| R1 | First routine: start from the morning template | computer and phone | works | works |
+| R2 | Build a bedtime routine for the baby from scratch | computer and phone | works | works |
+| R3 | Play a routine start to finish and see it counted as done | computer and phone | works | works |
+| R4 | The coffee is not ready: do it later, skip one, and go back after a slip | computer and phone | works | works |
+| R5 | A step runs long: it keeps counting and shows how far behind | computer and phone | works | works |
+| R6 | The baby cries mid-routine: pause, close the app, come back an hour later | computer and phone | works | works |
+| R7 | While a routine plays, see every step at a glance and jump to one | computer and phone | failed | not yet |
+| R8 | A reminder comes up at the start time and waits for you, with a Start button | computer and phone | failed | not yet |
+| R9 | Five days in a row shows as a streak of 5 | computer and phone | works | works |
+| R10 | Showers planned at 5 minutes really take 9: Stats says so and offers to fix the plan | computer and phone | works | works |
+| R11 | On a phone, Week opens with today in view | phone | failed | not yet |
+| R12 | His and her morning routines both start at 6:30: Week shows them side by side | computer | failed | not yet |
+| R13 | A weekday routine stays quiet on Saturday | computer and phone | works | works |
+| R14 | Both of us play the same routine at the same time and both runs count | computer and phone | works | works |
+| R15 | A reminder for another routine never throws away the one being played | computer and phone | failed | not yet |
+| R16 | Deleted the wrong routine: Undo brings it back with its steps and history | computer and phone | failed | not yet |
+| R17 | Copy the weekday morning routine to make a weekend one | computer and phone | works | works |
+| R18 | Stopping halfway: save what got done, or throw it away | computer and phone | works | works |
+| R19 | Notes on a step ("2 scoops") are still there after pressing Back | computer and phone | failed | not yet |
+| R20 | Odd steps: no time at all, a very long name, and three hours | computer and phone | works | works |
+| R21 | A bedtime routine that runs past midnight counts for the evening it began | computer | works | works |
+| R22 | Deleted a step by mistake: Undo | computer and phone | failed | not yet |
+
+## House
+
+| # | Situation | Where | First time | Now |
+|---|---|---|---|---|
+| H1 | Put the drill in the garage today, ask where it is next month | computer and phone | works | works |
+| H2 | Move the ornament bin to the attic and what is in it moves too | computer and phone | works | works |
+| H3 | Two boxes can never end up inside each other | computer | failed | not yet |
+| H4 | What paint did we use in the living room? | computer and phone | failed | not yet |
+| H5 | Water everywhere: call the plumber with one tap | computer and phone | failed | not yet |
+| H6 | What did the dishwasher repair really cost against the quote? | computer and phone | works | works |
+| H7 | Set up "Replace HVAC filter every 3 months" and see it come up in Tasks | computer and phone | works | works |
+| H8 | Changed the filter: check it off right on the Maintenance page | computer and phone | failed | not yet |
+| H9 | Someone deleted the chore in Tasks: Maintenance says it has no reminder and lets you set one | computer | works | works |
+| H10 | Log the electric bill in Budget and see it on Utilities | computer and phone | works | works |
+| H11 | The guest room becomes the nursery: remove the room, keep the things | computer and phone | works | works |
+| H12 | Add a room from a phone without hunting for the button | phone | failed | not yet |
+| H13 | Tapped outside the window by accident: what you typed is not lost | computer and phone | failed | works |
+| H14 | Rename a category from "Decor" to "Holiday decorations" | computer and phone | failed | not yet |
+| H15 | A website typed without https still opens | computer and phone | failed | not yet |
+| H16 | Fixed the faucet at 9:30 at night: the finished date is today, not tomorrow | computer and phone | failed | not yet |
+| H17 | Both of us putting things away at the same time: nothing is lost | computer and phone | works | works |
+| H18 | Asking when the assistant is not set up says so plainly and keeps the question | computer and phone | works | works |
+| H19 | Odd amounts: 24 batteries, none left, and a typo of minus three | computer | works | works |
+| H20 | Deleted the furnace filter size by mistake: Undo | computer and phone | failed | not yet |
+| H21 | Checked off the gutters in Tasks: Maintenance shows it the next time you look | computer and phone | failed | not yet |
+| H22 | Is the roof repair still under warranty? | computer and phone | failed | not yet |
+
+## The whole app
+
+| # | Situation | Where | First time | Now |
+|---|---|---|---|---|
+| A1 | A mistyped or old address says so and offers a way back | computer and phone | failed | works |
+| A2 | On a small phone nothing makes the page slide sideways | phone | works | works |
+| A3 | Everything is readable in daylight colors | computer and phone | works | works |
+| A4 | Everything is readable at night in dark mode | computer and phone | works | works |
+| A5 | The back button closes an open task instead of leaving the page | computer and phone | failed | not yet |
+| A6 | Signed out overnight: the app says to sign in again instead of showing nothing | computer and phone | failed | works |
+| A7 | Bad signal in the store: the change is kept and goes through once the signal is back | computer and phone | failed | works |
+| A8 | Find anything from anywhere with Ctrl+K | computer | failed | not yet |
+| A9 | One of us in Budget and the other in Tasks at the same moment | computer and phone | works | works |
+| A10 | Help explains every section, and searching it finds the answer | computer and phone | failed | works |
+| A11 | On a phone the tab you are on is always in view | phone | failed | works |
+| A12 | Reload while looking at an earlier month and stay on that month | computer and phone | failed | not yet |
+| A13 | Browser tabs and bookmarks say which page they are | computer | failed | works |
+| A14 | Will sees himself signed in and Ann sees herself | computer | works | works |

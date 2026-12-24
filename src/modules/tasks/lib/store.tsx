@@ -1,31 +1,19 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useToast } from '../../../core/feedback'
+import { useServerCopy } from '../../../core/useServerCopy'
 import { describeRecurrence, formatDue, nextDue, todayLocal } from './dates'
 import { COLORS } from './model'
 import type { Completion, Label, Project, Section, Task, TasksData } from './model'
 import { normalizeName } from './quickAdd'
 
-/**
- * The tasks store keeps a full copy of the open tasks in memory. Every change is applied
- * here right away and sent to the server in order; other people's changes arrive by polling
- * a version number.
- */
-
-export type Status = 'loading' | 'ready' | 'offline' | 'error'
-
-export interface Toast {
-  id: number
-  text: string
-  undo?: () => void
-}
+/** The tasks store: a full copy of the open tasks (see useServerCopy) and everything you can do with them. */
 
 type NewTask = Partial<Task> & { content: string }
 
 interface Store {
-  status: Status
+  status: 'loading' | 'ready' | 'offline'
   data: TasksData
   today: string
-  toasts: Toast[]
-  dismissToast(id: number): void
   addTask(t: NewTask): Task
   updateTask(id: string, patch: Partial<Task>): void
   deleteTask(id: string): void
@@ -74,16 +62,6 @@ export function descendants(tasks: Task[], id: string): Task[] {
   return out
 }
 
-async function call(method: string, path: string, body?: unknown): Promise<{ version?: number }> {
-  const r = await fetch(`/api/tasks${path}`, {
-    method,
-    headers: body === undefined ? { accept: 'application/json' } : { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `Error ${r.status}`)
-  return r.json()
-}
-
 function useToday() {
   const [today, setToday] = useState(todayLocal())
   useEffect(() => {
@@ -94,93 +72,12 @@ function useToday() {
 }
 
 export function TasksProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<TasksData>(EMPTY)
-  const [status, setStatus] = useState<Status>('loading')
-  const [toasts, setToasts] = useState<Toast[]>([])
+  const { data, setData, latest: dataRef, status, send } = useServerCopy<TasksData>('/tasks', EMPTY)
+  const toast = useToast()
   const [quickAdd, setQuickAdd] = useState<{ open: boolean; defaults?: Partial<Task> }>({ open: false })
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
   const today = useToday()
-
-  const version = useRef(0)
-  const queue = useRef<Promise<void>>(Promise.resolve())
-  const pending = useRef(0)
-  const stale = useRef(false)
-  const dataRef = useRef(data)
-  dataRef.current = data
-  const toastSeq = useRef(0)
-
-  const toast = useCallback((text: string, undo?: () => void) => {
-    const id = ++toastSeq.current
-    setToasts((ts) => [...ts.slice(-2), { id, text, undo }])
-    setTimeout(() => setToasts((ts) => ts.filter((t) => t.id !== id)), undo ? 7000 : 4000)
-  }, [])
-  const dismissToast = useCallback((id: number) => setToasts((ts) => ts.filter((t) => t.id !== id)), [])
-
-  const load = useCallback(async () => {
-    try {
-      const r = await fetch('/api/tasks', { headers: { accept: 'application/json' } })
-      if (!r.ok || !(r.headers.get('content-type') ?? '').includes('json')) {
-        setStatus((s) => (s === 'loading' ? 'offline' : 'error'))
-        return
-      }
-      const j = (await r.json()) as TasksData
-      if (pending.current) {
-        stale.current = true
-        return
-      }
-      version.current = j.version
-      stale.current = false
-      setData(j)
-      setStatus('ready')
-    } catch {
-      setStatus((s) => (s === 'loading' ? 'offline' : 'error'))
-    }
-  }, [])
-
-  useEffect(() => {
-    load()
-    const poll = async () => {
-      if (document.visibilityState !== 'visible' || pending.current) return
-      try {
-        const r = await fetch('/api/tasks/version', { headers: { accept: 'application/json' } })
-        if (!r.ok) return
-        const { version: v } = (await r.json()) as { version: number }
-        if (v !== version.current) load()
-      } catch {
-        /* offline for a moment */
-      }
-    }
-    const t = setInterval(poll, 15000)
-    const onVis = () => document.visibilityState === 'visible' && poll()
-    document.addEventListener('visibilitychange', onVis)
-    return () => {
-      clearInterval(t)
-      document.removeEventListener('visibilitychange', onVis)
-    }
-  }, [load])
-
-  /** Send one change after the ones before it. */
-  const send = useCallback(
-    (method: string, path: string, body?: unknown) => {
-      pending.current++
-      queue.current = queue.current.then(async () => {
-        try {
-          const r = await call(method, path, body)
-          if (typeof r.version === 'number') {
-            if (r.version === version.current + 1) version.current = r.version
-            else stale.current = true
-          }
-        } catch (e) {
-          stale.current = true
-          toast(`Couldn't save: ${(e as Error).message}`)
-        } finally {
-          pending.current--
-          if (!pending.current && stale.current) load()
-        }
-      })
-    },
-    [load, toast],
-  )
+  const undoable = useCallback((text: string, run: () => void) => toast(text, { action: { label: 'Undo', run } }), [toast])
 
   const patchTasks = (fn: (ts: Task[]) => Task[]) => setData((d) => ({ ...d, tasks: fn(d.tasks) }))
 
@@ -297,7 +194,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
         }))
         send('POST', `/items/${id}/complete`, { completion_id: cid, next_due: { date, time: task.due_time } })
         const r = task.due_string || describeRecurrence(task.recurrence)
-        toast(`Done. Next: ${formatDue(date, task.due_time, todayLocal()).label} (${r})`, () => undoCompletion(completion))
+        undoable(`Done. Next: ${formatDue(date, task.due_time, todayLocal()).label} (${r})`, () => undoCompletion(completion))
       } else {
         const kids = descendants(d.tasks, id).filter((t) => !t.completed_at)
         completion = {
@@ -318,10 +215,10 @@ export function TasksProvider({ children }: { children: ReactNode }) {
           tasks: s.tasks.map((t) => (closed.has(t.id) ? { ...t, completed_at: at } : t)),
         }))
         send('POST', `/items/${id}/complete`, { completion_id: cid })
-        toast('1 task completed', () => undoCompletion(completion))
+        undoable('1 task completed', () => undoCompletion(completion))
       }
     },
-    [send, toast, undoCompletion],
+    [send, undoable, undoCompletion],
   )
 
   const uncompleteTask = useCallback(
@@ -434,8 +331,6 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       status,
       data,
       today,
-      toasts,
-      dismissToast,
       addTask,
       updateTask,
       deleteTask,
@@ -460,7 +355,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       openTask: setOpenTaskId,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [status, data, today, toasts, quickAdd, openTaskId],
+    [status, data, today, quickAdd, openTaskId],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

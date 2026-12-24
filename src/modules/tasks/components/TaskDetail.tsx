@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useConfirm } from '../../../core/feedback'
 import { describeRecurrence, formatDue } from '../lib/dates'
 import { useTasks } from '../lib/store'
 import { AssigneeSelect, CheckCircle, DuePanel, Flag, LabelPanel, Popover, PriorityPanel, ProjectSelect, CalendarIcon, Dot } from './bits'
@@ -9,19 +10,17 @@ import { AddTaskLine, TaskEditor } from './TaskEditor'
 export function TaskDetail() {
   const { data, today, openTaskId, openTask, updateTask, deleteTask, completeTask, uncompleteTask } = useTasks()
   const task = data.tasks.find((t) => t.id === openTaskId)
-  const [content, setContent] = useState('')
-  const [desc, setDesc] = useState('')
+  /** What's typed but not saved yet; null while untouched, so the other person's changes show and aren't overwritten. */
+  const [typedName, setTypedName] = useState<string | null>(null)
+  const [typedDesc, setTypedDesc] = useState<string | null>(null)
   const [showDone, setShowDone] = useState(false)
   const closeRef = useRef(() => {})
+  const confirm = useConfirm()
 
   useEffect(() => {
-    if (task) {
-      setContent(task.content)
-      setDesc(task.description)
-    }
-    // Only when switching tasks, so typing isn't overwritten by a sync.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [task?.id])
+    setTypedName(null)
+    setTypedDesc(null)
+  }, [openTaskId])
 
   useEffect(() => {
     if (openTaskId && !task) openTask(null)
@@ -31,13 +30,15 @@ export function TaskDetail() {
     if (!openTaskId) return
     const onKey = (e: KeyboardEvent) => {
       // Inner editors and popovers handle Escape first and stop it.
-      if (e.key === 'Escape' && !document.querySelector('.quick-add')) closeRef.current()
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.quick-add, [role=alertdialog]')) closeRef.current()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [openTaskId])
 
   if (!task) return null
+  const content = typedName ?? task.content
+  const desc = typedDesc ?? task.description
   const close = () => {
     saveText()
     openTask(null)
@@ -49,6 +50,8 @@ export function TaskDetail() {
     if (content.trim() && content.trim() !== task.content) patch.content = content.trim()
     if (desc !== task.description) patch.description = desc
     if (Object.keys(patch).length) updateTask(task.id, patch)
+    setTypedName(null)
+    setTypedDesc(null)
   }
 
   const kids = data.tasks.filter((t) => t.parent_id === task.id)
@@ -99,7 +102,7 @@ export function TaskDetail() {
                 value={content}
                 rows={1}
                 aria-label="Task name"
-                onChange={(e) => setContent(e.target.value.replace(/\n/g, ' '))}
+                onChange={(e) => setTypedName(e.target.value.replace(/\n/g, ' '))}
                 onBlur={saveText}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
@@ -114,7 +117,7 @@ export function TaskDetail() {
               placeholder="Description"
               value={desc}
               rows={Math.min(12, Math.max(3, desc.split('\n').length + 1))}
-              onChange={(e) => setDesc(e.target.value)}
+              onChange={(e) => setTypedDesc(e.target.value)}
               onBlur={saveText}
             />
             <div className="subtasks">
@@ -206,9 +209,10 @@ export function TaskDetail() {
             <button
               type="button"
               className="danger small"
-              onClick={() => {
+              onClick={async () => {
                 const n = kids.length
-                if (confirm(`Delete “${task.content}”${n ? ` and its ${n} sub-task${n > 1 ? 's' : ''}` : ''}?`)) deleteTask(task.id)
+                const text = n ? `Its ${n} sub-task${n > 1 ? 's' : ''} go too.` : undefined
+                if (await confirm({ title: `Delete “${task.content}”?`, text, confirm: 'Delete', danger: true })) deleteTask(task.id)
               }}
             >
               Delete task
@@ -229,35 +233,6 @@ export function QuickAddDialog() {
       <div className="dialog quick-add" role="dialog" aria-modal="true" aria-label="Quick add">
         <TaskEditor defaults={quickAdd.defaults} onClose={closeQuickAdd} keepOpen={false} />
       </div>
-    </div>
-  )
-}
-
-export function Toasts() {
-  const { toasts, dismissToast } = useTasks()
-  if (!toasts.length) return null
-  return (
-    <div className="toasts" role="status">
-      {toasts.map((t) => (
-        <div key={t.id} className="toast">
-          <span>{t.text}</span>
-          {t.undo && (
-            <button
-              type="button"
-              className="link"
-              onClick={() => {
-                t.undo!()
-                dismissToast(t.id)
-              }}
-            >
-              Undo
-            </button>
-          )}
-          <button type="button" className="icon" aria-label="Dismiss" onClick={() => dismissToast(t.id)}>
-            ×
-          </button>
-        </div>
-      ))}
     </div>
   )
 }

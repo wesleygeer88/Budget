@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react'
 import { Link, NavLink, Route, Routes } from 'react-router-dom'
 import type { LifeModule } from '../../core/module'
+import { NotFound } from '../../core/NotFound'
+import { SectionTabs } from '../../core/SectionTabs'
 import { PlayerOverlay } from './components/Player'
-import { Toasts, colorOf } from './components/bits'
+import { colorOf } from './components/bits'
+import { routinesHelp } from './help'
 import { byTime } from './lib/derive'
 import { RoutinesProvider, useRoutines } from './lib/store'
 import { AllRoutinesPage, NewRoutinePage } from './pages/NewRoutinePage'
@@ -24,7 +27,11 @@ function RoutinesRoot() {
     )
   return (
     <>
-      <MobileNav />
+      <SectionTabs tabs={TABS} help="routines">
+        <Link to="/routines/new" className="round-link add" aria-label="New routine">
+          +
+        </Link>
+      </SectionTabs>
       <Routes>
         <Route index element={<TodayPage />} />
         <Route path="all" element={<AllRoutinesPage />} />
@@ -32,26 +39,18 @@ function RoutinesRoot() {
         <Route path="r/:id" element={<RoutinePage />} />
         <Route path="week" element={<WeekPage />} />
         <Route path="stats" element={<StatsPage />} />
+        <Route path="*" element={<NotFound to="/routines" back="Go to today's routines" />} />
       </Routes>
     </>
   )
 }
 
-function MobileNav() {
-  return (
-    <nav className="tasks-mobile-nav rt-mobile-nav">
-      <NavLink to="/routines" end>
-        Today
-      </NavLink>
-      <NavLink to="/routines/all">Routines</NavLink>
-      <NavLink to="/routines/week">Week</NavLink>
-      <NavLink to="/routines/stats">Stats</NavLink>
-      <Link to="/routines/new" className="button primary small">
-        + New
-      </Link>
-    </nav>
-  )
-}
+const TABS = [
+  { to: '/routines', label: 'Today', end: true },
+  { to: '/routines/all', label: 'Routines' },
+  { to: '/routines/week', label: 'Week' },
+  { to: '/routines/stats', label: 'Stats' },
+]
 
 function RoutinesSidebar() {
   const { data, status, mine } = useRoutines()
@@ -93,7 +92,6 @@ function Provider({ children }: { children: ReactNode }) {
     <RoutinesProvider>
       {children}
       <PlayerOverlay />
-      <Toasts />
     </RoutinesProvider>
   )
 }
@@ -106,4 +104,5 @@ export const routinesModule: LifeModule = {
   Root: RoutinesRoot,
   Provider,
   Sidebar: RoutinesSidebar,
+  help: routinesHelp,
 }

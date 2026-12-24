@@ -1,0 +1,34 @@
+# Status
+
+Where the Life App stands. What changed is in the log at the end. Keep this page short and true.
+
+## Now
+All four sections are live and shared by W and Allie: Budget, Tasks, Routines, House. The house budget starts for real in
+2027; until then the numbers in Budget are for trying it out.
+
+**In progress (night of December 24, 2026, requested by Wesley Geer):** finishing the app overnight. The plan and the
+choices made so far are in `docs/overnight/plan.md`; what works and what doesn't yet is in `docs/situations.md`.
+
+## Open
+- The situations marked "not yet" in `docs/situations.md`: bugs to fix first, then missing features.
+- W was asked separately whether to clear the 2026 budget transactions to try balancing February. Leave the real data alone.
+
+## Needs W
+Things that need an account, a key, money, or a yes from W because they touch sign-in or delete data:
+- `ANTHROPIC_API_KEY` in Cloudflare, if it isn't there yet: House's Ask and reading receipts need it.
+- Photos and files (item photos, receipts, manuals) and a nightly backup outside the database need Cloudflare R2 turned on.
+- The server trusts the email Cloudflare Access puts on each request. Checking Access's signed token as well would be safer.
+- The old, unused tables `budget_config` and `budget_months` can be deleted once W is happy with the budget.
+- Reminders while the app is closed need push notifications (a service worker and a key pair).
+
+## Log
+Newest first. Everything here was requested by Wesley Geer.
+
+| Date | Change |
+|---|---|
+| 2026-12-24 | Groundwork: Help (`/help`) with a part per section and What's new; phone tabs, windows, messages and Undo that work the same everywhere; changes wait on the device when there's no signal; "This page isn't here" page; page names in browser tabs; Browse on phones in Tasks; server tests for every section; 128 real-life situations as browser checks; these notes. Fixed on the way: renaming a person in Tasks never saved; an open task could put an old name back over the other person's change; a maintenance item sent twice made two tasks. |
+| 2026-12-18 | Month page: Everyday spending and Fixed bills side by side, click a category to filter (#16). Log buttons for electric, gas and water (#15). Banks page: same-size bars, amounts beside names (#11 to #14). Browser checks (#12). |
+| 2026-12-18 | Import button for receipts and statements (#10). |
+| 2026-12-17 | Installs on phones, with a bottom bar (#9). |
+| 2026-12-10 | House (#8), sidebar shows only the section you're in (#7), Routines (#6), one database row per budget record (#5), Tasks (#4). |
+| 2026-12-05 | Budget as a full web app on Cloudflare, with sign-in (#1 to #3). |

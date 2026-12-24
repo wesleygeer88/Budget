@@ -1,22 +1,14 @@
 /// <reference types="@cloudflare/workers-types" />
+import { bump, commit as commitTo, insert, rememberPerson, update, versionOf } from './db'
+import { bad, DATE, ID, json, notFound, now, readJson, TIME, type Json, type ModuleApi } from './http'
 
 /**
  * Tasks API under /api/tasks. The browser keeps a full copy of the open tasks and
  * sends small changes; every change bumps a version number that other open browsers poll.
  */
 
-type Json = Record<string, unknown>
 type FieldType = 'text' | 'longtext' | 'num' | 'int' | 'bool' | 'date' | 'time' | 'json' | 'ref'
 type Spec = Record<string, { type: FieldType; required?: boolean }>
-
-const now = () => new Date().toISOString()
-const json = (data: unknown, status = 200) =>
-  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
-const bad = (msg: string) => json({ error: msg }, 400)
-
-const DATE = /^\d{4}-\d{2}-\d{2}$/
-const TIME = /^\d{2}:\d{2}$/
-const ID = /^[A-Za-z0-9_-]{1,64}$/
 
 const PROJECT: Spec = {
   name: { type: 'text', required: true },
@@ -111,39 +103,7 @@ function parseRow(row: Json, jsonCols: string[]): Json {
   return r
 }
 
-const bump = (db: D1Database) => db.prepare('UPDATE tasks_version SET v = v + 1 WHERE id = 1 RETURNING v')
-
-async function readJson(req: Request): Promise<Json | Response> {
-  const text = await req.text()
-  if (text.length > 100_000) return json({ error: 'Too large' }, 413)
-  try {
-    const v = text ? JSON.parse(text) : {}
-    if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error()
-    return v as Json
-  } catch {
-    return bad('Body must be a JSON object')
-  }
-}
-
-/** Run statements plus the version bump in one transaction and answer with the new version. */
-async function commit(db: D1Database, stmts: D1PreparedStatement[]): Promise<Response> {
-  const res = await db.batch([...stmts, bump(db)])
-  const v = (res[res.length - 1].results[0] as { v: number } | undefined)?.v ?? 0
-  return json({ ok: true, version: v })
-}
-
-function insert(db: D1Database, table: string, id: string, fields: Json, extra: Json = {}) {
-  const all = { id, ...fields, ...extra }
-  const cols = Object.keys(all)
-  return db.prepare(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map((_, i) => `?${i + 1}`).join(', ')})`).bind(...Object.values(all))
-}
-
-function update(db: D1Database, table: string, id: string, fields: Json, idCol = 'id') {
-  const cols = Object.keys(fields)
-  return db
-    .prepare(`UPDATE ${table} SET ${cols.map((c, i) => `${c} = ?${i + 2}`).join(', ')} WHERE ${idCol} = ?1`)
-    .bind(id, ...Object.values(fields))
-}
+const commit = (db: D1Database, stmts: D1PreparedStatement[], extra: Json = {}) => commitTo(db, 'tasks_version', stmts, extra)
 
 /** A task and all its sub-tasks, any depth. */
 async function withDescendants(db: D1Database, id: string, openOnly: boolean): Promise<string[]> {
@@ -157,21 +117,13 @@ async function withDescendants(db: D1Database, id: string, openOnly: boolean): P
   return rows.results.map((r) => r.id)
 }
 
-const nameFromEmail = (email: string) => {
-  const local = email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\d+/g, '').trim()
-  return local ? local[0].toUpperCase() + local.slice(1) : email
-}
-
-export async function tasksApi(req: Request, db: D1Database, who: string | null, path: string): Promise<Response> {
+export const tasksApi: ModuleApi = async (req, db, who, path) => {
   const method = req.method
 
-  if (path === '/version' && method === 'GET') {
-    const r = await db.prepare('SELECT v FROM tasks_version WHERE id = 1').first<{ v: number }>()
-    return json({ version: r?.v ?? 0 })
-  }
+  if (path === '/version' && method === 'GET') return json({ version: await versionOf(db, 'tasks_version') })
 
   if (path === '' && method === 'GET') {
-    if (who) await db.prepare('INSERT OR IGNORE INTO app_people (email, name) VALUES (?1, ?2)').bind(who, nameFromEmail(who)).run()
+    await rememberPerson(db, who)
     const cutoff = new Date(Date.now() - 30 * 86400000).toISOString()
     const [ver, projects, sections, labels, tasks, completions, people] = await db.batch([
       db.prepare('SELECT v FROM tasks_version WHERE id = 1'),
@@ -195,8 +147,17 @@ export async function tasksApi(req: Request, db: D1Database, who: string | null,
   }
 
   const parts = path.split('/').filter(Boolean)
+
+  // Rename a person. The address holds their email, which isn't an id.
+  if (parts[0] === 'people' && parts.length === 2 && method === 'PATCH') {
+    const body = await readJson(req)
+    if (body instanceof Response) return body
+    if (typeof body.name !== 'string' || !body.name.trim()) return bad('name is required')
+    return commit(db, [db.prepare('UPDATE app_people SET name = ?2 WHERE email = ?1').bind(decodeURIComponent(parts[1]), body.name.trim().slice(0, 60))])
+  }
+
   const [kind, id, action] = parts
-  if (!kind || (id !== undefined && !ID.test(id))) return json({ error: 'Not found' }, 404)
+  if (!kind || (id !== undefined && !ID.test(id))) return notFound()
 
   const tables: Record<string, [string, Spec]> = {
     projects: ['task_projects', PROJECT],
@@ -205,18 +166,10 @@ export async function tasksApi(req: Request, db: D1Database, who: string | null,
     items: ['tasks', TASK],
   }
 
-  // People: rename
-  if (kind === 'people' && method === 'PATCH' && parts.length === 2) {
-    const body = await readJson(req)
-    if (body instanceof Response) return body
-    const email = decodeURIComponent(parts[1])
-    if (typeof body.name !== 'string' || !body.name.trim()) return bad('name is required')
-    return commit(db, [db.prepare('UPDATE app_people SET name = ?2 WHERE email = ?1').bind(email, body.name.trim().slice(0, 60))])
-  }
-
   if (kind === 'completions' && action === 'undo' && method === 'POST' && id) {
     const c = await db.prepare('SELECT * FROM task_completions WHERE id = ?1').bind(id).first<Json>()
-    if (!c) return json({ error: 'Not found' }, 404)
+    // Already undone: by the other person, or by a first try the browser never heard back from.
+    if (!c) return commit(db, [])
     const closed = JSON.parse(c.closed_ids as string) as string[]
     const stmts = [
       db.prepare('DELETE FROM task_completions WHERE id = ?1').bind(id),
@@ -232,7 +185,7 @@ export async function tasksApi(req: Request, db: D1Database, who: string | null,
   }
 
   const entry = tables[kind]
-  if (!entry) return json({ error: 'Not found' }, 404)
+  if (!entry) return notFound()
   const [table, spec] = entry
 
   if (method === 'POST' && !id) {
@@ -242,7 +195,7 @@ export async function tasksApi(req: Request, db: D1Database, who: string | null,
     const fields = clean(body, spec, true)
     if (typeof fields === 'string') return bad(fields)
     const extra: Json = table === 'tasks' ? { created_by: who, updated_by: who } : {}
-    return commit(db, [insert(db, table, body.id, fields, extra)])
+    return commit(db, [insert(db, table, { id: body.id, ...fields, ...extra })])
   }
 
   if (method === 'PATCH' && id && !action) {
@@ -299,10 +252,12 @@ export async function tasksApi(req: Request, db: D1Database, who: string | null,
   if (table === 'tasks' && action === 'complete' && method === 'POST' && id) {
     const body = await readJson(req)
     if (body instanceof Response) return body
-    const task = await db.prepare('SELECT * FROM tasks WHERE id = ?1').bind(id).first<Json>()
-    if (!task) return json({ error: 'Not found' }, 404)
-    if (task.completed_at) return bad('Already completed')
     const cid = typeof body.completion_id === 'string' && ID.test(body.completion_id) ? body.completion_id : crypto.randomUUID()
+    // The same completion sent again changes nothing.
+    if (await db.prepare('SELECT 1 FROM task_completions WHERE id = ?1').bind(cid).first()) return commit(db, [], { completion_id: cid })
+    const task = await db.prepare('SELECT * FROM tasks WHERE id = ?1').bind(id).first<Json>()
+    if (!task) return notFound()
+    if (task.completed_at) return bad('Already completed')
     const at = now()
     const next = body.next_due as { date?: unknown; time?: unknown } | undefined
     const stmts: D1PreparedStatement[] = []
@@ -318,7 +273,8 @@ export async function tasksApi(req: Request, db: D1Database, who: string | null,
       for (const t of ids) stmts.push(db.prepare('UPDATE tasks SET completed_at = ?2, updated_at = ?2, updated_by = ?3 WHERE id = ?1').bind(t, at, who))
     }
     stmts.push(
-      insert(db, 'task_completions', cid, {
+      insert(db, 'task_completions', {
+        id: cid,
         task_id: id,
         content: task.content,
         project_id: task.project_id ?? null,
@@ -329,10 +285,8 @@ export async function tasksApi(req: Request, db: D1Database, who: string | null,
         closed_ids: JSON.stringify(closed),
       }),
     )
-    const res = await commit(db, stmts)
-    const out = (await res.json()) as Json
-    return json({ ...out, completion_id: cid })
+    return commit(db, stmts, { completion_id: cid })
   }
 
-  return json({ error: 'Not found' }, 404)
+  return notFound()
 }

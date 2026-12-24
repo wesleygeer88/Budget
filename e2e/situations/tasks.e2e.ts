@@ -1,0 +1,468 @@
+import { ANN, comeBack, day, expect, id, situation, WILL, type Locator, type Page } from '../app'
+
+const row = (page: Page | Locator, name: string | RegExp) => page.getByRole('listitem').filter({ hasText: name })
+const complete = (page: Page | Locator, name: string) => row(page, name).getByRole('button', { name: 'Complete task' }).first().click()
+const toast = (page: Page) => page.getByRole('status')
+const detail = (page: Page) => page.getByRole('dialog', { name: 'Task', exact: true })
+const heading = (page: Page, name: string | RegExp) => page.getByRole('heading', { level: 1, name })
+const weekdayName = (d: string) => new Date(`${d}T12:00`).toLocaleDateString('en-US', { weekday: 'long' })
+/** The next given weekday (0 = Sunday) after today. */
+const nextWeekday = (wd: number) => {
+  for (let i = 1; i <= 7; i++) if (new Date(`${day(i)}T12:00`).getDay() === wd) return day(i)
+  return day()
+}
+const open = async (page: Page, path: string, title: string | RegExp) => {
+  await page.goto(`/tasks/${path}`)
+  await expect(heading(page, title)).toBeVisible()
+}
+/** Open Quick add the way you would on this device: the add button on a phone, Q on a computer. */
+async function openQuickAdd(page: Page, isMobile: boolean) {
+  if (isMobile) await page.getByRole('button', { name: /^(Add task|\+ Add)$/ }).click()
+  else await page.keyboard.press('q')
+  const box = page.getByRole('dialog', { name: 'Quick add' })
+  await expect(box).toBeVisible()
+  return box
+}
+async function quickAdd(page: Page, text: string, isMobile: boolean) {
+  const box = await openQuickAdd(page, isMobile)
+  await box.getByLabel('Task name').fill(text)
+  await box.getByRole('button', { name: 'Add task' }).click()
+}
+
+situation('T1', 'Everything in one line: "Pay water bill tomorrow 5pm #Home /Bills @errand p1 +Ann"', 'computer', async ({ page, app }) => {
+  await app.people()
+  const home = await app.project('Home')
+  await app.send('post', '/tasks/sections', { id: id('s'), project_id: home.id, name: 'Bills', position: 1 })
+  await open(page, 'today', 'Today')
+  await quickAdd(page, 'Pay water bill tomorrow 5pm #Home /Bills @errand p1 +Ann', false)
+  await page.goto(`/tasks/projects/${home.id}`)
+  const t = row(page, 'Pay water bill')
+  await expect(t).toContainText('Tomorrow 5 PM')
+  await expect(t).toContainText('@errand')
+  await expect(t.locator('.check.p1')).toBeVisible()
+  const saved = (await app.tasks()).tasks[0]
+  expect(saved).toMatchObject({ content: 'Pay water bill', due_date: day(1), due_time: '17:00', priority: 1, assignee: ANN })
+})
+
+situation('T2', 'In the car: add "Buy diapers" for today on the phone', 'phone', async ({ page, app }) => {
+  await open(page, 'today', 'Today')
+  await quickAdd(page, 'Buy diapers today', true)
+  await expect(row(page, 'Buy diapers')).toBeVisible()
+  expect((await app.tasks()).tasks[0]).toMatchObject({ content: 'Buy diapers', due_date: day() })
+})
+
+situation('T3', 'Trash goes out every Tuesday: check it off and it moves to the next Tuesday', 'both', async ({ page, app }) => {
+  const tue = nextWeekday(2)
+  await app.task('Take out trash', { due_date: tue, due_string: 'every tuesday', recurrence: { freq: 'week', interval: 1, weekdays: [2] } })
+  await open(page, 'inbox', 'Inbox')
+  await complete(page, 'Take out trash')
+  await expect(toast(page)).toContainText('Next')
+  await expect.poll(async () => (await app.tasks()).tasks[0].due_date).toBe(day(7 + Math.round((Date.parse(tue) - Date.parse(day())) / 864e5)))
+})
+
+situation('T4', 'Repeating dates read back the way they were typed', 'computer', async ({ page, app }) => {
+  await open(page, 'inbox', 'Inbox')
+  for (const [typed, shown] of [
+    ['every other month on the 15th', 'every other month on the 15th'],
+    ['every 3 weeks on mon', 'every 3 weeks on Mon'],
+    ['every first workday', 'every first workday'],
+    ['every 2nd saturday', 'every 2nd Sat'],
+  ]) {
+    await page.keyboard.press('q')
+    const box = page.getByRole('dialog', { name: 'Quick add' })
+    await box.getByLabel('Task name').fill(`Test ${typed}`)
+    await expect(box.locator('.detected').first(), typed).toContainText(shown)
+    await page.keyboard.press('Escape')
+    await expect(box).toHaveCount(0)
+  }
+  void app
+})
+
+situation('T5', '"every! 10 days" counts from the day it gets done, not the day it was due', 'computer', async ({ page, app }) => {
+  await app.task('Water the ferns', { due_date: day(-4), due_string: 'every! 10 days', recurrence: { freq: 'day', interval: 10, fromCompletion: true } })
+  await open(page, 'today', 'Today')
+  await complete(page, 'Water the ferns')
+  await expect.poll(async () => (await app.tasks()).tasks[0].due_date).toBe(day(10))
+})
+
+situation('T6', 'A daily task done two days late moves to tomorrow, not to today again', 'both', async ({ page, app }) => {
+  await app.task('Take vitamins', { due_date: day(-2), due_string: 'every day', recurrence: { freq: 'day', interval: 1 } })
+  await open(page, 'today', 'Today')
+  await complete(page, 'Take vitamins')
+  await expect.poll(async () => (await app.tasks()).tasks[0].due_date).toBe(day(1))
+})
+
+situation('T7', 'Checked off the wrong thing: Undo puts it right back', 'both', async ({ page, app }) => {
+  await app.task('Book flights', { due_date: day() })
+  await open(page, 'today', 'Today')
+  await complete(page, 'Book flights')
+  await expect(row(page, 'Book flights')).toHaveCount(0)
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(row(page, 'Book flights')).toBeVisible()
+  await expect.poll(async () => (await app.tasks()).tasks[0].completed_at).toBeNull()
+})
+
+situation('T8', 'Deleted the wrong task, with its sub-tasks: Undo brings all of it back', 'both', async ({ page, app }) => {
+  const t = await app.task('Plan birthday', { due_date: day() })
+  await app.task('Order cake', { parent_id: t.id })
+  await open(page, 'today', 'Today')
+  await row(page, 'Plan birthday').locator('.task-main').click()
+  await detail(page).getByRole('button', { name: 'More actions' }).click()
+  await detail(page).getByRole('button', { name: 'Delete task' }).click()
+  await expect(row(page, 'Plan birthday')).toHaveCount(0)
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(row(page, 'Plan birthday')).toBeVisible()
+  await expect.poll(async () => (await app.tasks()).tasks.length).toBe(2)
+})
+
+situation('T9', 'Monday morning with a pile of overdue tasks: move them all to today', 'both', async ({ page, app }) => {
+  await app.task('Return library books', { due_date: day(-3) })
+  await app.task('Pay sitter', { due_date: day(-1), due_time: '09:00' })
+  await app.task('Clean gutters', { due_date: day(-2), due_string: 'every month', recurrence: { freq: 'month', interval: 1 } })
+  await open(page, 'today', 'Today')
+  await expect(page.getByRole('heading', { name: 'Overdue' })).toBeVisible()
+  await page.getByRole('button', { name: /Reschedule/ }).click()
+  const choose = page.getByRole('button', { name: /^Today/ })
+  if (await choose.count()) await choose.first().click()
+  await expect(page.getByRole('heading', { name: 'Overdue' })).toHaveCount(0)
+  await expect.poll(async () => (await app.tasks()).tasks.map((t) => t.due_date)).toEqual([day(), day(), day()])
+  const all = (await app.tasks()).tasks
+  expect(all.find((t) => t.content === 'Clean gutters')?.recurrence).toMatchObject({ freq: 'month' })
+})
+
+situation('T10', 'A packing list: three sub-tasks, check two, then finish the whole thing', 'both', async ({ page, app }) => {
+  const t = await app.task('Pack for trip', { due_date: day() })
+  for (const s of ['Chargers', 'Passports', 'Snacks']) await app.task(s, { parent_id: t.id })
+  await open(page, 'inbox', 'Inbox')
+  await complete(page, 'Chargers')
+  await complete(page, 'Passports')
+  await expect(row(page, 'Pack for trip')).toContainText('2/3')
+  await page.getByRole('listitem').filter({ hasText: 'Pack for trip' }).first().getByRole('button', { name: 'Complete task' }).click()
+  await expect(row(page, 'Snacks')).toHaveCount(0)
+  await expect.poll(async () => (await app.tasks()).tasks.filter((x) => !x.completed_at).length).toBe(0)
+})
+
+situation('T11', 'Weekly cleaning has a checklist: next week every item is unchecked again', 'both', async ({ page, app }) => {
+  const t = await app.task('Clean the house', { due_date: day(), due_string: 'every week', recurrence: { freq: 'week', interval: 1 } })
+  for (const s of ['Vacuum', 'Mop']) await app.task(s, { parent_id: t.id })
+  await open(page, 'inbox', 'Inbox')
+  await complete(page, 'Vacuum')
+  await complete(page, 'Mop')
+  await expect(row(page, 'Vacuum')).toHaveCount(0)
+  await complete(page, 'Clean the house')
+  await expect(row(page, 'Vacuum')).toBeVisible()
+  await expect(row(page, 'Mop')).toBeVisible()
+  await expect.poll(async () => (await app.tasks()).tasks.filter((x) => !x.completed_at).length).toBe(3)
+})
+
+situation('T12', 'Will gives Ann a task and it shows up in her "Assigned to me"', 'both', async ({ page, ann, app }) => {
+  await app.people()
+  await app.task('Call the dentist')
+  await open(page, 'inbox', 'Inbox')
+  await row(page, 'Call the dentist').locator('.task-main').click()
+  await detail(page).getByLabel('Assignee').selectOption({ label: 'Ann tester' })
+  await expect.poll(async () => (await app.tasks()).tasks[0].assignee).toBe(ANN)
+  await open(ann, 'assigned', 'Assigned to me')
+  await expect(row(ann, 'Call the dentist')).toBeVisible()
+})
+
+situation('T13', 'Find a task on the phone by typing part of its name', 'phone', async ({ page, app }) => {
+  await app.task('Renew car registration', { due_date: day(40) })
+  await open(page, 'today', 'Today')
+  await page.getByRole('link', { name: 'Browse' }).click()
+  await page.getByRole('searchbox', { name: 'Search tasks' }).fill('regist')
+  await page.keyboard.press('Enter')
+  await expect(row(page, 'Renew car registration')).toBeVisible()
+})
+
+situation('T14', 'Start a new project from the phone', 'phone', async ({ page, app }) => {
+  await open(page, 'today', 'Today')
+  await page.getByRole('link', { name: 'Browse' }).click()
+  await page.getByRole('button', { name: 'Add project' }).click()
+  const box = page.getByRole('dialog', { name: 'Add project' })
+  await box.getByLabel('Name').fill('Nursery')
+  await box.getByRole('button', { name: /Add|Save/ }).click()
+  await expect(heading(page, 'Nursery')).toBeVisible()
+  expect((await app.tasks()).projects.map((p) => p.name)).toEqual(['Nursery'])
+})
+
+situation('T15', 'Drag tasks into a better order with the mouse, and it sticks', 'computer', async ({ page, app }) => {
+  for (const n of ['First', 'Second', 'Third']) await app.task(n)
+  await open(page, 'inbox', 'Inbox')
+  await expect(page.locator('.task-content')).toHaveText(['First', 'Second', 'Third'])
+  const from = (await row(page, 'Third').boundingBox())!
+  const to = (await row(page, 'First').boundingBox())!
+  await page.mouse.move(from.x + 200, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(to.x + 200, to.y + 30, { steps: 8 })
+  await page.mouse.move(to.x + 200, to.y + 4, { steps: 4 })
+  await page.mouse.up()
+  await expect(page.locator('.task-content')).toHaveText(['Third', 'First', 'Second'])
+  await page.reload()
+  await expect(page.locator('.task-content')).toHaveText(['Third', 'First', 'Second'])
+})
+
+situation('T16', 'Reorder a list with a finger: press, hold and drag', 'phone', async ({ page, app }) => {
+  for (const n of ['First', 'Second', 'Third']) await app.task(n)
+  await open(page, 'inbox', 'Inbox')
+  const from = (await row(page, 'Third').boundingBox())!
+  const to = (await row(page, 'First').boundingBox())!
+  const touch = await page.context().newCDPSession(page)
+  const at = (x: number, y: number) => [{ x: Math.round(x), y: Math.round(y) }]
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(from.x + 150, from.y + from.height / 2) })
+  await page.waitForTimeout(600)
+  for (let i = 1; i <= 8; i++)
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(from.x + 150, from.y + from.height / 2 + ((to.y + 4 - from.y - from.height / 2) * i) / 8) })
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect(page.locator('.task-content')).toHaveText(['Third', 'First', 'Second'])
+})
+
+situation('T17', 'Paste a five-line shopping list and get five tasks', 'both', async ({ page, app, isMobile }) => {
+  await open(page, 'inbox', 'Inbox')
+  const box = await openQuickAdd(page, isMobile)
+  await box.getByLabel('Task name').evaluate((el) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', 'Milk\nEggs\nBread\n\n- Butter\n* Apples p2')
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  })
+  await page.getByRole('button', { name: 'Add 5 tasks' }).click()
+  await expect.poll(async () => (await app.tasks()).tasks.map((t) => t.content).sort()).toEqual(['Apples', 'Bread', 'Butter', 'Eggs', 'Milk'])
+})
+
+situation('T18', 'Rename a project and its tasks stay put', 'both', async ({ page, app }) => {
+  const p = await app.project('Hosue')
+  await app.task('Fix the gate', { project_id: p.id })
+  await page.goto(`/tasks/projects/${p.id}`)
+  await page.getByTitle('Project options').click()
+  await page.getByRole('button', { name: /^(Edit|Rename)/ }).click()
+  const box = page.getByRole('dialog', { name: 'Edit project' })
+  await box.getByLabel('Name').fill('House')
+  await box.getByRole('button', { name: 'Save' }).click()
+  await expect(heading(page, 'House')).toBeVisible()
+  await expect(row(page, 'Fix the gate')).toBeVisible()
+})
+
+situation('T19', 'Deleted a whole project by mistake: Undo brings back the project and every task', 'both', async ({ page, app }) => {
+  const p = await app.project('Taxes')
+  await app.task('Find W-2', { project_id: p.id })
+  await app.task('Call accountant', { project_id: p.id })
+  await page.goto(`/tasks/projects/${p.id}`)
+  await page.getByTitle('Project options').click()
+  await page.getByRole('button', { name: 'Delete project' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await page.goto(`/tasks/projects/${p.id}`)
+  await expect(row(page, 'Find W-2')).toBeVisible()
+  await expect(row(page, 'Call accountant')).toBeVisible()
+})
+
+situation('T20', 'Words that only look like dates stay in the name', 'computer', async ({ page, app }) => {
+  await open(page, 'inbox', 'Inbox')
+  for (const text of ['Buy sun screen', 'Ask Tom about May flowers', 'Return 5 books', 'Read chapter 3/4 of the book club pick']) {
+    await quickAdd(page, text, false)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  await expect.poll(async () => (await app.tasks()).tasks.length).toBe(4)
+  const saved = (await app.tasks()).tasks
+  expect(saved.map((t) => [t.content, t.due_date])).toEqual([
+    ['Buy sun screen', null],
+    ['Ask Tom about May flowers', null],
+    ['Return 5 books', null],
+    ['Read chapter 3/4 of the book club pick', null],
+  ])
+})
+
+situation('T21', "This week the trash goes out a day later: move just this one, it still repeats", 'both', async ({ page, app }) => {
+  const tue = nextWeekday(2)
+  await app.task('Take out trash', { due_date: tue, due_string: 'every tuesday', recurrence: { freq: 'week', interval: 1, weekdays: [2] } })
+  await open(page, 'inbox', 'Inbox')
+  await row(page, 'Take out trash').locator('.task-main').click()
+  await detail(page).getByRole('button', { name: new RegExp(`${weekdayName(tue)}|Tomorrow|${tue.slice(8).replace(/^0/, '')}`) }).first().click()
+  await detail(page).getByRole('button', { name: /^Tomorrow/ }).last().click()
+  await expect.poll(async () => (await app.tasks()).tasks[0].due_date).toBe(day(1))
+  expect((await app.tasks()).tasks[0].recurrence, 'still repeats').toMatchObject({ weekdays: [2] })
+})
+
+situation('T22', 'Planning the week: add a task to a day in Upcoming', 'both', async ({ page, app }) => {
+  await open(page, 'upcoming', 'Upcoming')
+  const third = page.locator('.task-group.day').nth(2)
+  await third.getByRole('button', { name: 'Add task' }).click()
+  await third.getByLabel('Task name').fill('Pick up suit')
+  await page.keyboard.press('Enter')
+  await expect(third.getByText('Pick up suit')).toBeVisible()
+  await expect.poll(async () => (await app.tasks()).tasks[0]?.due_date).toBe(day(2))
+})
+
+situation('T23', 'Tag a few things @errand and see them together', 'both', async ({ page, app, isMobile }) => {
+  await open(page, 'inbox', 'Inbox')
+  await quickAdd(page, 'Drop off dry cleaning @errand', isMobile)
+  await quickAdd(page, 'Mail package @Errand', isMobile)
+  await expect.poll(async () => (await app.tasks()).tasks.length).toBe(2)
+  const labels = (await app.tasks()).labels
+  expect(labels).toHaveLength(1)
+  await page.goto(`/tasks/labels/${labels[0].id}`)
+  await expect(page.getByRole('listitem')).toHaveCount(2)
+})
+
+situation('T24', 'Odd names: very long, emoji, and <b>code</b> show exactly as typed', 'both', async ({ page, app }) => {
+  const long = 'Remember to ask the neighbors whether they can feed the cat '.repeat(8).trim()
+  await app.task(long)
+  await app.task('🎂 Order cake <b>now</b> & "pay" for it')
+  await app.task('Supercalifragilisticexpialidocious'.repeat(6))
+  await open(page, 'inbox', 'Inbox')
+  await expect(page.getByText('🎂 Order cake <b>now</b> & "pay" for it')).toBeVisible()
+  await expect(page.getByText(long)).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+})
+
+situation('T25', 'No mouse: arrow to a task, Enter to open, Escape, then E to check it off', 'computer', async ({ page, app }) => {
+  await app.task('Alpha', { due_date: day() })
+  await app.task('Beta', { due_date: day() })
+  await open(page, 'today', 'Today')
+  await expect(row(page, 'Beta')).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(row(page, 'Beta')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(detail(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(detail(page)).toHaveCount(0)
+  await page.keyboard.press('e')
+  await expect(row(page, 'Beta')).toHaveCount(0)
+})
+
+situation('T26', 'A web address in a task can be clicked', 'both', async ({ page, app }) => {
+  await app.task('Order filters https://example.com/filters?size=16x25', { description: 'Compare with www.example.org/deals first' })
+  await open(page, 'inbox', 'Inbox')
+  await row(page, 'Order filters').locator('.task-main').click({ position: { x: 20, y: 5 } })
+  await expect(detail(page).getByRole('link', { name: /example.com\/filters/ })).toHaveAttribute('href', 'https://example.com/filters?size=16x25')
+  await expect(detail(page).getByRole('link', { name: /www.example.org/ })).toHaveAttribute('href', 'https://www.example.org/deals')
+})
+
+situation('T27', 'Checked it off yesterday but it is not done: bring it back from Completed', 'both', async ({ page, app }) => {
+  const t = await app.task('Hang pictures')
+  await app.send('post', `/tasks/items/${t.id}/complete`, { completion_id: id('c') })
+  await open(page, 'completed', 'Completed')
+  await page.getByText('Hang pictures').first().waitFor()
+  await page.getByRole('button', { name: /^(Undo|Not done)/ }).first().click()
+  await open(page, 'inbox', 'Inbox')
+  await expect(row(page, 'Hang pictures')).toBeVisible()
+})
+
+situation('T28', 'The internet drops while adding a task: it says so, keeps the task, and saves it once back', 'both', async ({ page, app, isMobile }) => {
+  await open(page, 'inbox', 'Inbox')
+  await page.route('**/api/**', (r) => r.abort())
+  await quickAdd(page, 'Typed in the elevator', isMobile)
+  await expect(page.getByRole('alert')).toContainText("Can't reach the server")
+  await expect(row(page, 'Typed in the elevator')).toBeVisible()
+  expect((await app.tasks()).tasks).toHaveLength(0)
+  await page.unroute('**/api/**')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect.poll(async () => (await app.tasks()).tasks.map((t) => t.content)).toEqual(['Typed in the elevator'])
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+situation('T29', "At 9 at night, today is still today", 'computer', async ({ page, app }) => {
+  // 9 PM Eastern is already tomorrow in UTC.
+  await page.clock.setFixedTime(new Date(`${day()}T21:00:00`))
+  await app.task('Lock the shed', { due_date: day() })
+  await open(page, 'today', 'Today')
+  await expect(row(page, 'Lock the shed')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Overdue' })).toHaveCount(0)
+  await quickAdd(page, 'Set coffee timer today', false)
+  await expect.poll(async () => (await app.tasks()).tasks.find((t) => t.content === 'Set coffee timer')?.due_date).toBe(day())
+})
+
+situation('T30', 'Ann renames a task while Will changes its date: both changes are kept', 'both', async ({ page, ann, app }) => {
+  await app.task('Diner with Bob', { due_date: day() })
+  await open(page, 'today', 'Today')
+  await open(ann, 'today', 'Today')
+  await row(ann, 'Diner with Bob').locator('.task-main').click()
+  await row(page, 'Diner with Bob').locator('.task-main').click()
+  await detail(ann).getByLabel('Task name', { exact: true }).fill('Dinner with Bob')
+  await ann.keyboard.press('Escape')
+  await detail(page).getByRole('button', { name: /^Today/ }).first().click()
+  await detail(page).getByRole('button', { name: /^Tomorrow/ }).last().click()
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await app.tasks()).tasks[0]).toMatchObject({ content: 'Dinner with Bob', due_date: day(1) })
+})
+
+situation('T31', 'Ann deletes the task Will is looking at', 'both', async ({ page, app }) => {
+  const t = await app.task('Old idea', { due_date: day() })
+  await open(page, 'today', 'Today')
+  await row(page, 'Old idea').locator('.task-main').click()
+  await expect(detail(page)).toBeVisible()
+  await app.send('delete', `/tasks/items/${t.id}`, undefined, ANN)
+  await comeBack(page)
+  await expect(detail(page)).toHaveCount(0)
+  await expect(page.getByText('Nothing due today')).toBeVisible()
+})
+
+situation('T32', 'Change the name shown for Ann', 'computer', async ({ page, app }) => {
+  await app.people()
+  await page.goto('/tasks/labels')
+  const field = page.getByLabel(`Name for ${ANN}`)
+  await field.fill('Annie')
+  await field.blur()
+  await expect.poll(async () => (await app.tasks()).people.find((p) => p.email === ANN)?.name).toBe('Annie')
+})
+
+situation('T33', 'On the phone, the date picker of an open task fits on the screen', 'phone', async ({ page, app }) => {
+  await app.task('Oil change', { due_date: day() })
+  await open(page, 'today', 'Today')
+  await row(page, 'Oil change').locator('.task-main').click()
+  await detail(page).getByRole('button', { name: /^Today/ }).first().click()
+  const box = (await page.locator('.due-panel').boundingBox())!
+  const size = page.viewportSize()!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(size.width)
+  await page.locator('.due-panel').getByRole('button', { name: /^Tomorrow/ }).click()
+  await expect.poll(async () => (await app.tasks()).tasks[0].due_date).toBe(day(1))
+})
+
+situation('T34', 'Leave a note on a task for each other', 'both', async ({ page, ann, app }) => {
+  await app.people()
+  await app.task('Fix dishwasher', { due_date: day() })
+  await open(page, 'today', 'Today')
+  await row(page, 'Fix dishwasher').locator('.task-main').click()
+  await detail(page).getByLabel('Add a comment').fill('Part arrives Friday')
+  await detail(page).getByRole('button', { name: 'Comment', exact: true }).click()
+  await expect(detail(page).getByText('Part arrives Friday')).toBeVisible()
+  await open(ann, 'today', 'Today')
+  await row(ann, 'Fix dishwasher').locator('.task-main').click()
+  await expect(detail(ann).getByText('Part arrives Friday')).toBeVisible()
+  await expect(detail(ann)).toContainText('Will')
+})
+
+situation('T35', 'Save a view of "overdue or due today, and priority 1"', 'both', async ({ page, app }) => {
+  await app.task('Urgent today', { due_date: day(), priority: 1 })
+  await app.task('Urgent late', { due_date: day(-1), priority: 1 })
+  await app.task('Calm today', { due_date: day() })
+  await app.task('Urgent someday', { priority: 1 })
+  await page.goto('/tasks/labels')
+  await page.getByRole('button', { name: 'Add filter' }).click()
+  const box = page.getByRole('dialog', { name: 'Add filter' })
+  await box.getByLabel('Name').fill('Do first')
+  await box.getByLabel('Filter', { exact: true }).fill('(overdue | today) & p1')
+  await box.getByRole('button', { name: /Add|Save/ }).click()
+  await page.getByRole('link', { name: 'Do first' }).first().click()
+  await expect(page.getByRole('listitem')).toHaveCount(2)
+  await expect(row(page, 'Urgent today')).toBeVisible()
+  await expect(row(page, 'Urgent late')).toBeVisible()
+})
+
+situation('T36', 'Move five tasks to Saturday at once', 'computer', async ({ page, app }) => {
+  for (const n of ['One', 'Two', 'Three', 'Four', 'Five']) await app.task(n, { due_date: day() })
+  await open(page, 'today', 'Today')
+  await expect(row(page, 'Five')).toBeVisible()
+  await page.getByRole('button', { name: 'Select tasks' }).click()
+  for (const n of ['One', 'Two', 'Three', 'Four', 'Five']) await row(page, n).locator('.task-main').click()
+  const bar = page.getByRole('toolbar', { name: 'Selected tasks' })
+  await expect(bar).toContainText('5 selected')
+  await bar.getByRole('button', { name: 'Date' }).click()
+  await page.getByPlaceholder(/Type a date/).fill('saturday')
+  await page.keyboard.press('Enter')
+  const sat = new Date(`${day()}T12:00`).getDay() === 6 ? day() : nextWeekday(6)
+  await expect.poll(async () => (await app.tasks()).tasks.map((t) => t.due_date)).toEqual(Array(5).fill(sat))
+  void WILL
+})

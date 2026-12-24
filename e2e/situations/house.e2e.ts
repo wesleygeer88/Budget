@@ -1,0 +1,277 @@
+import { ANN, day, expect, id, month, situation, type App, type Page } from '../app'
+import { book, txn } from './book'
+
+type Row = Record<string, unknown> & { id: string }
+/** Save one made-up House row and hand it back. */
+async function add(app: App, kind: string, row: Record<string, unknown>, as?: string) {
+  const r = { id: id(kind), ...row } as Row
+  await app.send('post', `/house/${kind}`, r, as)
+  return r
+}
+const house = (app: App) => app.send('get', '/house') as unknown as Promise<Record<string, Row[]>>
+const sheet = (page: Page) => page.getByRole('dialog').last()
+const save = (page: Page) => sheet(page).getByRole('button', { name: 'Save' }).click()
+const undo = (page: Page) => page.getByRole('status').getByRole('button', { name: 'Undo' }).click()
+/** The first Delete in an open window, then its "really?" step. */
+async function deleteOpen(page: Page) {
+  await sheet(page).getByRole('button', { name: /^Delete/ }).click()
+  await page.getByRole('button', { name: /Really delete|^Delete/ }).last().click()
+}
+
+situation('H1', 'Put the drill in the garage today, ask where it is next month', 'both', async ({ page, app }) => {
+  await add(app, 'places', { name: 'Garage', kind: 'room' })
+  await page.goto('/house/things')
+  await page.getByPlaceholder(/Add a thing/).fill('Cordless drill')
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: /Cordless drill/ }).click()
+  await sheet(page).getByLabel('Place').selectOption({ label: 'Garage' })
+  await sheet(page).getByLabel('Category').selectOption({ label: 'Tools' })
+  await sheet(page).getByLabel('Notes').fill('Second shelf, blue case')
+  await save(page)
+  await page.getByPlaceholder('Search things').fill('drill')
+  await expect(page.locator('.hs-list')).toContainText('Garage')
+  await expect.poll(async () => (await house(app)).items[0]).toMatchObject({ category_id: 'cat-tools', notes: 'Second shelf, blue case' })
+})
+
+situation('H2', 'Move the ornament bin to the attic and what is in it moves too', 'both', async ({ page, app }) => {
+  const garage = await add(app, 'places', { name: 'Garage' })
+  await add(app, 'places', { name: 'Attic' })
+  const bin = await add(app, 'items', { name: 'Red bin', place_id: garage.id })
+  await add(app, 'items', { name: 'Ornaments', in_item_id: bin.id })
+  await page.goto('/house/things')
+  await page.getByRole('button', { name: /Red bin 1 inside|Red bin/ }).first().click()
+  await sheet(page).getByLabel('Place').selectOption({ label: 'Attic' })
+  await save(page)
+  await expect(page.getByRole('listitem').filter({ hasText: 'Ornaments' })).toContainText('Attic › in Red bin')
+})
+
+situation('H3', 'Two boxes can never end up inside each other', 'computer', async ({ page, app }) => {
+  const big = await add(app, 'items', { name: 'Big box' })
+  await add(app, 'items', { name: 'Small box', in_item_id: big.id })
+  await page.goto('/house/things')
+  await page.getByRole('button', { name: /^Big box/ }).click()
+  await expect(sheet(page).getByLabel('Inside (bin or box)').getByRole('option', { name: 'Small box' })).toHaveCount(0)
+  const r = await app.request.patch(`/api/house/items/${big.id}`, { data: { in_item_id: (await house(app)).items.find((i) => i.name === 'Small box')!.id } })
+  expect(r.status()).toBe(400)
+})
+
+situation('H4', 'What paint did we use in the living room?', 'both', async ({ page, app }) => {
+  await add(app, 'places', { name: 'Living room' })
+  await page.goto('/house/info')
+  await page.getByRole('button', { name: '+ Add fact' }).click()
+  await sheet(page).getByLabel('Kind').selectOption({ label: 'Sizes and parts' })
+  await sheet(page).getByLabel('What').fill('Wall paint')
+  await sheet(page).getByLabel('Answer').fill('Made-Up Gray 7029, eggshell')
+  await sheet(page).getByLabel(/Where/).selectOption({ label: 'Living room' })
+  await save(page)
+  await expect(page.getByRole('main')).toContainText('Made-Up Gray 7029')
+  await page.goto('/house')
+  await page.getByPlaceholder(/Ask or tell me/).fill('living room paint')
+  await expect(page.locator('.hs-hits')).toContainText('Made-Up Gray 7029')
+})
+
+situation('H5', 'Water everywhere: call the plumber with one tap', 'both', async ({ page, app }) => {
+  await add(app, 'contacts', { name: 'Pat Plumber', trade: 'Plumber', phone: '(555) 010-1234', email: 'pat@plumber.example' })
+  await page.goto('/house/contractors')
+  await expect(page.getByRole('main').getByRole('link', { name: /555\) 010-1234|Call/ }).first()).toHaveAttribute('href', 'tel:5550101234')
+  await expect(page.getByRole('main').getByRole('link', { name: /pat@plumber|Email/ }).first()).toHaveAttribute('href', 'mailto:pat@plumber.example')
+})
+
+situation('H6', 'What did the dishwasher repair really cost against the quote?', 'both', async ({ page, app }) => {
+  await app.budget(book({ txns: [txn(day(), 285, 'Pat Plumber', 's-ele')] }))
+  await page.goto('/house/jobs')
+  await page.getByRole('button', { name: '+ Add' }).click()
+  await sheet(page).getByLabel('What').fill('Dishwasher leak')
+  await sheet(page).getByLabel('Quote').fill('300')
+  await save(page)
+  await page.getByRole('button', { name: /Dishwasher leak/ }).click()
+  await page.getByRole('button', { name: /Link a Budget transaction/ }).click()
+  await page.getByRole('dialog').last().getByRole('button', { name: /Pat Plumber/ }).click()
+  await expect(sheet(page)).toContainText('$285')
+  await save(page)
+  await expect(page.getByRole('listitem').filter({ hasText: 'Dishwasher leak' })).toContainText(/\$285\s*of \$300/)
+})
+
+situation('H7', 'Set up "Replace HVAC filter every 3 months" and see it come up in Tasks', 'both', async ({ page, app }) => {
+  await page.goto('/house/maintenance')
+  await page.getByRole('button', { name: 'Replace HVAC filter' }).click()
+  await save(page)
+  await expect(page.getByRole('listitem').filter({ hasText: 'Replace HVAC filter' })).toContainText('every 3 months')
+  await expect.poll(async () => (await app.tasks()).tasks.map((t) => t.content)).toEqual(['Replace HVAC filter'])
+  await page.goto('/tasks/search?q=hvac')
+  await expect(page.getByRole('main')).toContainText('Replace HVAC filter')
+})
+
+/** Maintenance that is due today, as the page itself saves it. */
+const chore = (app: App, name: string, more: Record<string, unknown> = {}) =>
+  add(app, 'maintenance', { name, schedule: { due_date: day(), due_string: 'every 3 months', recurrence: { freq: 'month', interval: 3 } }, ...more })
+
+situation('H8', 'Changed the filter: check it off right on the Maintenance page', 'both', async ({ page, app }) => {
+  await chore(app, 'Replace HVAC filter')
+  await page.goto('/house/maintenance')
+  const row = page.getByRole('listitem').filter({ hasText: 'Replace HVAC filter' })
+  await row.getByRole('button', { name: /Done|Mark done/ }).click()
+  await expect(row).toContainText(/last done today/i)
+  await expect.poll(async () => String((await app.tasks()).tasks[0].due_date) > day(80)).toBe(true)
+})
+
+situation('H9', 'Someone deleted the chore in Tasks: Maintenance says it has no reminder and lets you set one', 'computer', async ({ page, app }) => {
+  await chore(app, 'Clean gutters')
+  const task = (await app.tasks()).tasks[0]
+  await app.send('delete', `/tasks/items/${task.id}`)
+  await page.goto('/house/maintenance')
+  const row = page.getByRole('listitem').filter({ hasText: 'Clean gutters' })
+  await expect(row).toContainText('No schedule')
+  await row.getByRole('button', { name: /Clean gutters/ }).click()
+  await sheet(page).getByLabel('How often').fill('every oct 15')
+  await save(page)
+  await expect.poll(async () => (await app.tasks()).tasks.map((t) => t.content)).toEqual(['Clean gutters'])
+  await expect(row).toContainText(/oct 15/i)
+})
+
+situation('H10', 'Log the electric bill in Budget and see it on Utilities', 'both', async ({ page, app }) => {
+  await app.budget(book({ txns: [txn(day(), 142.5, 'Electric bill', 's-ele')] }))
+  await page.goto('/house/utilities')
+  await page.getByRole('button', { name: '+ Add' }).click()
+  await sheet(page).getByLabel('Company').fill('Made-Up Power Co')
+  await sheet(page).getByLabel('Budget category for its bills').selectOption({ label: 'Electric' })
+  await save(page)
+  await expect(page.getByRole('row').filter({ hasText: 'Made-Up Power Co' })).toContainText('$142.50')
+})
+
+situation('H11', 'The guest room becomes the nursery: remove the room, keep the things', 'both', async ({ page, app }) => {
+  const room = await add(app, 'places', { name: 'Guest room' })
+  await add(app, 'items', { name: 'Air mattress', place_id: room.id })
+  await page.goto('/house/things')
+  await page.getByRole('button', { name: 'Edit Guest room' }).click()
+  await deleteOpen(page)
+  await expect(page.getByRole('listitem').filter({ hasText: 'Air mattress' })).toContainText('Place unknown')
+  await expect.poll(async () => (await house(app)).places.length).toBe(0)
+})
+
+situation('H12', 'Add a room from a phone without hunting for the button', 'phone', async ({ page, app }) => {
+  for (let i = 1; i <= 14; i++) await add(app, 'places', { name: `Room ${i}`, position: i })
+  await page.goto('/house/things')
+  const button = page.getByRole('button', { name: '+ Room' })
+  await expect(button).toBeInViewport({ ratio: 1 })
+  await button.click()
+  await sheet(page).getByLabel('Name').fill('Nursery')
+  await save(page)
+  await expect.poll(async () => (await house(app)).places.some((p) => p.name === 'Nursery')).toBe(true)
+})
+
+situation('H13', 'Tapped outside the window by accident: what you typed is not lost', 'both', async ({ page }) => {
+  await page.goto('/house/contractors')
+  await page.getByRole('button', { name: '+ Add' }).click()
+  await sheet(page).getByLabel('Name').fill('Ellis Electric')
+  await sheet(page).getByLabel('Notes').fill('Came recommended by the neighbors')
+  await page.mouse.click(5, 90)
+  const ask = page.getByRole('alertdialog')
+  if (await ask.count()) await ask.getByRole('button', { name: /Keep/ }).click()
+  await expect(page.getByRole('dialog').getByLabel('Name')).toHaveValue('Ellis Electric')
+  await expect(page.getByRole('dialog').getByLabel('Notes')).toHaveValue('Came recommended by the neighbors')
+})
+
+situation('H14', 'Rename a category from "Decor" to "Holiday decorations"', 'both', async ({ page, app }) => {
+  try {
+    await add(app, 'items', { name: 'Wreath', category_id: 'cat-decor' })
+    await page.goto('/house/things')
+    await page.getByRole('button', { name: 'Categories' }).click()
+    await sheet(page).getByRole('textbox', { name: 'Decor', exact: true }).fill('Holiday decorations')
+    await sheet(page).getByRole('button', { name: /Save|Done|Close/ }).click()
+    await expect(page.getByRole('listitem').filter({ hasText: 'Wreath' })).toContainText('Holiday decorations')
+    await expect.poll(async () => (await house(app)).categories.find((c) => c.id === 'cat-decor')?.name).toBe('Holiday decorations')
+  } finally {
+    app.sql("UPDATE house_categories SET name = 'Decor' WHERE id = 'cat-decor'")
+  }
+})
+
+situation('H15', 'A website typed without https still opens', 'both', async ({ page, app }) => {
+  await add(app, 'contacts', { name: 'Ellis Electric', website: 'ellis-electric.example/book' })
+  await page.goto('/house/contractors')
+  await expect(page.getByRole('main').getByRole('link', { name: /ellis-electric|Website/ })).toHaveAttribute('href', 'https://ellis-electric.example/book')
+})
+
+situation('H16', 'Fixed the faucet at 9:30 at night: the finished date is today, not tomorrow', 'both', async ({ page, app }) => {
+  await page.clock.setFixedTime(new Date(`${day()}T21:30:00`))
+  await page.goto('/house/jobs')
+  await page.getByRole('button', { name: '+ Add' }).click()
+  await sheet(page).getByLabel('What').fill('Kitchen faucet drip')
+  await save(page)
+  await expect.poll(async () => (await house(app)).jobs[0]?.done_on).toBe(day())
+})
+
+situation('H17', 'Both of us putting things away at the same time: nothing is lost', 'both', async ({ page, ann, app }) => {
+  await app.people()
+  await Promise.all([page.goto('/house/things'), ann.goto('/house/things')])
+  for (const [p, things] of [[page, ['Ladder', 'Hose', 'Rake']], [ann, ['Stroller', 'Crib', 'Baby bath']]] as const)
+    for (const t of things) {
+      await p.getByPlaceholder(/Add a thing/).fill(t)
+      await p.keyboard.press('Enter')
+    }
+  await expect.poll(async () => (await house(app)).items.length).toBe(6)
+  await page.reload()
+  await expect(page.locator('.hs-list').getByRole('listitem')).toHaveCount(6)
+  await page.getByRole('button', { name: /Crib/ }).click()
+  await expect(sheet(page)).toContainText('Added by Ann')
+  expect((await house(app)).items.filter((i) => i.created_by === ANN).length).toBe(3)
+})
+
+situation('H18', 'Asking when the assistant is not set up says so plainly and keeps the question', 'both', async ({ page, app }) => {
+  const garage = await add(app, 'places', { name: 'Garage' })
+  await add(app, 'items', { name: 'Ladder', place_id: garage.id })
+  await page.goto('/house')
+  await page.getByPlaceholder(/Ask or tell me/).fill('ladder')
+  await expect(page.locator('.hs-hits')).toContainText('Garage')
+  await page.getByRole('button', { name: 'Send' }).click()
+  await expect(page.locator('.hs-chat')).toContainText('ladder')
+  await expect(page.locator('.hs-msg.error')).toContainText(/key|set up|turned on/i)
+})
+
+situation('H19', 'Odd amounts: 24 batteries, none left, and a typo of minus three', 'computer', async ({ page, app }) => {
+  await add(app, 'items', { name: 'AA batteries', quantity: 24 })
+  await page.goto('/house/things')
+  const row = page.getByRole('listitem').filter({ hasText: 'AA batteries' })
+  await expect(row).toContainText('×24')
+  await row.getByRole('button').first().click()
+  await sheet(page).getByLabel('How many').fill('0')
+  await save(page)
+  await expect(row).toContainText(/×0|none left/i)
+  await row.getByRole('button').first().click()
+  await sheet(page).getByLabel('How many').fill('-3')
+  await save(page)
+  await expect.poll(async () => Number((await house(app)).items[0].quantity) >= 0).toBe(true)
+})
+
+situation('H20', 'Deleted the furnace filter size by mistake: Undo', 'both', async ({ page, app }) => {
+  await add(app, 'facts', { topic: 'filter', label: 'Furnace filter', value: '16x25x1' })
+  await page.goto('/house/info')
+  await page.getByText('Furnace filter').click()
+  await sheet(page).getByRole('button', { name: 'Delete' }).click()
+  const really = page.getByRole('alertdialog')
+  if (await really.count()) await really.getByRole('button', { name: /Delete/ }).click()
+  await expect(page.getByText('16x25x1')).toHaveCount(0)
+  await undo(page)
+  await expect(page.getByText('16x25x1')).toBeVisible()
+  await expect.poll(async () => (await house(app)).facts.map((f) => f.value)).toEqual(['16x25x1'])
+})
+
+situation('H21', 'Checked off the gutters in Tasks: Maintenance shows it the next time you look', 'both', async ({ page, app }) => {
+  await chore(app, 'Clean gutters')
+  await page.goto('/house/maintenance')
+  const row = page.getByRole('listitem').filter({ hasText: 'Clean gutters' })
+  await expect(row).toContainText('not done yet')
+  const task = (await app.tasks()).tasks[0]
+  await app.send('post', `/tasks/items/${task.id}/complete`, { date: day(), next_due: day(92) }, ANN)
+  await page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')))
+  await expect(row).toContainText('last done')
+})
+
+situation('H22', 'Is the roof repair still under warranty?', 'both', async ({ page, app }) => {
+  await add(app, 'jobs', { kind: 'repair', title: 'Roof leak', status: 'done', done_on: day(-30), warranty_until: day(300) })
+  await add(app, 'jobs', { kind: 'repair', title: 'Old gutter fix', status: 'done', done_on: day(-800), warranty_until: day(-70) })
+  await page.goto('/house/jobs')
+  await expect(page.getByRole('listitem').filter({ hasText: 'Roof leak' })).toContainText(/warranty (to|until)/i)
+  await expect(page.getByRole('listitem').filter({ hasText: 'Old gutter fix' })).toContainText(/warranty (ended|expired)/i)
+  await expect(page.getByRole('main')).not.toContainText(month())
+})

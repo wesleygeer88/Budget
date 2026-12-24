@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useDialogKeys } from '../../../core/dialogKeys'
 import { ReceiptImport } from './ReceiptImport'
 import { StatementImport } from '../pages/ImportPage'
 
@@ -8,15 +9,12 @@ type Choice = 'receipt' | 'statement'
 export function ImportDialog({ onClose, initial }: { onClose: () => void; initial?: Choice }) {
   const [choice, setChoice] = useState<Choice | null>(initial ?? null)
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  useDialogKeys(onClose)
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className={`sheet import-sheet ${choice ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label="Import" onClick={(e) => e.stopPropagation()}>
+    // A tap outside closes the first step; once a file is being checked over, only × or Escape does.
+    <div className="sheet-backdrop" onMouseDown={(e) => !choice && e.target === e.currentTarget && onClose()}>
+      <div className={`sheet import-sheet ${choice ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label="Import">
         <div className="import-head">
           {choice && (
             <button type="button" className="ghost icon" aria-label="Back" onClick={() => setChoice(null)}>

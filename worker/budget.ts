@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 import { bad, DATE, ID, json, MONTH, notFound, now, readJson, type Json, type ModuleApi } from './http'
+import { commit as commitTo, versionOf } from './db'
 import { readReceipt } from './receiptAi'
 
 /**
@@ -170,10 +171,14 @@ function bulk(db: D1Database, sql: (cols: string) => string, rows: unknown[][], 
   return out
 }
 
-/** Inserts transaction rows from txnIn; bind the signed-in email as ?2. */
+/**
+ * Inserts transaction rows from txnIn; bind the signed-in email as ?2. A row that's already there is left alone,
+ * so a browser may safely send the same rows again when it never heard back.
+ */
 const TXN_INSERT = (cols: string) =>
   `INSERT INTO budget_txns (id, date, month, amount_cents, description, kind, category_id, who, source, batch_id, created_by, updated_by)
-   SELECT ${cols}, ?2, ?2 FROM json_each(?1)`
+   SELECT ${cols}, ?2, ?2 FROM json_each(?1) WHERE 1
+   ON CONFLICT(id) DO NOTHING`
 
 const RULE_UPSERT = (cols: string) =>
   `INSERT INTO budget_rules (pattern, kind, category_id) SELECT ${cols} FROM json_each(?1) WHERE 1
@@ -225,14 +230,7 @@ function closeStatements(db: D1Database, c: Json, accounts: Set<string>, who: st
   ]
 }
 
-const bump = (db: D1Database) => db.prepare('UPDATE budget_version SET v = v + 1 WHERE id = 1 RETURNING v')
-
-/** Run statements plus the version bump as one transaction; answer with the new version. */
-async function commit(db: D1Database, stmts: D1PreparedStatement[], extra: Json = {}): Promise<Response> {
-  const res = await db.batch([...stmts, bump(db)])
-  const v = (res[res.length - 1].results[0] as { v: number } | undefined)?.v ?? 0
-  return json({ ok: true, version: v, ...extra })
-}
+const commit = (db: D1Database, stmts: D1PreparedStatement[], extra: Json = {}) => commitTo(db, 'budget_version', stmts, extra)
 
 async function idSet(db: D1Database, table: 'budget_categories' | 'budget_accounts'): Promise<Set<string>> {
   const r = await db.prepare(`SELECT id FROM ${table}`).all<{ id: string }>()
@@ -375,10 +373,7 @@ export const budgetApi: ModuleApi = async (req, db, who, path, env) => {
 
   if (path === '' && method === 'GET') return json(await loadBooks(db))
 
-  if (path === '/version' && method === 'GET') {
-    const r = await db.prepare('SELECT v FROM budget_version WHERE id = 1').first<{ v: number }>()
-    return json({ version: r?.v ?? 0 })
-  }
+  if (path === '/version' && method === 'GET') return json({ version: await versionOf(db, 'budget_version') })
 
   // Transactions for a month (?month=YYYY-MM) or a date range (?from=YYYY-MM-DD&to=YYYY-MM-DD).
   if (path === '/txns' && method === 'GET') {

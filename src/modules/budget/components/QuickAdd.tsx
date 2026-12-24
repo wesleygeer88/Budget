@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Dialog } from '../../../core/Dialog'
 import type { TxnKind } from '../lib/model'
 import { useBudget } from '../lib/store'
 import { newId } from '../lib/id'
@@ -46,20 +47,7 @@ export function QuickAdd({ onClose, defaultDate }: { onClose: () => void; defaul
   }
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <form
-        className="sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Add transaction"
-        onKeyDown={(e) => e.key === 'Escape' && onClose()}
-        onClick={(e) => e.stopPropagation()}
-        onSubmit={(e) => {
-          e.preventDefault()
-          save()
-        }}
-      >
-        <h2 className="sheet-title">Add transaction</h2>
+    <Dialog title="Add transaction" onClose={onClose} onSubmit={save} dirty={!!(amount || description)}>
         <div className="seg">
           {(['expense', 'income'] as const).map((k) => (
             <button
@@ -112,7 +100,6 @@ export function QuickAdd({ onClose, defaultDate }: { onClose: () => void; defaul
             Add
           </button>
         </div>
-      </form>
-    </div>
+    </Dialog>
   )
 }

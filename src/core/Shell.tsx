@@ -1,16 +1,38 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { modules } from '../modules/registry'
+import { ConnectionBar, SaveSign } from './ConnectionBar'
+import { ErrorBoundary } from './ErrorBoundary'
+import { FeedbackProvider } from './feedback'
+import { HelpPage } from './Help'
+import { NotFound } from './NotFound'
+import { api } from './server'
 
 function useSignedIn() {
   const [email, setEmail] = useState<string | null>(null)
   useEffect(() => {
-    fetch('/api/me')
-      .then((r) => (r.ok && (r.headers.get('content-type') ?? '').includes('json') ? r.json() : null))
-      .then((j) => setEmail(j?.email ?? null))
-      .catch(() => {})
+    api<{ email: string | null }>('GET', '/me').then(
+      (j) => setEmail(j.email),
+      () => {},
+    )
   }, [])
   return email
+}
+
+/** The browser tab and bookmarks are named after the page: its heading, then the section ("Today · Tasks"). */
+function usePageTitle(content: RefObject<HTMLElement | null>, section = 'Life App') {
+  useEffect(() => {
+    const el = content.current
+    if (!el) return
+    const update = () => {
+      const h = el.querySelector('h1')?.textContent?.trim()
+      document.title = h && h !== section ? `${h} · ${section}` : section
+    }
+    update()
+    const watch = new MutationObserver(update)
+    watch.observe(el, { subtree: true, childList: true, characterData: true })
+    return () => watch.disconnect()
+  }, [content, section])
 }
 
 /** Each module's Provider (if any) wraps the whole app. */
@@ -20,9 +42,13 @@ function Providers({ children }: { children: ReactNode }) {
 
 export function Shell() {
   return (
-    <Providers>
-      <ShellLayout />
-    </Providers>
+    <ErrorBoundary>
+      <FeedbackProvider>
+        <Providers>
+          <ShellLayout />
+        </Providers>
+      </FeedbackProvider>
+    </ErrorBoundary>
   )
 }
 
@@ -34,6 +60,8 @@ function isInside(pathname: string, base: string) {
 function ShellLayout() {
   const email = useSignedIn()
   const { pathname } = useLocation()
+  const content = useRef<HTMLElement>(null)
+  usePageTitle(content, modules.find((m) => isInside(pathname, m.path))?.name)
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -61,7 +89,13 @@ function ShellLayout() {
             )
           })}
         </nav>
-        {email && <div className="who">{email}</div>}
+        <NavLink to="/help" className="nav-help">
+          <span aria-hidden>?</span> Help
+        </NavLink>
+        <div className="who">
+          {email}
+          <SaveSign />
+        </div>
       </aside>
       {/* On phones the sidebar is hidden; this bottom bar switches sections (each section has its own top tabs). */}
       <nav className="tabbar" aria-label="Sections">
@@ -72,13 +106,18 @@ function ShellLayout() {
           </NavLink>
         ))}
       </nav>
-      <main className="content">
-        <Routes>
-          <Route path="/" element={<Navigate to={modules[0].path} replace />} />
-          {modules.map((m) => (
-            <Route key={m.id} path={`${m.path}/*`} element={<m.Root />} />
-          ))}
-        </Routes>
+      <main className="content" ref={content}>
+        <ConnectionBar />
+        <ErrorBoundary resetKey={pathname}>
+          <Routes>
+            <Route path="/" element={<Navigate to={modules[0].path} replace />} />
+            {modules.map((m) => (
+              <Route key={m.id} path={`${m.path}/*`} element={<m.Root />} />
+            ))}
+            <Route path="/help/:section?" element={<HelpPage />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </ErrorBoundary>
       </main>
     </div>
   )

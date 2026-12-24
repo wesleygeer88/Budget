@@ -102,7 +102,7 @@ function FactSheet({ fact, onClose, onDelete }: { fact: Partial<Fact>; onClose()
   }
   const [hintLabel, hintValue] = HINTS[d.topic ?? 'other'].replace('e.g. ', '').split(' · ')
   return (
-    <Sheet title={fact.id ? 'Edit fact' : 'New fact'} onClose={onClose} onSubmit={save} footer={onDelete && <button type="button" className="danger" onClick={onDelete}>Delete</button>}>
+    <Sheet title={fact.id ? 'Edit fact' : 'New fact'} onClose={onClose} onSubmit={save} draft={d} footer={onDelete && <button type="button" className="danger" onClick={onDelete}>Delete</button>}>
       <div className="hs-form">
         <Field label="Kind">
           <select value={d.topic} onChange={(e) => setD({ ...d, topic: e.target.value as FactTopic })}>

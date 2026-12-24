@@ -111,6 +111,7 @@ function JobSheet({ job, onClose }: { job: Partial<Job>; onClose(): void }) {
       title={job.id ? job.title! : d.kind === 'project' ? 'New project' : 'New repair'}
       onClose={onClose}
       onSubmit={save}
+      draft={d}
       footer={
         job.id &&
         (confirm ? (

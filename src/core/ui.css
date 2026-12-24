@@ -1,0 +1,164 @@
+/* Styles every section shares: links, buttons, fields, tables, cards, dialogs, messages and the section tabs.
+   A section's own stylesheet only holds what is special to that section. */
+
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible, .button:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+
+/* ---------- text and tables ---------- */
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 4px 6px; }
+td { padding: 6px; border-top: 1px solid var(--border); vertical-align: top; }
+.num, td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.center { text-align: center; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+.pos { color: var(--good); }
+.neg { color: var(--bad); }
+.tag { display: inline-block; font-size: 11px; padding: 1px 6px; margin-left: 6px; border-radius: 999px; background: var(--chip); color: var(--muted); }
+.tag.cash { background: var(--cash-chip); color: var(--cash-ink); }
+.tag.inv { background: var(--chip); }
+.scroll-x { overflow-x: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+kbd {
+  font: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px;
+  background: var(--surface); white-space: nowrap;
+}
+
+/* ---------- buttons and fields ---------- */
+input, select, button, textarea, .button {
+  font: inherit; font-size: 16px; color: var(--fg); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-width: 0;
+}
+input[type="file"] { max-width: 100%; }
+textarea { resize: vertical; }
+select.needs { border-color: var(--warn); }
+button, .button { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+button.primary, .button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+button.ghost { background: transparent; border-color: transparent; font-size: 22px; }
+button.danger { color: var(--bad); }
+button.danger.solid { background: var(--bad); border-color: var(--bad); color: #fff; font-weight: 600; }
+button.small, .button.small { font-size: 13px; padding: 4px 10px; }
+button.icon { background: transparent; border: none; color: var(--muted); font-size: 18px; padding: 0 4px; }
+button.link { border: none; background: none; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }
+button.link:hover { text-decoration: underline; }
+.row-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stack { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.inline { display: flex; align-items: center; gap: 8px; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.form-grid label, .stacked-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--chip); border-radius: 10px; padding: 3px; }
+.seg button { border: none; background: transparent; }
+.seg button.on { background: var(--surface); font-weight: 600; }
+/* iPhones zoom the whole page in when you tap a field with small text, so every field is full size on phones. */
+@media (max-width: 899px) { input, select, textarea { font-size: 16px !important; } }
+
+/* ---------- cards ---------- */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; overflow: hidden; }
+.card.attention { border-color: var(--warn); box-shadow: inset 3px 0 0 var(--warn); }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.card h2 { font-size: 16px; margin: 0; }
+
+/* ---------- dialogs: a sheet from the bottom on phones, a box in the middle on computers ---------- */
+.sheet-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: flex-end; justify-content: center; z-index: 40; }
+.sheet-backdrop.over { z-index: 80; }
+.sheet {
+  background: var(--surface); width: 100%; max-width: 480px; max-height: 92dvh; overflow-y: auto; border-radius: 16px 16px 0 0;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px;
+}
+.sheet-title { margin: 0; font-size: 18px; }
+.sheet button.ghost { font-size: 16px; }
+.sheet .ask-text { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.sheet .ask-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+@media (min-width: 900px) {
+  .sheet-backdrop { align-items: center; padding: 24px; }
+  .sheet { max-width: 440px; border-radius: 14px; padding: 20px; box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+  .sheet.wide { max-width: 860px; }
+}
+
+/* ---------- messages at the bottom of the screen ---------- */
+.toasts {
+  position: fixed; left: 24px; bottom: calc(24px + var(--bottom-bar, 0px)); z-index: 90;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: min(440px, calc(100vw - 48px)); pointer-events: none;
+}
+.toast {
+  display: flex; align-items: center; gap: 14px; background: #262624; color: #f2f2ef; padding: 10px 14px; border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); font-size: 14px; pointer-events: auto;
+}
+.toast.bad { background: #5c1f18; }
+.toast span { overflow-wrap: anywhere; }
+.toast button.link { color: #9ad6b2; font-weight: 600; flex: none; padding: 4px 0; }
+.toast button.icon { color: #bbb; flex: none; }
+@media (max-width: 899px) {
+  .toasts { left: 12px; right: 12px; bottom: calc(12px + var(--bottom-bar, 0px)); max-width: none; align-items: stretch; }
+  .toast span { flex: 1; }
+}
+
+/* ---------- a section's tabs (phones; computers use the sidebar) ---------- */
+.section-tabs { display: none; }
+@media (max-width: 899px) {
+  .section-tabs {
+    display: flex; align-items: center; gap: 6px; position: sticky; top: 0; z-index: 12; background: var(--bg);
+    margin: calc(-12px - env(safe-area-inset-top)) -16px 8px; padding: calc(8px + env(safe-area-inset-top)) 12px 6px 16px;
+  }
+  .tabs-scroll {
+    flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+    /* Tabs fade out at an edge when there are more past it. */
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-l, 0px), #000 calc(100% - var(--fade-r, 0px)), transparent);
+  }
+  .tabs-scroll::-webkit-scrollbar { display: none; }
+  .tabs-scroll a {
+    flex: none; padding: 6px 12px; border-radius: 999px; color: var(--muted); text-decoration: none; font-size: 14px;
+    border: 1px solid transparent; -webkit-tap-highlight-color: transparent;
+  }
+  .tabs-scroll a.active { background: var(--surface); color: var(--fg); border-color: var(--border); font-weight: 500; }
+  .tabs-end { flex: none; display: flex; align-items: center; gap: 6px; }
+  .round-link {
+    flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; text-decoration: none;
+    color: var(--muted); background: var(--surface); border: 1px solid var(--border); font-size: 14px; font-weight: 600;
+  }
+}
+
+/* ---------- Help, "page not found" and "something went wrong" ---------- */
+.plain-page { max-width: 760px; margin: 0 auto; padding-bottom: 60px; display: flex; flex-direction: column; gap: 12px; }
+.plain-page h1 { font-size: 24px; margin: 8px 0 0; }
+.help-search { width: 100%; }
+.help-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.help-picks a {
+  padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--fg);
+  text-decoration: none; font-size: 14px;
+}
+.help-picks a.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.help-group h2 { font-size: 16px; margin: 14px 0 6px; }
+.help-topic { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 6px; }
+.help-topic summary { cursor: pointer; padding: 10px 14px; font-weight: 600; font-size: 15px; }
+.help-topic .help-body { padding: 0 14px 12px; font-size: 14px; line-height: 1.5; }
+.help-body p { margin: 0 0 8px; }
+.help-body ul { margin: 0 0 8px; padding-left: 20px; }
+.help-body li { margin-bottom: 4px; }
+.help-body table td { padding: 5px 6px; }
+.new-list { list-style: none; margin: 0; padding: 0; }
+.new-list > li { padding: 10px 0; border-top: 1px solid var(--border); font-size: 14px; line-height: 1.45; }
+.new-list > li:first-child { border-top: none; }
+
+/* ---------- no connection / signed out ---------- */
+.connection-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding: 10px 14px; border-radius: 10px;
+  background: color-mix(in srgb, var(--warn) 22%, var(--surface)); font-size: 14px; position: sticky; top: 8px; z-index: 13;
+}
+.connection-bar button { flex: none; }
+
+/* ---------- the round + for adding something (phones) ---------- */
+.fab { display: none; }
+@media (max-width: 899px) {
+  .fab {
+    display: inline-flex; position: fixed; right: 16px; bottom: calc(16px + var(--bottom-bar, 0px)); z-index: 10; width: 56px; height: 56px; padding: 0;
+    border: none; border-radius: 50%; font-size: 28px; background: var(--accent); color: var(--on-accent); box-shadow: 0 4px 14px rgba(0,0,0,.25);
+  }
+}
+.round-link.add { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-size: 18px; }
+.help-example { background: var(--chip); border-radius: 8px; padding: 8px 12px; }

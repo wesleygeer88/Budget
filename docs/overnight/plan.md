@@ -1,0 +1,41 @@
+# Overnight work, December 24, 2026
+
+Requested by Wesley Geer: "Get it as close to a finished product as you can without any input from me." W's go covers the
+whole night. Tasks should match Todoist and Routines should match Routine Flow as closely as possible; Budget and House
+follow the decisions already made. Keep our own name and styling. Test only with made-up data. Save anything that deletes
+data, affects sign-in or security, costs money, or needs an account or key, and list it for the morning.
+
+**Order:** fix the bugs first, then the most useful missing features, then more situations. Small pull requests, each with
+tests, Help, What's new and notes; merge when both checks are green.
+
+- [x] Groundwork (Help, shared pieces, notes, server tests, situations)
+- [ ] Bugs in Tasks, Routines, Budget, House
+- [ ] Tasks features · Routines features · Budget features · House features · find anything (Ctrl+K)
+- [ ] Second round of situations
+- [ ] Morning summary for W: what's new, what was fixed, how the situations went, what needs W
+
+## Choices made (nobody to ask at night)
+**Whole app**
+- With no signal, changes are kept on the device and sent later, instead of being thrown away.
+- Going Back closes an open task or window first.
+- Ctrl/Cmd+K finds anything: pages, tasks, routines, things in the house, budget transactions.
+
+**Budget**
+- Month opens on the current month when it or the month before has anything in it; otherwise on the latest month that does.
+- Changing an amount in Setup counts from this month on; earlier months keep what they had. A choice next to it can say
+  "next month" or "from the start".
+- Removing a category keeps it in the months it was used, and it can be brought back.
+- Moving money between banks is two linked entries, one out and one in. A split is one entry per category.
+- "Who" starts as whoever is signed in, then remembers the last choice on that device.
+
+**Tasks**
+- Finishing a repeating task late moves it to the next date after today (Todoist's rule), and its sub-tasks open up again.
+- "chapter 3/4" in the middle of a sentence is not a date.
+- Deleted tasks and projects go to Recently deleted instead of being erased.
+
+**Routines**
+- The next step never starts by itself unless you turn that on.
+- Steps skipped or put off come back when you jump ahead, and any step can be picked from the list while playing.
+
+**House**
+- A deleted reminder task just leaves its maintenance item without a schedule; the item stays.

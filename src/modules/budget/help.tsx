@@ -1,0 +1,108 @@
+import type { HelpTopic } from '../../core/module'
+
+export const budgetHelp: HelpTopic[] = [
+  {
+    id: 'how',
+    title: 'How the budget works',
+    words: 'method envelope last month income leftover split default bank',
+    body: (
+      <>
+        <p>Last month's income pays for this month. From it the app takes, in order: Fixed bills, Everyday spending budgets and Savings goals. What's left is split into your Savings banks by the shares in Setup.</p>
+        <p>If you spend less or more than a budget, the difference goes into (or comes out of) your default bank. Banks may go below zero; that shows you've used money you haven't set aside yet.</p>
+      </>
+    ),
+  },
+  {
+    id: 'add',
+    title: 'Add something you spent or earned',
+    words: 'transaction purchase refund income new entry',
+    body: (
+      <>
+        <p>
+          On Month, press <strong>+ Add transaction</strong> (on a phone, the round <strong>+</strong>). Type the amount, what it was and a category. The app remembers which category you gave a store and fills it in next time.
+        </p>
+        <p>For money coming in, switch to Income at the top. For a refund, enter a negative amount.</p>
+      </>
+    ),
+  },
+  {
+    id: 'log',
+    title: 'Log an electric, gas or water bill',
+    words: 'utility button',
+    body: (
+      <p>
+        The Electric, Gas and Water rows on Month have a <strong>Log</strong> button. Press it, type the amount and press Add. It's saved as “Electric bill” (or gas, water). If you also import the same bill from a bank statement it counts twice, so skip it there.
+      </p>
+    ),
+  },
+  {
+    id: 'one-category',
+    title: "See one category's transactions",
+    words: 'filter show only row',
+    body: <p>On Month, click any row in Everyday spending, Fixed bills or Savings banks. The list at the bottom then shows only that category, also when you switch months. Click the row again, or Show all, to see everything.</p>,
+  },
+  {
+    id: 'import',
+    title: 'Import a receipt or a bank statement',
+    words: 'csv excel photo pdf scan upload old spreadsheet sheet',
+    body: (
+      <>
+        <p>
+          Press <strong>Import</strong> on Month, or open the Import page. A receipt can be a photo or a PDF; the app reads the store, date, amount and items, and you check them before saving. You can split one receipt over several categories.
+        </p>
+        <p>For a statement, download a CSV or Excel file from your bank or card's website and choose it. Lines that look like something you already have are unchecked and marked “duplicate?”.</p>
+        <p>The Import page also takes an old yearly budget spreadsheet, for History.</p>
+      </>
+    ),
+  },
+  {
+    id: 'banks',
+    title: 'Savings banks and goals',
+    words: 'balance bar full cap target negative below zero',
+    body: (
+      <>
+        <p>
+          <strong>Banks</strong> shows what each savings bank holds. The bar is how full it is compared with “Full at” in Setup; a bank with no full size is all green above zero, and the bar is empty at or below zero. Point at or tap a bank for details.
+        </p>
+        <p>A savings goal has a target and a last month. The dashed line on its bar is where it should be by now.</p>
+      </>
+    ),
+  },
+  {
+    id: 'month-end',
+    title: 'Close a month',
+    words: 'month end reconcile balance short over accounts cash credit cards',
+    body: (
+      <p>
+        On <strong>Month end</strong>, type what each account really holds and what you owe on credit cards. The app compares that with what your banks should hold and says whether you're short or over. Press Close to save it; you can come back and update it.
+      </p>
+    ),
+  },
+  {
+    id: 'history',
+    title: 'Look back over a year',
+    words: 'year totals past',
+    body: <p>History shows every category month by month for a year, with income and total spending. Pick another year at the top.</p>,
+  },
+  {
+    id: 'setup',
+    title: 'Change budgets, banks, goals and accounts',
+    words: 'settings category amount percent share start month archive remove members',
+    body: (
+      <>
+        <p>All of it is in Setup, and it saves as you type. An Everyday spending budget is a fixed amount or a percent of income (like tithing). Bank shares should add up to 100%; anything missing goes to the default bank.</p>
+        <p>× removes a category from new months; past transactions keep it.</p>
+      </>
+    ),
+  },
+  {
+    id: 'backup',
+    title: 'Backups',
+    words: 'download restore export start over erase',
+    body: (
+      <p>
+        At the bottom of Setup, <strong>Download backup</strong> saves the whole budget as a file. <strong>Restore backup</strong> replaces everything in the budget with what's in the file, for both of you.
+      </p>
+    ),
+  },
+]
