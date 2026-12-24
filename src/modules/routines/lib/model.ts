@@ -11,6 +11,10 @@ export interface Routine {
   /** Scheduled days as bits: 1 = Sunday ... 64 = Saturday. */
   days_mask: number
   remind: boolean
+  /** How many minutes before the start time the reminder comes. */
+  remind_before: number
+  /** When a step's time is up, the next one starts by itself. */
+  auto_next: boolean
   /** Email of the person it is for, or null for everyone. */
   owner: string | null
   archived: boolean
@@ -27,6 +31,16 @@ export interface Step {
   duration_sec: number
   notes: string
   position: number
+}
+
+/** Days one person isn't doing a routine: a skipped day or a vacation. They don't break a streak or count as missed. */
+export interface Break {
+  id: string
+  routine_id: string
+  /** Email of the person whose days off these are. */
+  who: string | null
+  from_date: string
+  to_date: string
 }
 
 export type RunStatus = 'done' | 'partial'
@@ -58,8 +72,9 @@ export interface RunStep {
   actual_sec: number
   outcome: Outcome
   postponed: boolean
-  /** The step's notes, while the routine is being played (not saved with the run). */
+  /** The step's notes, and its length in the routine, while it's being played (not saved with the run). */
   notes?: string
+  base_sec?: number
 }
 
 export interface StepStat {
@@ -92,6 +107,7 @@ export interface RoutinesData {
   stepStats: StepStat[]
   people: Person[]
   deleted: DeletedRoutine[]
+  breaks: Break[]
 }
 
 export const COLORS: Record<string, string> = {

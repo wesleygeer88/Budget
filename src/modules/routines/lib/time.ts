@@ -106,31 +106,42 @@ export function formatTime(hhmm: string): string {
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${ap}`
 }
 
+/** "Sun, Jan 3", with the year when it isn't this one. */
+export function shortDay(date: string, today = localDate()): string {
+  const [y, m, d] = date.split('-').map(Number)
+  const year = date.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric'
+  return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year })
+}
+
 /** HH:MM plus a number of seconds, wrapping past midnight. */
 export function addToTime(hhmm: string, sec: number): string {
   const total = (((minutesOf(hhmm) + Math.round(sec / 60)) % 1440) + 1440) % 1440
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
 }
 
+/** Whether a day was a day off (skipped, or during a break). */
+export type DayOff = (date: string) => boolean
+const never: DayOff = () => false
+
 /**
  * Scheduled days in a row, ending today (or yesterday, if today isn't done yet), that had a finished run.
- * Days the routine isn't scheduled don't break a streak. `doneDates` are local dates with a finished run.
+ * Days off and days the routine isn't scheduled don't break a streak. `doneDates` are local dates with a finished run.
  */
-export function streak(doneDates: Set<string>, daysMask: number, today: string, limit = 3650): number {
+export function streak(doneDates: Set<string>, daysMask: number, today: string, off: DayOff = never, limit = 3650): number {
   const mask = daysMask || EVERY_DAY
   let n = 0
   let d = today
   if (!doneDates.has(d)) d = addDays(d, -1)
   for (let i = 0; i < limit; i++) {
     if (doneDates.has(d)) n++
-    else if (hasDay(mask, weekday(d))) break
+    else if (hasDay(mask, weekday(d)) && !off(d)) break
     d = addDays(d, -1)
   }
   return n
 }
 
 /** Longest streak over the given dates. */
-export function bestStreak(doneDates: Set<string>, daysMask: number): number {
+export function bestStreak(doneDates: Set<string>, daysMask: number, off: DayOff = never): number {
   if (!doneDates.size) return 0
   const mask = daysMask || EVERY_DAY
   const sorted = [...doneDates].sort()
@@ -140,7 +151,7 @@ export function bestStreak(doneDates: Set<string>, daysMask: number): number {
   const last = sorted[sorted.length - 1]
   while (d <= last) {
     if (doneDates.has(d)) best = Math.max(best, ++cur)
-    else if (hasDay(mask, weekday(d))) cur = 0
+    else if (hasDay(mask, weekday(d)) && !off(d)) cur = 0
     d = addDays(d, 1)
   }
   return best

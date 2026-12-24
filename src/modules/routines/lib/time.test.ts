@@ -56,4 +56,13 @@ describe('streaks', () => {
     expect(bestStreak(done, WEEKDAYS)).toBe(2)
     expect(bestStreak(done, 127)).toBe(1)
   })
+  it('a day off does not break it, and a day done anyway still counts', () => {
+    const done = new Set(['2026-12-07', '2026-12-08', '2026-12-11'])
+    const off = (d: string) => d === '2026-12-09' || d === '2026-12-10' || d === '2026-12-11'
+    expect(streak(done, 127, '2026-12-11')).toBe(1)
+    expect(streak(done, 127, '2026-12-11', off)).toBe(3)
+    expect(bestStreak(done, 127, off)).toBe(3)
+    // Still away: the streak waits.
+    expect(streak(new Set(['2026-12-07', '2026-12-08']), 127, '2026-12-10', off)).toBe(2)
+  })
 })

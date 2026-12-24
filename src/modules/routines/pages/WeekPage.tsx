@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { colorOf } from '../components/bits'
-import { byTime, lanes, madeOn, totalSec } from '../lib/derive'
+import { breaksOf, byTime, daysOff, lanes, madeOn, totalSec } from '../lib/derive'
 import type { Routine } from '../lib/model'
 import { useNow, useRoutines } from '../lib/store'
 import { addDays, formatTime, hasDay, minutesOf, weekday } from '../lib/time'
@@ -29,6 +29,7 @@ export function WeekPage() {
   const toH = Math.min(24, Math.max(22, ...ends.map((m) => Math.ceil(m / 60))))
   const hours = Array.from({ length: toH - fromH }, (_, i) => fromH + i)
   const doneOn = (r: Routine, date: string) => data.runs.find((x) => x.routine_id === r.id && x.local_date === date && (everyone || !data.me || x.run_by === data.me))
+  const offOn = (r: Routine, date: string) => daysOff(breaksOf(data.breaks, r, r.owner ?? data.me))(date)
   const d = new Date(now)
   const nowMin = d.getHours() * 60 + d.getMinutes()
   /** Start and end as drawn, in minutes. */
@@ -89,7 +90,7 @@ export function WeekPage() {
             {untimed
               .filter((r) => hasDay(r.days_mask, weekday(date)))
               .map((r) => (
-                <Block key={r.id} r={r} done={!!doneOn(r, date)} past={date < today && date >= madeOn(r)} />
+                <Block key={r.id} r={r} done={!!doneOn(r, date)} off={offOn(r, date)} past={date < today && date >= madeOn(r)} />
               ))}
           </div>
         ))}
@@ -113,7 +114,7 @@ export function WeekPage() {
               const top = ((minutesOf(r.start_time!) - fromH * 60) / 60) * HOUR_PX
               const height = Math.max(MIN_PX, (lenMin(r) / 60) * HOUR_PX - 2)
               const place = { top, height, left: `calc(${(lane / of) * 100}% + 2px)`, width: `calc(${100 / of}% - 4px)` }
-              return <Block key={r.id} r={r} done={!!doneOn(r, date)} past={date < today && date >= madeOn(r)} style={place} />
+              return <Block key={r.id} r={r} done={!!doneOn(r, date)} off={offOn(r, date)} past={date < today && date >= madeOn(r)} style={place} />
             })}
           </div>
         ))}
@@ -127,13 +128,13 @@ export function WeekPage() {
   )
 }
 
-function Block({ r, done, past, style }: { r: Routine; done: boolean; past: boolean; style?: React.CSSProperties }) {
+function Block({ r, done, off, past, style }: { r: Routine; done: boolean; off: boolean; past: boolean; style?: React.CSSProperties }) {
   return (
     <Link
       to={`/routines/r/${r.id}`}
-      className={`rt-block ${done ? 'done' : ''} ${past && !done ? 'missed' : ''} ${style ? 'abs' : ''}`}
+      className={`rt-block ${done ? 'done' : off ? 'off' : past ? 'missed' : ''} ${style ? 'abs' : ''}`}
       style={{ ...style, ['--rt-color' as string]: colorOf(r.color) }}
-      title={`${r.name}${r.start_time ? ` at ${formatTime(r.start_time)}` : ''}${done ? ' (done)' : ''}`}
+      title={`${r.name}${r.start_time ? ` at ${formatTime(r.start_time)}` : ''}${done ? ' (done)' : off ? ' (day off)' : ''}`}
     >
       <span>{done ? '✓' : r.emoji}</span> <span className="n">{r.name}</span>
       {r.start_time && <span className="t">{formatTime(r.start_time)}</span>}

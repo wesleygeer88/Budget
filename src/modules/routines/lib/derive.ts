@@ -1,5 +1,5 @@
-import type { Routine, Run, Step } from './model'
-import { addDays, addToTime, bestStreak, hasDay, localDate, minutesOf, streak, weekday } from './time'
+import type { Break, Routine, Run, Step } from './model'
+import { addDays, addToTime, bestStreak, hasDay, localDate, minutesOf, streak, weekday, type DayOff } from './time'
 
 /** Planned total for a list of steps, in seconds. */
 export const totalSec = (steps: Step[]) => steps.reduce((a, s) => a + s.duration_sec, 0)
@@ -20,33 +20,53 @@ export function doneDates(runs: Run[], routineId: string): Set<string> {
   return new Set(runs.filter((r) => r.routine_id === routineId && r.status === 'done').map((r) => r.local_date))
 }
 
-export function streaks(runs: Run[], r: Routine, today: string) {
+/** A person's breaks from one routine (everyone's when `who` is null). */
+export const breaksOf = (breaks: Break[], r: Routine, who: string | null) => breaks.filter((b) => b.routine_id === r.id && (!who || b.who === who))
+
+export const covers = (b: Break, date: string) => b.from_date <= date && date <= b.to_date
+
+/** The break a person is on now, if any; when several overlap, the one that lasts longest. */
+export const breakNow = (breaks: Break[], r: Routine, who: string | null, today: string): Break | undefined =>
+  breaksOf(breaks, r, who)
+    .filter((b) => covers(b, today))
+    .sort((a, b) => b.to_date.localeCompare(a.to_date))[0]
+
+/** The days off in a list of breaks. */
+export const daysOff =
+  (breaks: Break[]): DayOff =>
+  (date) =>
+    breaks.some((b) => covers(b, date))
+
+export function streaks(runs: Run[], r: Routine, today: string, off?: DayOff) {
   const dates = doneDates(runs, r.id)
-  return { current: streak(dates, r.days_mask, today), best: bestStreak(dates, r.days_mask) }
+  return { current: streak(dates, r.days_mask, today, off), best: bestStreak(dates, r.days_mask, off) }
 }
 
-/** Of the days it was planned in the last `days` days (today only once it's done), how many it was finished; days it was done anyway count too. */
-export function completionRate(runs: Run[], r: Routine, today: string, days = 30): { done: number; scheduled: number } {
+/**
+ * Of the days it was planned from one day to another (today only once it's done), how many it was finished.
+ * Days it was done anyway count too; days off don't, unless it was done.
+ */
+export function completionRate(runs: Run[], r: Routine, from: string, to: string, today: string, off: DayOff = () => false): { done: number; scheduled: number } {
   const dates = doneDates(runs, r.id)
   const created = madeOn(r)
   let done = 0
   let scheduled = 0
-  for (let i = 0; i < days; i++) {
-    const d = addDays(today, -i)
+  for (let d = from; d <= to; d = addDays(d, 1)) {
     if (dates.has(d)) {
       done++
       scheduled++
-    } else if (i > 0 && d >= created && hasDay(r.days_mask, weekday(d))) scheduled++
+    } else if (d < today && d >= created && hasDay(r.days_mask, weekday(d)) && !off(d)) scheduled++
   }
   return { done, scheduled }
 }
 
-export type TodayState = 'done' | 'partial' | 'now' | 'later' | 'missed' | 'anytime'
+export type TodayState = 'done' | 'partial' | 'now' | 'later' | 'missed' | 'anytime' | 'off'
 
 /** Where a routine stands today for this person. `nowMin` is minutes since midnight. */
-export function todayState(r: Routine, steps: Step[], runs: Run[], today: string, nowMin: number): TodayState {
+export function todayState(r: Routine, steps: Step[], runs: Run[], today: string, nowMin: number, off = false): TodayState {
   const mine = runs.filter((x) => x.routine_id === r.id && x.local_date === today)
   if (mine.some((x) => x.status === 'done')) return 'done'
+  if (off) return 'off'
   if (mine.length) return 'partial'
   if (!r.start_time) return 'anytime'
   const start = minutesOf(r.start_time)

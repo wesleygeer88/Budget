@@ -24,6 +24,8 @@ const ROUTINE: Spec = {
   start_time: { type: 'time' },
   days_mask: { type: 'int', min: 0, max: 127 },
   remind: { type: 'bool' },
+  remind_before: { type: 'int', min: 0, max: 720 },
+  auto_next: { type: 'bool' },
   owner: { type: 'email' },
   archived: { type: 'bool' },
 }
@@ -35,7 +37,7 @@ const STEP: Spec = {
   position: { type: 'num' },
 }
 /** Columns that are NOT NULL with a default: an empty value means "back to the default". */
-const DEFAULTS: Json = { emoji: '', color: 'green', cue: '', notes: '', days_mask: 0, remind: 1, archived: 0, duration_sec: 300, position: 0 }
+const DEFAULTS: Json = { emoji: '', color: 'green', cue: '', notes: '', days_mask: 0, remind: 1, remind_before: 0, auto_next: 0, archived: 0, duration_sec: 300, position: 0 }
 
 /** Keep only known fields, checked and converted to what SQLite stores. */
 export function clean(body: Json, spec: Spec, creating: boolean): Json | string {
@@ -82,16 +84,20 @@ export function clean(body: Json, spec: Spec, creating: boolean): Json | string 
 
 const commit = (db: D1Database, stmts: D1PreparedStatement[], extra: Json = {}) => commitTo(db, 'routines_version', stmts, extra)
 
-const bools = (r: Json) => ({ ...r, remind: !!r.remind, archived: !!r.archived })
+const bools = (r: Json) => ({ ...r, remind: !!r.remind, auto_next: !!r.auto_next, archived: !!r.archived })
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString()
 /** How long a deleted routine is listed under Recently deleted. */
 const DELETED_DAYS = 30
 
 /** Where each kind of thing is kept. */
-const TABLES = new Map([['routines', 'routines'], ['steps', 'routine_steps'], ['runs', 'routine_runs']])
+const TABLES = new Map([['routines', 'routines'], ['steps', 'routine_steps'], ['runs', 'routine_runs'], ['breaks', 'routine_breaks']])
 
 const secs = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(86400, Math.round(v))) : 0)
+
+/** What's wrong with a break's first and last day, if anything. */
+const badDays = (from: unknown, to: unknown) =>
+  typeof from !== 'string' || typeof to !== 'string' || !DATE.test(from) || !DATE.test(to) ? 'from_date and to_date must be YYYY-MM-DD' : to < from ? 'A break ends on or after its first day' : null
 
 /** Check a finished run sent by the browser and turn it into rows. */
 export function parseRun(body: Json): { run: Json; steps: Json[] } | string {
@@ -148,7 +154,7 @@ export const routinesApi: ModuleApi = async (req, db, who, path) => {
 
   if (path === '' && method === 'GET') {
     await rememberPerson(db, who)
-    const [ver, routines, steps, runs, stats, people, deleted] = await db.batch([
+    const [ver, routines, steps, runs, stats, people, deleted, breaks] = await db.batch([
       db.prepare('SELECT v FROM routines_version WHERE id = 1'),
       db.prepare('SELECT * FROM routines WHERE deleted_at IS NULL ORDER BY position, created_at'),
       db.prepare('SELECT * FROM routine_steps WHERE deleted_at IS NULL AND routine_id IN (SELECT id FROM routines WHERE deleted_at IS NULL) ORDER BY routine_id, position'),
@@ -165,6 +171,7 @@ export const routinesApi: ModuleApi = async (req, db, who, path) => {
         .bind(daysAgo(90).slice(0, 10)),
       db.prepare('SELECT * FROM app_people ORDER BY name'),
       db.prepare('SELECT id, name, emoji, deleted_at FROM routines WHERE deleted_at >= ?1 ORDER BY deleted_at DESC').bind(daysAgo(DELETED_DAYS)),
+      db.prepare('SELECT id, routine_id, who, from_date, to_date FROM routine_breaks WHERE deleted_at IS NULL AND to_date >= ?1 ORDER BY from_date').bind(daysAgo(400).slice(0, 10)),
     ])
     // Past runs of a deleted routine stay in the history, on their own.
     const shown = new Set(routines.results.map((r) => (r as Json).id))
@@ -177,6 +184,7 @@ export const routinesApi: ModuleApi = async (req, db, who, path) => {
       stepStats: stats.results,
       people: people.results,
       deleted: deleted.results,
+      breaks: breaks.results,
     })
   }
 
@@ -241,6 +249,32 @@ export const routinesApi: ModuleApi = async (req, db, who, path) => {
       if (typeof fields === 'string') return bad(fields)
       if (!Object.keys(fields).length) return bad('Nothing to change')
       return commit(db, [update(db, 'routine_steps', id, fields)])
+    }
+  }
+
+  // Days off for the signed-in person: one break per routine, several routines at once.
+  if (kind === 'breaks') {
+    if (method === 'POST' && !id) {
+      const body = await readJson(req)
+      if (body instanceof Response) return body
+      const list = Array.isArray(body.breaks) ? (body.breaks as Json[]) : []
+      if (!list.length || list.length > 200) return bad('breaks must be a list')
+      for (const b of list) {
+        if (!b || typeof b.id !== 'string' || !ID.test(b.id)) return bad('each break needs an id')
+        if (typeof b.routine_id !== 'string' || !ID.test(b.routine_id)) return bad('each break needs a routine_id')
+        const wrong = badDays(b.from_date, b.to_date)
+        if (wrong) return bad(wrong)
+      }
+      return commit(db, list.map(({ id, routine_id, from_date, to_date }) => insert(db, 'routine_breaks', { id, routine_id, who, from_date, to_date })))
+    }
+    // Come back sooner, or stay away longer.
+    if (method === 'PATCH' && id) {
+      const body = await readJson(req)
+      if (body instanceof Response) return body
+      const was = await db.prepare('SELECT from_date FROM routine_breaks WHERE id = ?1').bind(id).first<{ from_date: string }>()
+      if (!was) return notFound()
+      const wrong = badDays(was.from_date, body.to_date)
+      return wrong ? bad(wrong) : commit(db, [update(db, 'routine_breaks', id, { to_date: body.to_date })])
     }
   }
 

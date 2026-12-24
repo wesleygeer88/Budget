@@ -74,8 +74,8 @@ function RunDialog({ run, onClose }: { run: Run; onClose(): void }) {
                   {s.emoji} {s.name}
                   {s.postponed ? <span className="rt-tag">later</span> : null}
                 </td>
-                <td>{shortDuration(s.planned_sec)}</td>
-                <td className={s.outcome === 'done' && s.actual_sec > s.planned_sec ? 'bad' : ''}>
+                <td>{s.planned_sec ? shortDuration(s.planned_sec) : '—'}</td>
+                <td className={s.outcome === 'done' && s.planned_sec && s.actual_sec > s.planned_sec ? 'bad' : ''}>
                   {s.outcome === 'done' ? shortDuration(s.actual_sec) : s.outcome === 'skipped' ? 'skipped' : 'not reached'}
                 </td>
               </tr>

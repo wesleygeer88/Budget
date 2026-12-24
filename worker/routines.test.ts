@@ -4,20 +4,23 @@ import { caller, testDb } from './testDb'
 
 let close: () => Promise<void>
 let call: ReturnType<typeof caller>
+let ann: ReturnType<typeof caller>
 
 beforeAll(async () => {
   const t = await testDb()
   close = t.close
   call = caller(routinesApi, t.db)
+  ann = caller(routinesApi, t.db, 'ann@example.com')
 })
 afterAll(() => close())
 
 interface Loaded {
-  routines: { id: string; name: string; remind: boolean; days_mask: number }[]
+  routines: { id: string; name: string; remind: boolean; remind_before: number; auto_next: boolean; days_mask: number }[]
   steps: { id: string; routine_id: string; name: string; duration_sec: number }[]
   runs: { id: string; routine_id: string | null; routine_name: string; status: string; actual_sec: number }[]
   stepStats: { step_id: string; times: number; avg_sec: number }[]
   deleted: { id: string; name: string }[]
+  breaks: { id: string; routine_id: string; who: string; from_date: string; to_date: string }[]
 }
 const load = async () => (await call('GET', '')).body as unknown as Loaded
 
@@ -121,5 +124,50 @@ describe('routines api', () => {
     expect((await call('POST', '/steps', { id: 's9', name: 'Lost' })).body.error).toBe('routine_id is required')
     expect((await call('POST', '/routines/morning/explode')).status).toBe(404)
     expect((await call('DELETE', '/constructor/x')).status).toBe(404)
+  })
+
+  it('starting the next step by itself and an earlier reminder are off until they are chosen', async () => {
+    expect((await load()).routines.find((r) => r.id === 'morning')).toMatchObject({ auto_next: false, remind_before: 0 })
+    expect((await call('PATCH', '/routines/morning', { auto_next: true, remind_before: 15 })).status).toBe(200)
+    expect((await load()).routines.find((r) => r.id === 'morning')).toMatchObject({ auto_next: true, remind_before: 15 })
+    expect((await call('PATCH', '/routines/morning', { remind_before: -5 })).status).toBe(400)
+    await call('PATCH', '/routines/morning', { auto_next: false, remind_before: null })
+    expect((await load()).routines.find((r) => r.id === 'morning')).toMatchObject({ auto_next: false, remind_before: 0 })
+  })
+})
+
+describe('days off', () => {
+  const day = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10)
+  const off = (id: string, from: number, to: number, routine_id = 'morning') => ({ id, routine_id, from_date: day(from), to_date: day(to) })
+
+  it('are kept for the person who takes them, once, for several routines at a time', async () => {
+    const before = (await load()) as Loaded & { version: number }
+    for (let i = 0; i < 2; i++) expect((await call('POST', '/breaks', { breaks: [off('b1', 0, 6), off('b2', 0, 6, 'big')] })).status).toBe(200)
+    await ann('POST', '/breaks', { breaks: [off('b3', 0, 0)] })
+    const d = (await load()) as Loaded & { version: number }
+    expect(d.breaks.map((b) => [b.id, b.routine_id, b.who]).sort()).toEqual([
+      ['b1', 'morning', 'will@example.com'],
+      ['b2', 'big', 'will@example.com'],
+      ['b3', 'morning', 'ann@example.com'],
+    ])
+    expect(d.version).toBeGreaterThan(before.version)
+  })
+
+  it('can end sooner, be called off, and be brought back', async () => {
+    expect((await call('PATCH', '/breaks/b1', { to_date: day(2) })).status).toBe(200)
+    expect((await load()).breaks.find((b) => b.id === 'b1')).toMatchObject({ from_date: day(0), to_date: day(2) })
+    await call('DELETE', '/breaks/b1')
+    expect((await load()).breaks.map((b) => b.id).sort()).toEqual(['b2', 'b3'])
+    await call('POST', '/breaks/b1/restore')
+    expect((await load()).breaks.find((b) => b.id === 'b1')).toMatchObject({ to_date: day(2) })
+  })
+
+  it('refuses days that make no sense', async () => {
+    expect((await call('POST', '/breaks', { breaks: [off('b9', 3, 1)] })).body.error).toBe('A break ends on or after its first day')
+    expect((await call('POST', '/breaks', { breaks: [{ ...off('b9', 0, 1), to_date: 'Sunday' }] })).status).toBe(400)
+    expect((await call('POST', '/breaks', { breaks: [] })).status).toBe(400)
+    expect((await call('POST', '/breaks', { breaks: [{ from_date: day(0), to_date: day(1) }] })).status).toBe(400)
+    expect((await call('PATCH', '/breaks/b1', { to_date: day(-1) })).status).toBe(400)
+    expect((await call('PATCH', '/breaks/nope', { to_date: day(1) })).status).toBe(404)
   })
 })
