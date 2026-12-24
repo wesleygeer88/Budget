@@ -80,15 +80,5 @@ export function itemAndInside(items: Item[], id: string): Set<string> {
   return new Set(items.filter((i) => i.id === id || binsOf(all, i).some((b) => b.id === id)).map((i) => i.id))
 }
 
-/** Case-insensitive match on all words, against name, notes, place and facts text. */
-export function matches(haystack: string, query: string): boolean {
-  const h = haystack.toLowerCase()
-  return query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((w) => h.includes(w))
-}
-
 export const money = (cents: number | null | undefined) =>
   cents == null ? '' : (cents / 100).toLocaleString(undefined, { style: 'currency', currency: 'USD', minimumFractionDigits: cents % 100 ? 2 : 0 })

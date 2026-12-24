@@ -8,6 +8,7 @@ import { HelpPage } from './Help'
 import { NotFound } from './NotFound'
 import { SearchIcon, searchKeys, useOpenSearch } from './openSearch'
 import { SearchProvider } from './Search'
+import { pressedAway } from './secondTap'
 import { api } from './server'
 
 function useSignedIn() {
@@ -67,6 +68,7 @@ function ShellLayout() {
   const content = useRef<HTMLElement>(null)
   const openSearch = useOpenSearch()
   usePageTitle(content, modules.find((m) => isInside(pathname, m.path))?.name)
+  useEffect(pressedAway, [pathname])
   return (
     <div className="shell">
       <aside className="sidebar">

@@ -148,7 +148,8 @@ button.link:hover { text-decoration: underline; }
     margin: calc(-12px - env(safe-area-inset-top)) -16px 8px; padding: calc(8px + env(safe-area-inset-top)) 12px 6px 16px;
   }
   .tabs-scroll {
-    flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+    /* 1px of room, or the edge of the last tab can be cut off by half a pixel. */
+    flex: 1; min-width: 0; display: flex; gap: 4px; padding: 0 1px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
     /* Tabs fade out at an edge when there are more past it. */
     mask-image: linear-gradient(to right, transparent, #000 var(--fade-l, 0px), #000 calc(100% - var(--fade-r, 0px)), transparent);
   }

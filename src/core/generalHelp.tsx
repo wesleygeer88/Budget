@@ -22,7 +22,7 @@ export const generalHelp: HelpTopic[] = [
         <p>
           On a computer, press <strong>Search</strong> at the top left, or <kbd>Ctrl</kbd> + <kbd>K</kbd> (<kbd>⌘</kbd> + <kbd>K</kbd> on a Mac), or <kbd>/</kbd>. On a phone, press the magnifier at the top.
         </p>
-        <p>It looks in everything at once: tasks, projects, routines and their steps, what's in the house, contractors, repairs, categories, every transaction, all pages, and Help. Type a few letters, words in any order, an amount, or just ask: “where is the drill?”. The arrows and Enter pick one.</p>
+        <p>It looks in everything at once: tasks, projects, routines and their steps, what's in the house, contractors, repairs, categories, every transaction, all pages, and Help. Type a few letters, words in any order, an amount, or just ask: “where is the drill?”. Accents and one or more don't matter: “cafe” finds Café, “battery” finds batteries. The arrows and Enter pick one.</p>
         <p>Before you type, it shows what you opened from it lately, and the ways to add something. When nothing fits, press Enter to make a task out of what you typed.</p>
       </>
     ),

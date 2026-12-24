@@ -455,3 +455,82 @@ situation('H35', 'Threw out the broken bin: what was in it is still on the list,
   await page.reload()
   await expect(cord).toContainText('Garage')
 })
+
+// ---------- third round ----------
+
+situation('H36', 'Adding the kitchen a second time: it says there already is one', 'both', async ({ page, app }) => {
+  await add(app, 'places', { name: 'Kitchen' })
+  await page.goto('/house/things')
+  await page.getByRole('button', { name: '+ Room' }).click()
+  await sheet(page).getByLabel('Name').fill('kitchen')
+  await expect(sheet(page)).toContainText(/already.*Kitchen/i)
+})
+
+situation('H37', 'Tap Garage and add three things in a row: all of them are in the garage', 'both', async ({ page, app }) => {
+  const garage = await add(app, 'places', { name: 'Garage' })
+  await page.goto('/house/things')
+  await page.getByRole('button', { name: /Garage$/ }).first().click()
+  for (const n of ['Rake', 'Shovel', 'Hose']) {
+    await page.getByPlaceholder(/Add a thing/).fill(n)
+    await page.keyboard.press('Enter')
+  }
+  await expect.poll(async () => (await house(app)).items.map((i) => [i.name, i.place_id]).sort()).toEqual([['Hose', garage.id], ['Rake', garage.id], ['Shovel', garage.id]])
+})
+
+situation('H38', '"Where are the batteries?" finds the AA battery box, and "shelves" the shelf', 'both', async ({ page, app }) => {
+  const garage = await add(app, 'places', { name: 'Garage' })
+  await add(app, 'items', { name: 'AA battery box', place_id: garage.id })
+  await add(app, 'items', { name: 'Wire shelf', place_id: garage.id })
+  await page.goto('/house')
+  for (const [asked, found] of [['Where are the batteries?', 'AA battery box'], ['shelves', 'Wire shelf']] as const) {
+    await page.getByRole('main').getByRole('textbox').first().fill(asked)
+    await expect(page.getByRole('main'), asked).toContainText(found)
+  }
+})
+
+situation('H39', 'Typed "cafe" without the accent: it still finds the café table', 'both', async ({ page, app }) => {
+  await add(app, 'items', { name: 'Café table' })
+  await page.goto('/house/things')
+  await page.getByPlaceholder('Search things').fill('cafe')
+  await expect(page.locator('.hs-list')).toContainText('Café table')
+})
+
+situation('H40', 'Deleted a category nobody needs: the things in it stay', 'both', async ({ page, app }) => {
+  const c = await add(app, 'categories', { name: 'Camping' })
+  try {
+    await add(app, 'items', { name: 'Tent', category_id: c.id })
+    await page.goto('/house/things')
+    await page.getByRole('button', { name: 'Categories' }).click()
+    await sheet(page).getByRole('button', { name: /(Delete|Remove) Camping/ }).click()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('listitem').filter({ hasText: 'Tent' })).toBeVisible()
+    await expect.poll(async () => (await house(app)).items[0].category_id).toBeNull()
+  } finally {
+    app.sql('DELETE FROM house_categories WHERE id = ?', c.id)
+  }
+})
+
+situation('H41', 'A schedule it cannot read, "when it breaks": it says so and nothing typed is lost', 'both', async ({ page, app }) => {
+  await page.goto('/house/maintenance')
+  await page.getByRole('button', { name: /^\+ Add/ }).first().click()
+  await sheet(page).getByLabel('What').fill('Sharpen the mower blade')
+  await sheet(page).getByLabel('How often').fill('when it breaks')
+  await expect(sheet(page)).toContainText(/can't read|don't understand|doesn't understand|try/i)
+  await expect(sheet(page).getByLabel('What')).toHaveValue('Sharpen the mower blade')
+})
+
+situation('H42', 'From the dishwasher to what was repaired on it', 'both', async ({ page, app }) => {
+  const washer = await add(app, 'items', { name: 'Dishwasher' })
+  await add(app, 'jobs', { kind: 'repair', title: 'Replaced the pump', status: 'done', done_on: day(-30), item_id: washer.id })
+  await page.goto('/house/things')
+  await page.getByRole('button', { name: /^Dishwasher/ }).click()
+  await expect(sheet(page)).toContainText('Replaced the pump')
+})
+
+situation('H43', 'Paint notes with several lines stay on several lines', 'both', async ({ page, app }) => {
+  const text = 'Walls: Made-Up Gray\nTrim: Snow\nFrom the store on Main'
+  await add(app, 'facts', { topic: 'other', label: 'Living room paint', value: 'Two colors', notes: text })
+  await page.goto('/house/info')
+  await page.getByRole('main').getByText('Living room paint').click()
+  await expect(sheet(page).getByLabel('Notes')).toHaveValue(text)
+})

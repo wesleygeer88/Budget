@@ -25,7 +25,6 @@ export function DeletedPage() {
                 · {WHAT[d.kind]} · {name(d.deleted_by)} · {new Date(d.deleted_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
               </span>
             </span>
-            <span className="spacer" />
             <button type="button" className="small" onClick={() => restore(d)}>
               Bring back
             </button>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findAmong, tellingWords, type Findable } from './find'
+import { findAmong, mentions, tellingWords, type Findable } from './find'
 
 const thing = (label: string, more: Partial<Findable> = {}): Findable => ({ key: label, icon: '', label, to: '/', ...more })
 const names = (list: Findable[], q: string) => findAmong(list, q).map((f) => `${f.rank} ${f.label}`)
@@ -34,7 +34,15 @@ describe('findAmong', () => {
     // Only little words: they're what's meant then.
     expect(names([thing('How to use it')], 'how to')).toEqual(['1 How to use it'])
   })
-  it('knows letters beyond a to z', () => {
+  it('knows letters beyond a to z, and doesn’t need the accents', () => {
     expect(names([thing('Café Öl')], 'öl')).toEqual(['2 Café Öl'])
+    expect(names([thing('Café table')], 'cafe')).toEqual(['1 Café table'])
+    expect(names([thing('Cafe table')], 'café')).toEqual(['1 Cafe table'])
+  })
+  it('finds one when many are asked for, and the other way around', () => {
+    for (const [asked, name] of [['batteries', 'AA battery'], ['battery', 'AA batteries'], ['shelves', 'Wire shelf'], ['shelf', 'Wire shelves'], ['boxes', 'Tool box'], ['knives', 'Bread knife'], ['dishes', 'Glass dish']])
+      expect(names([thing(name), thing('Shovel'), thing('Bat house')], asked), asked).toEqual([`2 ${name}`])
+    expect(mentions('blue batteries')('AA battery, blue pack')).toBe(true)
+    expect(mentions('red batteries')('AA battery, blue pack')).toBe(false)
   })
 })

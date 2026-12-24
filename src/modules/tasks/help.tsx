@@ -27,17 +27,20 @@ export const tasksHelp: HelpTopic[] = [
           After <strong>#</strong>, <strong>/</strong>, <strong>@</strong> or <strong>+</strong> a list shows what fits: press one, or use the arrows and <kbd>Enter</kbd>. For a project that doesn't exist yet it offers <strong>Create project</strong>. A “+1” or “#2” that is no person or project stays in the name.
         </p>
         <p>The same works in the name of a task you already have: open it and add “tomorrow 3pm” or “@errand” behind the name. Words that were there before stay as they are.</p>
-        <p>Without a project it goes to the Inbox.</p>
+        <p>
+          Without a project it goes to the Inbox. When it lands on another page than the one you're looking at, a message says where, with <strong>Open</strong>. Something very long, like an email you paste in, becomes the description, and its beginning the name.
+        </p>
       </>
     ),
   },
   {
     id: 'dates',
     title: 'Dates and times you can type',
-    words: 'today tomorrow next week due when calendar',
+    words: 'today tomorrow next week due when calendar swipe',
     body: (
       <>
         <p>today, tomorrow, fri, next week, weekend, in 3 days, jan 15, 1/15, the 20th, end of month, 5pm, noon, tonight, in 2 hours, tomorrow at 9. Or press the calendar button on a task and pick one.</p>
+        <p>On a phone, swipe a task to the left to give it another date.</p>
         <p>Words that only look like a date, like “chapter 3/4 of the book” or “2nd floor”, stay in the name.</p>
       </>
     ),
@@ -67,7 +70,7 @@ export const tasksHelp: HelpTopic[] = [
     words: 'shopping several lines multiple tasks at once bulk',
     body: (
       <p>
-        Copy a list from a message or a note and paste it where you type a task's name. The app asks: <strong>Add 5 tasks</strong> makes one of each line (bullets and numbers are left out), <strong>Make it one task</strong> puts it all in one.
+        Copy a list from a message or a note and paste it where you type a task's name. The app asks: <strong>Add 5 tasks</strong> makes one of each line (bullets and numbers are left out), <strong>Make it one task</strong> puts it all in one. Undo takes all of them away again.
       </p>
     ),
   },
@@ -228,10 +231,13 @@ export const tasksHelp: HelpTopic[] = [
   {
     id: 'done',
     title: 'Check off, undo, and see what was done',
-    words: 'complete finish mistake history',
+    words: 'complete finish mistake history swipe read finished',
     body: (
       <>
-        <p>Press the circle. A message with Undo shows for a few seconds. Completed lists everything finished and who did it, and has Undo too. Pick a name at the top to see only what that person did. <strong>Show older</strong>, at the end, goes further back.</p>
+        <p>Press the circle, or on a phone swipe the task to the right. A message with Undo shows for a few seconds.</p>
+        <p>
+          <strong>Completed</strong> (in Browse on a phone) lists everything finished and who did it, and has Undo too. Press a task from the last 30 days to read its notes and comments again. Pick a name at the top to see only what that person did. <strong>Show older</strong>, at the end, goes further back.
+        </p>
         <p>
           When something that repeats is over for good, open it, press ⋯ and choose <strong>Complete forever</strong> (or hold <kbd>Shift</kbd> and click the circle).
         </p>
@@ -244,7 +250,7 @@ export const tasksHelp: HelpTopic[] = [
     words: 'checklist steps nested indent outdent under parent',
     body: (
       <>
-        <p>Open a task and press Add sub-task. The task shows how many are done, like ☑ 1/3. Checking off a task checks off its open sub-tasks with it; when a repeating task moves to its next date, they all open up again.</p>
+        <p>Open a task and press Add sub-task. The task shows how many are done, like ☑ 1/3, and in lists like Today a sub-task says what it's a part of, like ↳ Birthday party. Checking off a task checks off its open sub-tasks with it; when a repeating task moves to its next date, they all open up again.</p>
         <p>
           A task you already have: open it, press ⋯ and choose <strong>Make it a sub-task of</strong> the one above it. <strong>Move it out of</strong>, in the same place, does the opposite.
         </p>

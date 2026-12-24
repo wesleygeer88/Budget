@@ -1,5 +1,6 @@
 import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Popover } from '../../../core/Popover'
+import { useSwipe } from '../../../core/swipe'
 import { useSortable } from '../../../core/useSortable'
 import { bySort } from '../lib/arrange'
 import type { Task } from '../lib/model'
@@ -19,6 +20,7 @@ export function TaskRow({
   task,
   depth = 0,
   showProject,
+  showParent,
   collapsed,
   onToggleCollapse,
   childStats,
@@ -28,6 +30,8 @@ export function TaskRow({
   task: Task
   depth?: number
   showProject?: boolean
+  /** Say which task it's a part of: that one isn't above it here. */
+  showParent?: boolean
   collapsed?: boolean
   onToggleCollapse?: () => void
   childStats?: { open: number; total: number }
@@ -39,10 +43,12 @@ export function TaskRow({
   const { data, today, completeTask, completeForever, uncompleteTask, updateTask, openTask, selected, select } = useTasks()
   const project = task.project_id ? data.projects.find((p) => p.id === task.project_id) : null
   const section = task.section_id ? data.sections.find((s) => s.id === task.section_id) : null
+  const parent = showParent && task.parent_id ? data.tasks.find((t) => t.id === task.parent_id) : null
   const labels = task.labels.map((id) => data.labels.find((l) => l.id === id)).filter(Boolean)
   const comments = data.comments.filter((c) => c.task_id === task.id).length
   const reminders = data.reminders.filter((r) => r.task_id === task.id && stillOn(r, today))
   const picked = !!selected?.has(task.id)
+  const dateRef = useRef<HTMLSpanElement>(null)
 
   /** Click opens a task. While selecting (or with Ctrl or ⌘) it picks it, and Shift picks everything in between. */
   const onClick = (e: MouseEvent) => {
@@ -67,6 +73,10 @@ export function TaskRow({
     can: (held) => !descendants(data.tasks, held).some((t) => t.id === task.id),
     move: (id, position) => updateTask(id, { position, project_id: task.project_id, section_id: task.section_id, parent_id: task.parent_id }),
     enabled: (!!reorder || !!draggable) && !task.completed_at && !selected,
+  })
+  useSwipe(ref, !task.completed_at && !selected, {
+    right: () => completeTask(task.id),
+    left: () => dateRef.current?.querySelector('button')?.click(),
   })
 
   return (
@@ -107,6 +117,11 @@ export function TaskRow({
           </div>
         )}
         <div className="task-meta">
+          {parent && (
+            <span className="meta-parent" title={`Sub-task of ${parent.content}`}>
+              ↳ {parent.content}
+            </span>
+          )}
           {childStats && childStats.total > 0 && (
             <span className="meta-item" title="Sub-tasks done">
               ☑ {childStats.total - childStats.open}/{childStats.total}
@@ -147,15 +162,11 @@ export function TaskRow({
       </div>
       {!task.completed_at && (
         <div className="task-actions" onClick={(e) => e.stopPropagation()}>
-          <Popover button={<CalendarIcon />} className="icon-btn" title="Set date" align="right">
-            {(close) => (
-              <DuePanel
-                value={task}
-                onChange={(v) => updateTask(task.id, { ...v, recurrence: v.recurrence })}
-                close={close}
-              />
-            )}
-          </Popover>
+          <span ref={dateRef}>
+            <Popover button={<CalendarIcon />} className="icon-btn" title="Set date" align="right">
+              {(close) => <DuePanel value={task} onChange={(v) => updateTask(task.id, v)} close={close} />}
+            </Popover>
+          </span>
           {task.priority !== 4 && (
             <span className="flag-mark" title={`Priority ${task.priority}`}>
               <Flag p={task.priority} />
@@ -240,6 +251,7 @@ export function FlatList({ tasks, showProject = true, reorder }: { tasks: Task[]
             key={t.id}
             task={t}
             showProject={showProject}
+            showParent
             draggable
             reorder={reorder ? siblings : undefined}
             childStats={kids.length ? { open: kids.filter((k) => !k.completed_at).length, total: kids.length } : undefined}

@@ -197,7 +197,7 @@ function RoutineRow({ r, state, away, onBreak }: { r: Routine; state: TodayState
         {other && <span className="rt-other small">✓ {other}</span>}
       </Link>
       <span className={`rt-state ${state}`}>{label}</span>
-      <button type="button" className="small rt-play" onClick={() => startRoutine(r.id)} disabled={!steps.length} title="Start">
+      <button type="button" className="small rt-play" onClick={() => startRoutine(r.id)} disabled={!steps.length} title="Start" aria-label={`Start ${r.name}`}>
         ▶
       </button>
       {mine(r) && (

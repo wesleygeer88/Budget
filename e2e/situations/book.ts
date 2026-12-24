@@ -10,6 +10,8 @@ export interface Txn {
   categoryId?: string
   who?: string
   source: string
+  /** Ties the parts of a split purchase together. */
+  batchId?: string
 }
 
 let n = 0

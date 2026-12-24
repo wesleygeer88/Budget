@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Item, Place } from './model'
-import { itemAndInside, itemsIn, matches, placePath, placeTree, whereIs } from './places'
+import { itemAndInside, itemsIn, placePath, placeTree, whereIs } from './places'
 
 const place = (id: string, name: string, parent_id: string | null = null, kind: Place['kind'] = parent_id ? 'spot' : 'room'): Place => ({ id, name, parent_id, kind, notes: '', position: 0 })
 const item = (id: string, name: string, place_id: string | null, in_item_id: string | null = null) => ({ id, name, place_id, in_item_id }) as Item
@@ -31,9 +31,5 @@ describe('places', () => {
   it('two boxes inside each other do not hang the page', () => {
     const loop = [item('a', 'A', null, 'b'), item('b', 'B', null, 'a')]
     expect(whereIs(places, loop, loop[0])).toContain('in B')
-  })
-  it('matches every word', () => {
-    expect(matches('Drill Garage Shelf', 'drill shelf')).toBe(true)
-    expect(matches('Drill Garage', 'drill kitchen')).toBe(false)
   })
 })

@@ -50,7 +50,7 @@ describe('the file for a spreadsheet', () => {
       { id: '3', date: '2027-03-06', amount: 2000, description: 'Pay', kind: 'income', source: 'manual' },
     ]
     expect(toCsv(txns, [{ id: 'g', name: 'Groceries', kind: 'semi' }]).split('\r\n')).toEqual([
-      'Date,What,Amount,Spent or income,Category,Who',
+      '\uFEFFDate,What,Amount,Spent or income,Category,Who',
       '2027-03-04,"Smith, Jones & ""Co""",12.50,Spent,Groceries,Will',
       "2027-03-05,'=1+1,-3.00,Spent,,",
       '2027-03-06,Pay,2000.00,Income,,',

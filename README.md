@@ -10,7 +10,7 @@ Working on it? Start with [CLAUDE.md](CLAUDE.md) (how we work, where things are,
 - The leftover is split across **savings banks by %**. The default bank (General) gets any unassigned %, plus whatever was under- or overspent in everyday categories.
 - Spending categorized to a bank comes out of that bank. Balances roll over automatically from the budget's start month.
 - **Month page:** Everyday spending and Fixed bills sit side by side, with Savings banks (and goals) across the full width below; phones stack them in that order. Click or tap any category row to show only its transactions in the list below (the page scrolls down to it). **Show all**, or clicking the row again, brings everything back, and the pick stays when you change months. Press a transaction's name to change it; deleting shows **Undo**. The month is in the address (`?m=2027-01`).
-- **Transactions page:** every month at once, searched on the server (`GET /api/budget/search`): words in the description, category or person, an amount, and a category, month or year and person, with totals per month. **Download** makes a CSV of everything found. Numbers in **History** link to it.
+- **Transactions page:** every month at once, searched on the server (`GET /api/budget/search`): words in the description, category or person, an amount, and a category, month or year and person, with totals per month. **Download** makes a CSV of everything found, which Excel opens with é and emoji intact. Numbers in **History** link to it.
 - **Splitting:** a purchase over several categories is one transaction per category with a shared `split-…` batch id (`lib/split.ts`), so all the math keeps counting plain transactions. The statement and receipt imports put the parts back together when they look for duplicates.
 - **Moving money** between banks or goals is its own record (`budget_moves`), not spending: it only changes what each one holds. A bank's own page (`/budget/banks/<id>`) shows month by month what was added, spent and moved.
 - **Setup counts from a month:** a changed amount, share, goal or removed category counts from this month (or next month, or the beginning: **Changes below count from**), and earlier months keep what they had (`Category.past`, see `at` and `changeCategory` in `calc.ts`). Removed categories can be brought back; removing a bank that still holds money asks where it should go. Rows are dragged into order by their ⋮⋮.
@@ -20,7 +20,7 @@ Working on it? Start with [CLAUDE.md](CLAUDE.md) (how we work, where things are,
 - **Log** (Month page, Everyday spending): Electric, Gas and Water each have a small **Log** button (on phones, just under the amount). Type a bill amount and press **Add** (or Enter): it's added to that line for the month on screen right away, and listed under Transactions as "Electric bill" (or Gas, Water bill). A bill logged here and also imported from a bank statement would count twice, so leave it out of the import. The rows are found by name (`src/modules/budget/lib/utilities.ts`).
 
 ## Search
-**Search** (top left, Ctrl+K or ⌘K, `/`, or the magnifier on phones) looks in every section at once: `src/core/Search.tsx` is the window, `src/core/find.ts` decides what fits and how well, and each section says what it has in its `lib/find.ts` (`useFind` in the `LifeModule`). Budget asks the server (`GET /api/budget/find`), because the other sections don't have its data.
+**Search** (top left, Ctrl+K or ⌘K, `/`, or the magnifier on phones) looks in every section at once: `src/core/Search.tsx` is the window, `src/core/find.ts` decides what fits and how well (accents and one or more don't matter), and each section says what it has in its `lib/find.ts` (`useFind` in the `LifeModule`). Budget asks the server (`GET /api/budget/find`), because the other sections don't have its data.
 
 ## Tasks: how it works
 A shared to-do list for both of us, separate from the budget.
@@ -35,7 +35,8 @@ A shared to-do list for both of us, separate from the budget.
 - **Reminders** (`lib/reminders.ts`, unit tested; table `task_reminders`, one person's): a task with a time reminds at that time, or so long before it (Goals and reminders); others are added in the task or typed as `!30m`, `!sat 9am`. They show as a message, and as a notification on computers, while the app is open (`src/core/reminders.tsx`, also used by Routines).
 - **Goals** (`lib/goals.ts`, unit tested; table `task_settings`, one row per person): tasks a day and a week, with streaks that skip your days off. A ring on Today, charts, Show older and one person's tasks on Completed.
 - **Comments** on a task, by either of us. **Duplicate** copies a task with its sub-tasks, **Complete forever** ends one that repeats.
-- Completing and deleting show an **Undo**; deleted things stay in **Recently deleted** for 30 days. Drag tasks to reorder, between sections, or onto another day in Upcoming (press and hold on a phone).
+- Completing and deleting show an **Undo**; deleted things stay in **Recently deleted** for 30 days. Drag tasks to reorder, between sections, or onto another day in Upcoming (press and hold on a phone). On phones, swiping a task right checks it off and left opens its date (`src/core/swipe.ts`; not on boards, which scroll sideways).
+- A finished task can be read again from Completed for 30 days. When a sub-task opens again, the finished tasks it's in do too. A sub-task sent to a task that was finished in the meantime becomes a task of its own (`whereThereIsRoom` in `worker/tasks.ts`).
 - Date logic lives in `src/modules/tasks/lib/dates.ts` (unit tested); the API is `worker/tasks.ts`.
 
 ## Routines: how it works
@@ -53,7 +54,7 @@ Guided routines for both of us: a routine is a short list of steps, each with it
 ## House: how it works
 Where things are and what the house needs.
 - **Ask**: matches from all of House show while you type, also for a question ("Where is the drill?"). Send asks the assistant, tells it something, or gives it a photo; it answers from what's saved and saves what you tell it. The assistant needs `ANTHROPIC_API_KEY`.
-- **Things**: everything by room, spot and bin, with category, how many, notes, facts and the Budget purchase it came from. Something in a bin is wherever the bin is. **Categories** renames, adds and deletes them.
+- **Things**: everything by room, spot and bin, with category, how many, notes, facts, its repairs and maintenance, and the Budget purchase it came from. Something in a bin is wherever the bin is. **Categories** renames, adds and deletes them.
 - **House info**: filters, shutoffs, sizes, paint. No door codes or passwords.
 - **Maintenance**: repeating upkeep. Each one is a repeating task in the Home project in Tasks; **✓ Done** here checks that task off.
 - **Repairs and projects**: what broke, who fixed it, warranties, planned cost, and what it really cost from linked Budget transactions.

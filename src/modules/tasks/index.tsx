@@ -82,7 +82,7 @@ const TABS = [
   { to: '/tasks/today', label: 'Today' },
   { to: '/tasks/inbox', label: 'Inbox' },
   { to: '/tasks/upcoming', label: 'Upcoming' },
-  { to: '/tasks/browse', label: 'Browse' },
+  { to: '/tasks/browse', label: 'Browse', holds: ['projects', 'labels', 'filters', 'assigned', 'archived', 'completed', 'deleted'].map((p) => `/tasks/${p}`) },
 ]
 
 const PAGES = [

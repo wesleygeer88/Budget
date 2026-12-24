@@ -48,7 +48,7 @@ function RoutinesRoot() {
 
 const TABS = [
   { to: '/routines', label: 'Today', end: true },
-  { to: '/routines/all', label: 'Routines' },
+  { to: '/routines/all', label: 'Routines', holds: ['/routines/r/', '/routines/new'] },
   { to: '/routines/week', label: 'Week' },
   { to: '/routines/stats', label: 'Stats' },
 ]

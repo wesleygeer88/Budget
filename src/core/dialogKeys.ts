@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { pressedAway } from './secondTap'
 
 /** Open dialogs, oldest first, each with what closes it. Escape closes only the newest one. */
 const open: { current: () => void }[] = []
@@ -44,6 +45,7 @@ export function useDialogKeys(onEscape: () => void) {
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null
     open.push(escape)
+    pressedAway()
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || open.at(-1) !== escape) return
       e.preventDefault()
@@ -53,6 +55,7 @@ export function useDialogKeys(onEscape: () => void) {
     return () => {
       document.removeEventListener('keydown', onKey)
       open.splice(open.indexOf(escape), 1)
+      pressedAway()
       if (before?.isConnected) before.focus({ preventScroll: true })
     }
   }, [])

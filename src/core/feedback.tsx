@@ -59,6 +59,14 @@ const useFeedback = () => {
 export const useToast = () => useFeedback().toast
 /** `if (await confirm({ title: 'Delete it?', danger: true })) …` */
 export const useConfirm = () => useFeedback().confirm
+/** Closes a window. With something typed in it that isn't saved, it first asks whether to throw that away. */
+export function useAskToClose(dirty: boolean, close: () => void) {
+  const { confirm } = useFeedback()
+  return async () => {
+    if (dirty && !(await confirm({ title: 'Close without saving?', text: "What you typed hasn't been saved.", confirm: 'Close', cancel: 'Keep editing', danger: true }))) return
+    close()
+  }
+}
 /** `const name = await prompt({ title: 'Rename', label: 'Name', value })`; null when cancelled. */
 export const usePrompt = () => useFeedback().prompt
 

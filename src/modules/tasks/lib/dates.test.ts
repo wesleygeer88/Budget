@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { findDue, formatDue, nextDue, parseDue, describeRecurrence } from './dates'
-import { listLines, parseQuickAdd } from './quickAdd'
+import { listLines, parseQuickAdd, shortName } from './quickAdd'
 
 const T = '2026-12-09' // a Wednesday
 
@@ -258,6 +258,18 @@ describe('a pasted list', () => {
   it('drops blank lines, bullets, numbers and boxes', () => {
     expect(listLines('Milk\r\n\n- Eggs\n* Apples p2\n• Pears\n1. Bread\n2) Butter\n[ ] Jam\n- [x] Tea\n☐ Rice')).toEqual(['Milk', 'Eggs', 'Apples p2', 'Pears', 'Bread', 'Butter', 'Jam', 'Tea', 'Rice'])
     expect(listLines('2 lb of flour')).toEqual(['2 lb of flour'])
+  })
+})
+
+describe('a very long name', () => {
+  it('becomes the beginning, and all of it goes in the description', () => {
+    expect(shortName('Call the plumber')).toEqual({ content: 'Call the plumber', rest: '' })
+    const email = 'Dear neighbors, '.repeat(40).trim()
+    const { content, rest } = shortName(email)
+    expect(rest).toBe(email)
+    expect(content).toMatch(/^Dear neighbors, .*[a-z,]…$/)
+    expect(content.length).toBeLessThanOrEqual(121)
+    expect(shortName('x'.repeat(600)).content).toBe(`${'x'.repeat(120)}…`)
   })
 })
 

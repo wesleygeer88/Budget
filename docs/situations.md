@@ -1,7 +1,7 @@
 # Real-life situations
 
 Things W and Allie would really do in the app, each one an automatic browser check with made-up data (`e2e/situations/`).
-**265 situations: 265 work now. 186 of them were tried on the app as it was, and 94 of those worked.**
+**322 situations: 320 work now. 240 of them were tried on the app as it was, and 133 of those worked.**
 
 "First time" is how it went on the app as it was when the situation was written ("new" came with the change that made it
 work). "Not yet" is a bug to fix or a feature to build (`e2e/situations/not-yet.ts`); everything marked "works" is checked again on
@@ -80,6 +80,20 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | B66 | What did Ann spend this month? | computer and phone | works | works |
 | B67 | Two days later it turns out to be the wrong account: the import is still there to take back | computer and phone | new | works |
 | B68 | Three receipts in a row on the phone: the message about the last one is never in the way | phone | new | works |
+| B69 | The Costco split was off by ten dollars: put it right in one window | computer and phone | failed | not yet |
+| B70 | It was not two things after all: make a split purchase one again | computer and phone | failed | not yet |
+| B71 | Vacation is over full: see by how much, and move that to General | computer and phone | works | works |
+| B72 | Both pick a category for the same purchase at the same moment: both end up seeing the same one | computer | works | works |
+| B73 | Ann removes Fuel in Setup while Will is adding gas to it: the purchase is kept | computer and phone | works | works |
+| B74 | A whole year from the card in one file: 700 lines | computer | works | works |
+| B75 | The bank gives an Excel file instead of a CSV | computer | works | works |
+| B76 | A file that is not a bank download at all: it says so | computer and phone | works | works |
+| B77 | Bought before the budget began: it is kept, and the app says it does not count | computer and phone | works | works |
+| B78 | Month end: an account below zero, and 12,345.67 with a comma | computer and phone | works | works |
+| B79 | A name with quotes, a comma and an emoji comes out of the download the way it went in | computer | failed | works |
+| B80 | Hands on the keyboard: amount, Tab, name, Enter, and the purchase is in | computer | works | works |
+| B81 | Ann puts back an old backup while Will has Month open: Will sees the old numbers | computer | works | works |
+| B82 | Took Will out of the names in Setup by mistake: what he bought still says so | computer | works | works |
 
 ## Tasks
 
@@ -174,6 +188,26 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | T87 | Fix a typo in "Monday newsletter": the word and the date stay as they are | computer and phone | new | works |
 | T88 | Straight from the list, make a task a sub-task of the one above it, and undo that | computer | new | works |
 | T89 | Without the mouse: "#g", arrow down, Enter picks Groceries, Enter again adds the task | computer | new | works |
+| T90 | Rent on the 31st: a month without one gets its last day, and the 31st comes back after that | computer | works | works |
+| T91 | The painting moves to another project, and its steps move along | computer and phone | works | works |
+| T92 | In Upcoming, drag the dentist from tomorrow to the day after | computer | works | works |
+| T93 | A typo in a comment: fix it, delete another one by mistake, and Undo | computer and phone | works | works |
+| T94 | What did the plumber say? Open a finished task and read its notes and comments | computer and phone | failed | works |
+| T95 | Pasted 120 lines and wanted only one: Undo takes all of them back | computer | failed | works |
+| T96 | A whole email pasted into the name of a task: nothing of it is lost | computer | failed | works |
+| T97 | Will checks off the whole job while Ann adds a step to it: her step is not lost | computer and phone | failed | works |
+| T98 | Typed only "tomorrow" and pressed Enter: it asks for a name instead of making an empty task | computer and phone | works | works |
+| T99 | Every weekday: check it off on Friday and it is Monday | computer | works | works |
+| T100 | Swipe a task to the right to check it off, and to the left to pick its date | phone | failed | works |
+| T101 | Ann finishes the task Will has open | computer and phone | works | works |
+| T102 | "@Errand" with a capital is the same label as "@errand" | computer and phone | works | works |
+| T103 | Emptied the name of a project by accident: it keeps its old name | computer and phone | works | works |
+| T104 | In two stores with one list: both check off, and everything is gone on both phones | computer and phone | works | works |
+| T105 | No signal: add a task, fix its name, add a step and check that off; all of it is there afterwards | computer and phone | works | works |
+| T106 | A sub-task that is due today shows in Today, with what it belongs to | computer and phone | failed | works |
+| T107 | Added from Today without a date: a message says it went to the Inbox, and opens it | computer and phone | new | works |
+| T108 | Pressed next to Quick add by accident: what was typed is still there | computer and phone | new | works |
+| T109 | The cake is not ordered after all: open that finished step again, and the party is back too | computer and phone | new | works |
 
 ## Routines
 
@@ -223,6 +257,14 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | R42 | Did the bedtime routine last night and forgot the app: mark yesterday as done, and the streak stays | computer and phone | new | works |
 | R43 | Locking up takes one of us: Ann did it, so it is done for Will too | computer and phone | new | works |
 | R44 | Only the stretching today: that is not the whole morning done | computer and phone | new | works |
+| R45 | Fed the baby twice today: the streak counts the day once, Stats shows both | computer and phone | works | works |
+| R46 | The signal drops in the middle of a routine: it goes on, and the run is saved afterwards | computer and phone | works | works |
+| R47 | How long a step takes, the way people write it: 1h 30m, 90s, 2:15, and nonsense | computer and phone | works | works |
+| R48 | Ann deletes the routine Will is in the middle of | computer and phone | works | works |
+| R49 | Both of us change the same routine at once: her new step and his new name are both kept | computer and phone | works | works |
+| R50 | From now on only on weekdays: the days done before still count | computer | works | works |
+| R51 | A step got a better name: how long it takes on average is still known | computer and phone | works | works |
+| R52 | On the phone, Back while a routine plays goes back, and the routine keeps running | phone | works | works |
 
 ## House
 
@@ -263,6 +305,14 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | H33 | The electrician retired: delete the contact, and the old repair still says who did it | computer and phone | failed | works |
 | H34 | What is in the attic? One tap shows it, also what is in the bins up there | computer and phone | works | works |
 | H35 | Threw out the broken bin: what was in it is still on the list, in the same place | computer and phone | works | works |
+| H36 | Adding the kitchen a second time: it says there already is one | computer and phone | failed | works |
+| H37 | Tap Garage and add three things in a row: all of them are in the garage | computer and phone | works | works |
+| H38 | "Where are the batteries?" finds the AA battery box, and "shelves" the shelf | computer and phone | failed | works |
+| H39 | Typed "cafe" without the accent: it still finds the café table | computer and phone | failed | works |
+| H40 | Deleted a category nobody needs: the things in it stay | computer and phone | works | works |
+| H41 | A schedule it cannot read, "when it breaks": it says so and nothing typed is lost | computer and phone | works | works |
+| H42 | From the dishwasher to what was repaired on it | computer and phone | failed | works |
+| H43 | Paint notes with several lines stay on several lines | computer and phone | works | works |
 
 ## The whole app
 
@@ -297,3 +347,10 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | A27 | A phone on its side, a tablet, and the page at twice its size: nothing is cut off | computer | works | works |
 | A28 | Both rename the same task at once: one of them wins, and both see that one | computer and phone | works | works |
 | A29 | Print the packing list: only the list comes out, not the buttons around it | computer | failed | works |
+| A30 | Deep in a project or a routine on the phone, the tabs still show where that is | phone | failed | works |
+| A31 | No signal in the store, then closed the app: it is all saved the next time it opens | computer and phone | works | works |
+| A32 | Ten years from now: 15,000 purchases, 8,000 finished tasks and 5,000 routines played, and every page still opens fast | computer | works | works |
+| A33 | A double tap on Add or Save never adds it twice, and never presses what is underneath | phone | failed | works |
+| A34 | Deleted a task, went to Budget, and only then saw it was the wrong one: Undo is still there | computer and phone | works | works |
+| A35 | Escape closes the menu first, then the window, and never the page | computer | works | works |
+| A36 | From Help straight back to where I was | computer and phone | works | works |

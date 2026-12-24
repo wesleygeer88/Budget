@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { DateInput } from '../../../core/DateInput'
+import { plain } from '../../../core/find'
+import { pressedAway } from '../../../core/secondTap'
 import { describeRecurrence, formatDate, formatDue, parseDue, addDays, weekday, type Due } from '../lib/dates'
 import { colorHex, type Priority, type Task } from '../lib/model'
 import { useTasks } from '../lib/store'
@@ -19,17 +21,6 @@ export function Dot({ color }: { color: string }) {
   return <span className="dot" style={{ background: colorHex(color) }} aria-hidden />
 }
 
-/** The last time a task was checked off, and where. */
-let lastCheck = { at: -Infinity, x: 0, y: 0 }
-/** Its row goes away and the next one takes its place, so the second half of a double tap would check that one off too. */
-function halfOfDoubleTap(e: MouseEvent) {
-  const { at, x, y } = lastCheck
-  // Pressed with the keyboard, it isn't anywhere.
-  if (e.detail && e.timeStamp - at < 300 && Math.hypot(e.clientX - x, e.clientY - y) < 32) return true
-  lastCheck = { at: e.timeStamp, x: e.clientX, y: e.clientY }
-  return false
-}
-
 /** The round check box. Shift + click checks a repeating task off forever. */
 export function CheckCircle({ task, onToggle }: { task: Task; onToggle: (forever: boolean) => void }) {
   return (
@@ -40,7 +31,9 @@ export function CheckCircle({ task, onToggle }: { task: Task; onToggle: (forever
       title={task.completed_at ? 'Mark not done' : 'Complete'}
       onClick={(e) => {
         e.stopPropagation()
-        if (!halfOfDoubleTap(e.nativeEvent)) onToggle(e.shiftKey && !!task.recurrence)
+        onToggle(e.shiftKey && !!task.recurrence)
+        // Its row goes away and the next one takes its place.
+        pressedAway()
       }}
     >
       <svg viewBox="0 0 16 16" aria-hidden>
@@ -243,7 +236,7 @@ export function PriorityPanel({ value, onChange, close }: { value: Priority | nu
 export function LabelPanel({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
   const { data, addLabel } = useTasks()
   const [q, setQ] = useState('')
-  const shown = data.labels.filter((l) => l.name.toLowerCase().includes(q.toLowerCase()))
+  const shown = data.labels.filter((l) => plain(l.name).includes(plain(q)))
   const exact = data.labels.some((l) => l.name.toLowerCase() === q.trim().toLowerCase())
   return (
     <div className="menu">
