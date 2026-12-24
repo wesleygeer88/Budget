@@ -1,9 +1,10 @@
 import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Popover } from '../../../core/Popover'
 import { useSortable } from '../../../core/useSortable'
+import { bySort } from '../lib/arrange'
 import type { Task } from '../lib/model'
-import { bySort, descendants, useTasks } from '../lib/store'
-import { CheckCircle, DueChip, DuePanel, Dot, Flag, Initials, CalendarIcon } from './bits'
+import { descendants, useTasks } from '../lib/store'
+import { CheckCircle, DeadlineChip, DueChip, DuePanel, Dot, Flag, Initials, CalendarIcon } from './bits'
 import { draggingId, setDragging, useDropTarget, type DropTarget } from '../../../core/drag'
 import { Rich } from './Rich'
 import { TaskMenu } from './TaskMenu'
@@ -72,7 +73,7 @@ export function TaskRow({
       className={`task-row ${task.completed_at ? 'completed' : ''} ${mark ? `drop-${mark}` : ''} ${picked ? 'picked' : ''}`}
       data-task={task.id}
       tabIndex={-1}
-      style={{ paddingLeft: depth * 28 }}
+      style={{ ['--depth' as string]: depth }}
       {...props}
       onClick={onClick}
       role="listitem"
@@ -110,6 +111,7 @@ export function TaskRow({
             </span>
           )}
           <DueChip task={task} />
+          <DeadlineChip task={task} />
           {comments > 0 && (
             <span className="meta-item" title="Comments">
               💬 {comments}
@@ -162,37 +164,42 @@ export function TaskRow({
   )
 }
 
-/** Tasks under a parent (or top-level in a project/section), with their sub-tasks nested. */
+/** Tasks in the order you put them (or in the order of `compare`), with their sub-tasks nested under them. */
 export function TaskTree({
   tasks,
   depth = 0,
-  showProject,
-  reorderable = true,
+  compare = null,
+  done,
+  reorderable = !compare,
 }: {
   tasks: Task[]
   depth?: number
-  showProject?: boolean
+  compare?: ((a: Task, b: Task) => number) | null
+  /** Also show sub-tasks that are done. */
+  done?: boolean
   reorderable?: boolean
 }) {
   const { data } = useTasks()
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
-  const sorted = [...tasks].sort(bySort)
+  const sorted = [...tasks].sort((a, b) => +!!a.completed_at - +!!b.completed_at || (compare ?? bySort)(a, b))
+  const siblings = sorted.filter((t) => !t.completed_at)
   return (
     <>
       {sorted.map((t) => {
         const kids = data.tasks.filter((c) => c.parent_id === t.id)
         const open = kids.filter((c) => !c.completed_at)
+        const shown = done ? kids : open
         const isCollapsed = collapsed.has(t.id)
         return (
           <div key={t.id} className="tree-node">
             <TaskRow
               task={t}
               depth={depth}
-              showProject={showProject}
-              reorder={reorderable ? sorted : undefined}
+              reorder={reorderable ? siblings : undefined}
+              draggable
               collapsed={isCollapsed}
               onToggleCollapse={
-                open.length
+                shown.length
                   ? () =>
                       setCollapsed((s) => {
                         const n = new Set(s)
@@ -204,7 +211,7 @@ export function TaskTree({
               }
               childStats={kids.length ? { open: open.length, total: kids.length } : undefined}
             />
-            {!isCollapsed && open.length > 0 && <TaskTree tasks={open} depth={depth + 1} showProject={false} reorderable={reorderable} />}
+            {!isCollapsed && shown.length > 0 && <TaskTree tasks={shown} depth={depth + 1} compare={compare} done={done} reorderable={reorderable} />}
           </div>
         )
       })}
@@ -212,13 +219,39 @@ export function TaskTree({
   )
 }
 
+/** Tasks one after another, each with its project. */
+export function FlatList({ tasks, showProject = true, reorder }: { tasks: Task[]; showProject?: boolean; reorder?: boolean }) {
+  const { data } = useTasks()
+  const siblings = tasks.filter((t) => !t.completed_at)
+  return (
+    <div role="list">
+      {tasks.map((t) => {
+        const kids = data.tasks.filter((c) => c.parent_id === t.id)
+        return (
+          <TaskRow
+            key={t.id}
+            task={t}
+            showProject={showProject}
+            draggable
+            reorder={reorder ? siblings : undefined}
+            childStats={kids.length ? { open: kids.filter((k) => !k.completed_at).length, total: kids.length } : undefined}
+          />
+        )
+      })}
+    </div>
+  )
+}
+
 /** A drop area that moves a dragged task to the end of a section/project. */
 export function DropZone({
   className,
+  label,
   children,
   onDropTask,
 }: {
   className?: string
+  /** What this part of the page is called. */
+  label?: string
   children: ReactNode
   onDropTask: (id: string) => void
 }) {
@@ -241,6 +274,8 @@ export function DropZone({
   return (
     <div
       ref={ref}
+      role={label ? 'region' : undefined}
+      aria-label={label}
       className={`${className ?? ''} ${over ? 'drop-into' : ''}`}
       onDragOver={(e) => {
         // A row under the pointer goes first; this is for the space around the rows.

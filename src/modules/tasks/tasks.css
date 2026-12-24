@@ -65,12 +65,36 @@ button.icon-btn.on { background: var(--chip); color: var(--accent); }
 }
 .section-head h2 { font-size: 14px; font-weight: 700; margin: 0; }
 .section-head .pop-wrap, .section-head .push, .plain-list .push { margin-left: auto; }
-.task-group.day .section-head h2 { font-weight: 600; }
 .sub-h { font-size: 16px; margin: 28px 0 4px; }
+
+/* ---------- the Display panel, and a page as a board: a column for each section, day or group ---------- */
+.display { display: flex; flex-direction: column; gap: 10px; width: 220px; }
+.display .seg button { font-size: 14px; padding: 5px 8px; }
+.display .menu-check { padding: 2px 0; }
+.tasks-page.wide { max-width: none; }
+.board {
+  display: flex; align-items: flex-start; gap: 14px; overflow-x: auto; margin: 0 -32px; padding: 0 32px 16px; scroll-padding: 0 32px;
+  min-height: 50vh;
+}
+.board .column { flex: 0 0 280px; min-width: 0; margin: 0; padding: 0 8px 8px; border-radius: 10px; background: color-mix(in srgb, var(--chip) 45%, transparent); }
+.board .column.after { background: none; }
+.board .section-head { border-bottom: none; padding: 10px 4px 6px; }
+.board .task-row { padding: 9px 8px; margin-bottom: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.board .task-row:hover { background: color-mix(in srgb, var(--fg) 3%, var(--surface)); }
+.board .task-row.picked { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.board .collapse-slot { display: none; }
+.board .task-actions { position: absolute; right: 4px; top: 4px; min-width: 0; border-radius: 6px; background: var(--surface); }
+.board .add-line { padding-left: 4px; }
+.board .section-form { flex-wrap: wrap; }
+@media (max-width: 899px) {
+  .board { margin: 0 -16px; padding: 0 16px 16px; scroll-padding: 0 16px; scroll-snap-type: x mandatory; }
+  .board .column { flex-basis: min(82vw, 320px); scroll-snap-align: start; }
+  .board .task-actions { position: static; }
+}
 
 /* ---------- task row ---------- */
 .task-row {
-  position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 9px 4px 9px 0;
+  position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 9px 4px 9px calc(var(--depth, 0) * 28px);
   border-bottom: 1px solid var(--border); cursor: pointer; font-size: 14px;
 }
 .task-row:hover { background: var(--hover); }
@@ -84,7 +108,7 @@ button.collapse {
   transition: transform 0.12s;
 }
 button.collapse.closed { transform: rotate(-90deg); }
-.section-head button.collapse { margin-left: -4px; }
+.section-head button.collapse { margin-left: -2px; }
 
 .check {
   flex: none; width: 18px; height: 18px; border-radius: 50%; padding: 0; margin-top: 1px;

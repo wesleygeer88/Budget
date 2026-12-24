@@ -16,6 +16,20 @@ export const whatsNew: Change[] = [
   {
     date: '2026-12-24',
     section: 'Tasks',
+    title: 'Boards, grouping and sorting',
+    text: 'Display, at the top right of every list, turns it into a board with columns (a day per column in Upcoming), groups it by priority, person and more, or sorts it. Each of you has your own view of each list.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Tasks',
+    title: 'Deadlines',
+    text: 'A task can have a deadline next to its date: plan the taxes for March 20 and have them due April 15. Type {apr 15} when adding it, or set Deadline in the open task. On its deadline a task always shows in Today.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Tasks',
     title: 'Filters: save a list of your own',
     text: 'Under Filters & labels (it was called Labels), Add filter saves a list like “(overdue | today) & p1” or “#Home & !@waiting”. It tells you how many tasks that shows while you type. Help lists everything a filter can say.',
     by: 'Wesley Geer',

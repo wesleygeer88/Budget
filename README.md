@@ -23,6 +23,8 @@ A shared to-do list for both of us, separate from the budget.
 - **Quick add** (press **Q** anywhere, or "Add task"): one line holds everything, e.g. `Pay water bill tomorrow 5pm #Home /Bills @errand p1 +Allie`.
 - **Dates in plain words**: `today`, `fri`, `next week`, `in 3 days`, `dec 25`, `5pm`, `in 2 hours`; repeating: `every day`, `every mon, fri`, `every other month on the 15th`, `every 2nd sat`, `every last workday`, `every day until june 1`, `every! 3 days` (counts from when it's done). When completed, a repeating task moves to its next date after today and its sub-tasks open up again.
 - Paste several lines to add several tasks at once. **Select tasks** (or Ctrl/⌘ and Shift + click) changes several at once; **Reschedule** moves everything overdue. Lists work from the keyboard (`lib/useListKeys.ts`; the keys are in Help).
+- **Display** (per person and per list, table `task_views`): list or board, grouping, sorting, completed tasks. Every list is a `TaskPage` made of parts; `lib/arrange.ts` groups and sorts (unit tested).
+- **Deadline** next to the date (`{apr 15}` when adding); it moves along when a repeating task does, and brings the task into Today on its day.
 - **Comments** on a task, by either of us. **Duplicate** copies a task with its sub-tasks, **Complete forever** ends one that repeats.
 - Completing and deleting show an **Undo**; deleted things stay in **Recently deleted** for 30 days. Drag tasks to reorder, between sections, or onto another day in Upcoming (press and hold on a phone).
 - Date logic lives in `src/modules/tasks/lib/dates.ts` (unit tested); the API is `worker/tasks.ts`.

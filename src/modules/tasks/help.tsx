@@ -83,6 +83,30 @@ export const tasksHelp: HelpTopic[] = [
     ),
   },
   {
+    id: 'display',
+    title: 'Board, grouping and sorting',
+    words: 'display view kanban columns cards layout order group sort completed',
+    body: (
+      <>
+        <p>
+          <strong>Display</strong>, the button with two sliders at the top right of a list, changes how you see it: as a <strong>List</strong> or a <strong>Board</strong> with a column for each section (or day, in Upcoming), grouped by date, priority, label, person or project, and sorted by name, date and more. In a project, a label or a filter it can also show what's completed in the last 30 days.
+        </p>
+        <p>The app remembers it for each list, and only for you: the other person keeps their own view. Back to normal puts it back.</p>
+        <p>On a board, drag a card to another column to move it there. On a phone, swipe between the columns, and press and hold a card to drag it.</p>
+      </>
+    ),
+  },
+  {
+    id: 'deadline',
+    title: 'A date and a deadline',
+    words: 'due by must finish taxes last day',
+    body: (
+      <p>
+        The date is when you plan to do something; the <strong>Deadline</strong> is the last day it can be done. Set it in the open task, or type it between {'{ }'} when adding one: <code>File taxes mar 20 {'{apr 15}'}</code>. The list shows it as “by Apr 15”. On the day of the deadline the task is in Today, even when you planned it for later. When a repeating task moves on, its deadline moves with it.
+      </p>
+    ),
+  },
+  {
     id: 'comments',
     title: 'Comments on a task',
     words: 'note discuss message each other allie',
@@ -187,7 +211,7 @@ export const tasksHelp: HelpTopic[] = [
           Drag tasks to put them in order or into another section, and on a computer onto a project, Inbox or Today in the sidebar. Projects can be dragged into another order too. On a phone, press and hold until it lifts, then move it.
         </p>
         <p>
-          <strong>Duplicate</strong> copies a project with its sections and open tasks, handy when you do the same trip or party again.
+          <strong>Duplicate</strong> copies a project with its sections and open tasks, handy when you do the same trip or party again. A section's own ⋯ button renames it, moves it up or down, or deletes it, and its arrow folds it away.
         </p>
       </>
     ),
@@ -228,6 +252,7 @@ export const tasksHelp: HelpTopic[] = [
                 ['overdue, no date', 'A comma makes two lists on one page'],
                 ['today, tomorrow, jan 5, next 7 days', 'Dates'],
                 ['date before: jan 5, date after: +2 weeks', 'Before or after a day'],
+                ['deadline: friday, deadline before: +7 days', 'By deadline (also no deadline)'],
                 ['no date, no time, recurring, subtask', 'Kinds of tasks'],
                 ['p1, p2, p3, no priority', 'Priority'],
                 ['#Home, ##Home, #Inbox', 'A project; ## also takes the ones inside it'],

@@ -1,16 +1,17 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { useConfirm } from '../../../core/feedback'
+import { byDue } from '../lib/arrange'
 import { projectTree } from '../lib/projects'
 import { holds } from '../lib/filter'
 import { useTasks } from '../lib/store'
 import { Dot } from '../components/bits'
 import { SelectButton } from '../components/SelectBar'
-import { EmptyState } from '../components/TaskList'
-import { FilterView, FlatList } from './DateViews'
+import { EmptyState, FlatList } from '../components/TaskList'
+import { FilterView } from './DateViews'
 
 export function AssignedView() {
   const { data } = useTasks()
-  return <FilterView title="Assigned to me" filter={(t) => !!data.me && t.assignee === data.me} empty="Nothing assigned to you" defaults={{ assignee: data.me }} />
+  return <FilterView view="assigned" title="Assigned to me" filter={(t) => !!data.me && t.assignee === data.me} empty="Nothing assigned to you" defaults={{ assignee: data.me }} />
 }
 
 /** Everything with these words: tasks (name, description, comments), projects, filters and labels, then what's done. */
@@ -45,7 +46,7 @@ export function SearchView() {
         </p>
       )}
       <section className="task-group">
-        <FlatList tasks={found} />
+        <FlatList tasks={found.sort(byDue)} />
       </section>
       {!found.length && !places.length && <EmptyState title={q ? 'No open tasks match' : 'Type in the search box'} />}
       {done.length > 0 && (

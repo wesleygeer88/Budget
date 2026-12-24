@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useSortable } from '../../../core/useSortable'
+import { bySort, isNow } from '../lib/arrange'
 import { formatDue } from '../lib/dates'
 import { parseFilter } from '../lib/filter'
 import type { Project } from '../lib/model'
 import { withInner } from '../lib/projects'
-import { bySort, nextPosition, useTasks } from '../lib/store'
+import { nextPosition, useTasks } from '../lib/store'
+import { useAllFolded } from '../lib/useFolded'
 import { Dot } from './bits'
 
 /** Tasks' part of the sidebar: the views, favorites, then projects. A task can be dropped on Inbox, Today or a project. */
@@ -14,7 +16,7 @@ export function TasksSidebar() {
   const navigate = useNavigate()
   const [q, setQ] = useState('')
   if (status === 'offline') return null
-  const todayCount = open.filter((t) => t.due_date && t.due_date <= today).length
+  const todayCount = open.filter((t) => isNow(t, today)).length
   const overdue = open.some((t) => t.due_date && t.due_date < today)
   const archived = data.projects.length > projects.length
   return (
@@ -104,20 +106,12 @@ export function Favorites({ className, head }: { className?: string; head: React
   )
 }
 
-const CLOSED = 'life-app.tasks.closed-projects'
-
 /** All projects, each with the ones inside it. Drag to put them in order. Used in the sidebar and on Browse. */
 export function Projects({ className }: { className?: string }) {
   const { projects } = useTasks()
-  /** Which ones hide the projects inside them, remembered on this device. */
-  const [closed, setClosed] = useState<string[]>(() => JSON.parse(localStorage.getItem(CLOSED) ?? '[]') as string[])
-  const toggle = (id: string) => {
-    const next = closed.includes(id) ? closed.filter((x) => x !== id) : [...closed, id]
-    setClosed(next)
-    localStorage.setItem(CLOSED, JSON.stringify(next))
-  }
+  const { folded, fold } = useAllFolded()
   const all = projects.map((p) => p.project)
-  const hidden = new Set(closed.flatMap((id) => [...withInner(all, id)].filter((x) => x !== id)))
+  const hidden = new Set(all.filter((p) => folded(p.id)).flatMap((p) => [...withInner(all, p.id)].filter((x) => x !== p.id)))
   return (
     <nav aria-label="Projects">
       {projects
@@ -129,7 +123,7 @@ export function Projects({ className }: { className?: string }) {
             depth={depth}
             className={className}
             siblings={all.filter((p) => p.parent_id === project.parent_id)}
-            toggle={all.some((p) => p.parent_id === project.id) ? { closed: closed.includes(project.id), run: () => toggle(project.id) } : undefined}
+            toggle={all.some((p) => p.parent_id === project.id) ? { closed: folded(project.id), run: () => fold(project.id) } : undefined}
           />
         ))}
     </nav>

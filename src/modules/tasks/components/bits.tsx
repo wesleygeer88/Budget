@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { describeRecurrence, formatDue, parseDue, addDays, weekday, type Due } from '../lib/dates'
+import { describeRecurrence, formatDate, formatDue, parseDue, addDays, weekday, type Due } from '../lib/dates'
 import { colorHex, type Priority, type Task } from '../lib/model'
 import { useTasks } from '../lib/store'
 
@@ -51,6 +51,26 @@ export function DueChip({ task }: { task: Pick<Task, 'due_date' | 'due_time' | '
   )
 }
 
+/** The day it has to be done by, red once that's today or past. */
+export function DeadlineChip({ task }: { task: Pick<Task, 'deadline' | 'completed_at'> }) {
+  const { today } = useTasks()
+  if (!task.deadline) return null
+  return (
+    <span className={`due ${task.deadline <= today && !task.completed_at ? 'due-overdue' : ''}`} title="Deadline">
+      <DeadlineIcon /> by {formatDate(task.deadline, today).replace(/^(?:Today|Tomorrow|Yesterday)$/, (w) => w.toLowerCase())}
+    </span>
+  )
+}
+
+export function DeadlineIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden>
+      <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <circle cx="8" cy="8" r="2.2" fill="currentColor" />
+    </svg>
+  )
+}
+
 export function CalendarIcon() {
   return (
     <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden>
@@ -84,11 +104,15 @@ export const dueFrom = (d: Due): DueValue => ({
 export const moveTo = (v: DueValue): Partial<Task> =>
   v.due_date ? { due_date: v.due_date, ...(v.due_time ? { due_time: v.due_time } : {}), ...(v.recurrence ? { recurrence: v.recurrence, due_string: v.due_string } : {}) } : NO_DUE
 
-/** Pick a date: type it ("every other fri at 9"), or use the shortcuts and calendar. `several`: for more than one task. */
-export function DuePanel({ value, onChange, close, several }: { value: DueValue; onChange: (v: DueValue) => void; close: () => void; several?: boolean }) {
+/**
+ * Pick a date: type it ("every other fri at 9"), or use the shortcuts and calendar. `several`: for more than one task.
+ * `dayOnly`: just a day, without a time or repeating (a deadline).
+ */
+export function DuePanel({ value, onChange, close, several, dayOnly }: { value: DueValue; onChange: (v: DueValue) => void; close: () => void; several?: boolean; dayOnly?: boolean }) {
   const { today } = useTasks()
   const [text, setText] = useState(value.due_string ?? '')
-  const parsed = text.trim() ? parseDue(text, today) : null
+  const typed = text.trim() ? parseDue(text, today) : null
+  const parsed = dayOnly && (typed?.recurrence || typed?.time) ? null : typed
   const set = ({ due_date, due_time, due_string, recurrence }: DueValue) => {
     onChange({ due_date, due_time, due_string, recurrence })
     close()
@@ -109,7 +133,7 @@ export function DuePanel({ value, onChange, close, several }: { value: DueValue;
     <div className="due-panel">
       <input
         autoFocus
-        placeholder="Type a date, e.g. fri 5pm, every mon"
+        placeholder={dayOnly ? 'Type a day, e.g. apr 15' : 'Type a date, e.g. fri 5pm, every mon'}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
@@ -141,7 +165,7 @@ export function DuePanel({ value, onChange, close, several }: { value: DueValue;
         ))}
         {(value.due_date || several) && (
           <button type="button" onClick={() => set(NO_DUE)}>
-            <span>No date</span>
+            <span>{dayOnly ? 'No deadline' : 'No date'}</span>
           </button>
         )}
       </div>
@@ -152,7 +176,7 @@ export function DuePanel({ value, onChange, close, several }: { value: DueValue;
           value={value.due_date ?? ''}
           onChange={(e) => e.target.value && change({ due_date: e.target.value })}
         />
-        {!several && (
+        {!several && !dayOnly && (
           <input
             type="time"
             aria-label="Time"

@@ -1,7 +1,7 @@
 # Real-life situations
 
 Things W and Allie would really do in the app, each one an automatic browser check with made-up data (`e2e/situations/`).
-**154 situations: 149 work now. 128 of them were tried on the app as it was, and 63 of those worked.**
+**162 situations: 157 work now. 128 of them were tried on the app as it was, and 63 of those worked.**
 
 "First time" is how it went on the app as it was when the situation was written ("new" came with the change that made it
 work). "Not yet" is a bug to fix or a feature to build (`e2e/situations/not-yet.ts`); everything marked "works" is checked again on
@@ -107,6 +107,14 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | T49 | A filter with a mistake in it says what's wrong before it can be saved | computer and phone | new | works |
 | T50 | Drag projects into another order in the sidebar | computer | new | works |
 | T51 | Search finds words in a comment, and tasks already done | computer and phone | new | works |
+| T52 | See a project as a board, and drag a task to the next column | computer | new | works |
+| T53 | On the phone, swipe through the columns of a board without the page sliding away | phone | new | works |
+| T54 | Group Today by person to see who does what; Ann keeps her own view | computer and phone | new | works |
+| T55 | Sort a long list by name for a moment, then go back to the order it was in | computer and phone | new | works |
+| T56 | Plan the taxes for March 20 with a deadline of April 15 | computer and phone | new | works |
+| T57 | Planned for next week, but the deadline is today: it shows in Today | computer and phone | new | works |
+| T58 | See what's already done in a project, below what's left | computer and phone | new | works |
+| T59 | Put the sections of a project in another order, and fold one away for good | computer and phone | new | works |
 
 ## Routines
 

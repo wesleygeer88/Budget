@@ -286,7 +286,7 @@ situation('T21', "This week the trash goes out a day later: move just this one, 
 
 situation('T22', 'Planning the week: add a task to a day in Upcoming', 'both', async ({ page, app }) => {
   await open(page, 'upcoming', 'Upcoming')
-  const third = page.locator('.task-group.day').nth(2)
+  const third = page.getByRole('region', { name: weekdayName(day(2)) }).first()
   await third.getByRole('button', { name: 'Add task' }).click()
   await third.getByLabel('Task name').fill('Pick up suit')
   await page.keyboard.press('Enter')
@@ -724,4 +724,134 @@ situation('T51', 'Search finds words in a comment, and tasks already done', 'bot
   await expect(row(page, 'Fix dishwasher')).toBeVisible()
   await expect(row(page, 'Order part 77-B')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Completed' })).toBeVisible()
+})
+
+/** Change one thing under Display. */
+async function display(page: Page, change: (panel: Locator) => Promise<unknown>) {
+  await page.getByRole('button', { name: 'Display' }).click()
+  await change(page.locator('.popover'))
+  await page.keyboard.press('Escape')
+}
+const column = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
+
+situation('T52', 'See a project as a board, and drag a task to the next column', 'computer', async ({ page, app }) => {
+  const p = await app.project('Garage')
+  const [todo, doing] = [id('s'), id('s')]
+  await app.send('post', '/tasks/sections', { id: todo, project_id: p.id, name: 'To do', position: 1 })
+  await app.send('post', '/tasks/sections', { id: doing, project_id: p.id, name: 'Doing', position: 2 })
+  await app.task('Sort tools', { project_id: p.id, section_id: todo })
+  await app.task('Hang shelves', { project_id: p.id, section_id: doing })
+  await page.goto(`/tasks/projects/${p.id}`)
+  await display(page, (d) => d.getByRole('button', { name: 'Board' }).click())
+  await drag(page, row(page, 'Sort tools'), row(page, 'Hang shelves'), 0.9)
+  await expect(column(page, 'Doing').getByRole('listitem')).toHaveText([/Hang shelves/, /Sort tools/])
+  await expect(column(page, 'To do').getByRole('listitem')).toHaveCount(0)
+  await page.reload()
+  await expect(column(page, 'Doing').getByRole('listitem')).toHaveText([/Hang shelves/, /Sort tools/])
+  const [a, b] = [(await column(page, 'To do').boundingBox())!, (await column(page, 'Doing').boundingBox())!]
+  expect(b.x, 'columns next to each other').toBeGreaterThan(a.x + a.width - 1)
+})
+
+situation('T53', 'On the phone, swipe through the columns of a board without the page sliding away', 'phone', async ({ page, app }) => {
+  const p = await app.project('Remodel')
+  for (const [i, name] of ['Ideas', 'Ordered', 'Installed'].entries()) {
+    const s = id('s')
+    await app.send('post', '/tasks/sections', { id: s, project_id: p.id, name, position: i })
+    await app.task(`Thing in ${name}`, { project_id: p.id, section_id: s })
+  }
+  await page.goto(`/tasks/projects/${p.id}`)
+  await display(page, (d) => d.getByRole('button', { name: 'Board' }).click())
+  await expect(row(page, 'Thing in Ideas')).toBeInViewport()
+  await expect(row(page, 'Thing in Installed')).not.toBeInViewport()
+  await page.locator('.board').evaluate((el) => el.scrollTo(700, 0))
+  await expect(row(page, 'Thing in Installed')).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the page itself stays put').toBe(true)
+})
+
+situation('T54', 'Group Today by person to see who does what; Ann keeps her own view', 'both', async ({ page, ann, app }) => {
+  await app.people()
+  await app.task('Call the plumber', { due_date: day(), assignee: ANN })
+  await app.task('Mow the lawn', { due_date: day(), assignee: WILL })
+  await app.task('Buy stamps', { due_date: day() })
+  await open(page, 'today', 'Today')
+  await display(page, (d) => d.getByLabel('Group by').selectOption({ label: 'Person' }))
+  await expect(column(page, 'Ann tester').getByRole('listitem')).toHaveText([/Call the plumber/])
+  await expect(column(page, 'Will tester').getByRole('listitem')).toHaveText([/Mow the lawn/])
+  await expect(column(page, 'Nobody').getByRole('listitem')).toHaveText([/Buy stamps/])
+  await open(ann, 'today', 'Today')
+  await expect(row(ann, 'Buy stamps')).toBeVisible()
+  await expect(column(ann, 'Nobody')).toHaveCount(0)
+})
+
+situation('T55', 'Sort a long list by name for a moment, then go back to the order it was in', 'both', async ({ page, app }) => {
+  for (const n of ['Zucchini', 'apples', 'Milk']) await app.task(n)
+  await open(page, 'inbox', 'Inbox')
+  const names = page.locator('.task-content')
+  await expect(names).toHaveText(['Zucchini', 'apples', 'Milk'])
+  await display(page, (d) => d.getByLabel('Sort by').selectOption({ label: 'Name' }))
+  await expect(names).toHaveText(['apples', 'Milk', 'Zucchini'])
+  await display(page, (d) => d.getByLabel(/^Order/).selectOption({ label: 'Last to first' }))
+  await expect(names).toHaveText(['Zucchini', 'Milk', 'apples'])
+  await display(page, (d) => d.getByRole('button', { name: 'Back to normal' }).click())
+  await expect(names).toHaveText(['Zucchini', 'apples', 'Milk'])
+})
+
+situation('T56', 'Plan the taxes for March 20 with a deadline of April 15', 'both', async ({ page, app, isMobile }) => {
+  await open(page, 'inbox', 'Inbox')
+  const box = await openQuickAdd(page, isMobile)
+  await box.getByLabel('Task name').fill('File taxes mar 20 {apr 15}')
+  await expect(box.getByText('Deadline → Apr 15')).toBeVisible()
+  await box.getByRole('button', { name: 'Add task' }).click()
+  await expect(row(page, 'File taxes')).toContainText(/Mar 20.*by Apr 15/)
+  const saved = (await app.tasks()).tasks[0]
+  expect(saved.content).toBe('File taxes')
+  expect(String(saved.due_date).slice(5)).toBe('03-20')
+  expect(String(saved.deadline).slice(5)).toBe('04-15')
+  await row(page, 'File taxes').locator('.task-main').click()
+  await detail(page).getByRole('button', { name: /by Apr 15/ }).click()
+  await detail(page).getByRole('button', { name: 'No deadline' }).click()
+  await expect.poll(async () => (await app.tasks()).tasks[0].deadline).toBeNull()
+})
+
+situation('T57', 'Planned for next week, but the deadline is today: it shows in Today', 'both', async ({ page, app }) => {
+  await app.task('Renew passport', { due_date: day(7), deadline: day() })
+  await app.task('Some other day', { due_date: day(7) })
+  await open(page, 'today', 'Today')
+  await expect(row(page, 'Renew passport')).toContainText('by today')
+  await expect(page.getByRole('listitem')).toHaveCount(1)
+})
+
+situation('T58', "See what's already done in a project, below what's left", 'both', async ({ page, app }) => {
+  const p = await app.project('Party')
+  const done = await app.task('Send invitations', { project_id: p.id })
+  await app.task('Order cake', { project_id: p.id })
+  await app.send('post', `/tasks/items/${done.id}/complete`, { completion_id: id('c') })
+  await page.goto(`/tasks/projects/${p.id}`)
+  await expect(page.locator('.task-content')).toHaveText(['Order cake'])
+  await display(page, (d) => d.getByLabel('Show completed').check())
+  await expect(page.locator('.task-content')).toHaveText(['Order cake', 'Send invitations'])
+  await row(page, 'Send invitations').getByRole('button', { name: 'Mark not done' }).click()
+  await expect(page.locator('.task-content')).toHaveText(['Send invitations', 'Order cake'])
+})
+
+situation('T59', 'Put the sections of a project in another order, and fold one away for good', 'both', async ({ page, app }) => {
+  const p = await app.project('Trip')
+  for (const [i, name] of ['Before', 'Pack', 'After'].entries()) {
+    const s = id('s')
+    await app.send('post', '/tasks/sections', { id: s, project_id: p.id, name, position: i })
+    await app.task(`Task ${name}`, { project_id: p.id, section_id: s })
+  }
+  await page.goto(`/tasks/projects/${p.id}`)
+  const titles = page.locator('.section-head h2')
+  await expect(titles).toHaveText(['Before', 'Pack', 'After'])
+  await column(page, 'After').getByTitle('Section options').click()
+  await page.getByRole('button', { name: 'Move up' }).click()
+  await expect(titles).toHaveText(['Before', 'After', 'Pack'])
+  await page.getByRole('button', { name: 'Hide Before' }).click()
+  await expect(row(page, 'Task Before')).toHaveCount(0)
+  await expect.poll(async () => (await app.tasks()).sections.map((s) => s.name)).toEqual(['Before', 'After', 'Pack'])
+  await page.reload()
+  await expect(titles).toHaveText(['Before', 'After', 'Pack'])
+  await expect(row(page, 'Task Pack')).toBeVisible()
+  await expect(row(page, 'Task Before')).toHaveCount(0)
 })

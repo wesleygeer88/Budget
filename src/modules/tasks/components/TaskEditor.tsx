@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState } from 'react'
 import { Popover } from '../../../core/Popover'
-import { describeRecurrence, formatDue } from '../lib/dates'
+import { describeRecurrence, formatDate, formatDue } from '../lib/dates'
 import type { Priority, Task } from '../lib/model'
 import { listLines, matchByName, parseQuickAdd, type QuickParse } from '../lib/quickAdd'
 import { useTasks } from '../lib/store'
 import {
   AssigneeSelect,
   CalendarIcon,
+  DeadlineIcon,
   DuePanel,
   Flag,
   LabelPanel,
@@ -96,6 +97,7 @@ export function TaskEditor({
       labels: [...new Set([...existingLabelIds, ...labelIds(q.labels)])],
       assignee: u.assignee,
       ...u.due,
+      deadline: q.deadline ?? defaults?.deadline ?? null,
       ...(position === undefined ? {} : { position }),
     })
   }
@@ -182,7 +184,7 @@ export function TaskEditor({
           }
         }}
       />
-      {(q.due || unknownProject) && (
+      {(q.due || q.deadline || unknownProject) && (
         <div className="te-detected">
           {q.due && !due && (
             <span className="detected">
@@ -195,6 +197,11 @@ export function TaskEditor({
                 title="Keep these words in the name">
                 Not a date
               </button>
+            </span>
+          )}
+          {q.deadline && (
+            <span className="detected">
+              <DeadlineIcon /> Deadline → {formatDate(q.deadline, today)}
             </span>
           )}
           {unknownProject && <span className="detected warn">No project named “{q.project}”</span>}

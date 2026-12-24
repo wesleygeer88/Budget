@@ -198,16 +198,17 @@ function term(token: string, data: TasksData, today: string): Node | null {
   // ---- dates ----
   if (/^(?:overdue|over due|od)$/.test(s)) return is((t) => !!t.due_date && t.due_date < today)
   if (/^no (?:due )?date$/.test(s)) return is((t) => !t.due_date)
+  if (s === 'no deadline') return is((t) => !t.deadline)
   if (s === 'no time') return is((t) => !!t.due_date && !t.due_time)
   const next = s.match(/^(?:next )?(\d{1,3}) days?$/) ?? (s === 'next week' ? null : s.match(/^next (\d{1,3}) days?$/))
   if (next) {
     const end = addDays(today, +next[1])
     return is((t) => !!t.due_date && t.due_date >= today && t.due_date < end, { due_date: today })
   }
-  const dated = s.match(/^(?:(created|added)|(?:due|date)(?: date)?)?(?: ?(before|after))? ?: ?(.+)$/)
+  const dated = s.match(/^(?:(created|added|deadline)|(?:due|date)(?: date)?)?(?: ?(before|after))? ?: ?(.+)$/)
   const day = dayOf(dated ? dated[3] : s, today)
   if (!day) return null
-  const of = dated?.[1] ? (t: Task) => todayLocal(new Date(t.created_at)) : (t: Task) => t.due_date
+  const of = dated?.[1] === 'deadline' ? (t: Task) => t.deadline : dated?.[1] ? (t: Task) => todayLocal(new Date(t.created_at)) : (t: Task) => t.due_date
   const how = dated?.[2]
   return is(
     (t) => {

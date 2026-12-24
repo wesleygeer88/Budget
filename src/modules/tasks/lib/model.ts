@@ -49,6 +49,8 @@ export interface Task {
   due_time: string | null
   due_string: string | null
   recurrence: Recurrence | null
+  /** The day it has to be done by; due_date is the day it's planned for. */
+  deadline: string | null
   labels: string[]
   assignee: string | null
   completed_at: string | null
@@ -107,8 +109,23 @@ export interface TasksData {
   completions: Completion[]
   comments: Comment[]
   people: Person[]
+  /** How you like to see each list; see arrange.ts. */
+  views: Record<string, Partial<ViewOptions>>
   /** The last 30 days. */
   deletions: Deletion[]
+}
+
+export type GroupBy = 'none' | 'date' | 'deadline' | 'priority' | 'label' | 'person' | 'project'
+export type SortBy = 'usual' | 'name' | 'date' | 'deadline' | 'priority' | 'person' | 'added'
+/** How a list is shown: the choices under Display. */
+export interface ViewOptions {
+  layout: 'list' | 'board'
+  group: GroupBy
+  sort: SortBy
+  /** Last to first. */
+  desc: boolean
+  /** Also show what's completed (the last 30 days). */
+  done: boolean
 }
 
 export const COLORS: { id: string; name: string; hex: string }[] = [

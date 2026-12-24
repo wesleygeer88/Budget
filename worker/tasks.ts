@@ -42,6 +42,7 @@ const TASK: Spec = {
   due_time: { type: 'time' },
   due_string: { type: 'text' },
   recurrence: { type: 'json' },
+  deadline: { type: 'date' },
   labels: { type: 'json' },
   assignee: { type: 'text' },
 }
@@ -116,6 +117,9 @@ const flags = (row: unknown): Json => {
   return r
 }
 
+/** A deadline keeps its distance to the date when a repeating task moves to another one (?2), and back again on undo. */
+const MOVE_DEADLINE = "deadline = CASE WHEN deadline IS NULL OR due_date IS NULL OR ?2 IS NULL THEN deadline ELSE date(deadline, CAST(julianday(?2) - julianday(due_date) AS INTEGER) || ' days') END"
+
 const commit = (db: D1Database, stmts: D1PreparedStatement[], extra: Json = {}) => commitTo(db, 'tasks_version', stmts, extra)
 
 /** A task and all its sub-tasks, any depth. */
@@ -178,7 +182,7 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
 
   if (path === '' && method === 'GET') {
     await rememberPerson(db, who)
-    const [ver, projects, sections, labels, tasks, completions, people, deletions, comments, filters] = await db.batch([
+    const [ver, projects, sections, labels, tasks, completions, people, deletions, comments, filters, views] = await db.batch([
       db.prepare('SELECT v FROM tasks_version WHERE id = 1'),
       db.prepare('SELECT * FROM task_projects WHERE deletion_id IS NULL ORDER BY position'),
       db.prepare('SELECT * FROM task_sections WHERE deletion_id IS NULL ORDER BY position'),
@@ -194,6 +198,7 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
         )
         .bind(daysAgo(30)),
       db.prepare('SELECT * FROM task_filters ORDER BY position, name'),
+      db.prepare('SELECT view, options FROM task_views WHERE who = ?1').bind(who ?? ''),
     ])
     return json({
       version: (ver.results[0] as { v: number } | undefined)?.v ?? 0,
@@ -207,6 +212,7 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
       people: people.results,
       deletions: deletions.results,
       comments: comments.results,
+      views: Object.fromEntries((views.results as { view: string; options: string }[]).map((v) => [v.view, JSON.parse(v.options)])),
     })
   }
 
@@ -218,6 +224,19 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
     if (body instanceof Response) return body
     if (typeof body.name !== 'string' || !body.name.trim()) return bad('name is required')
     return commit(db, [db.prepare('UPDATE app_people SET name = ?2 WHERE email = ?1').bind(decodeURIComponent(parts[1]), body.name.trim().slice(0, 60))])
+  }
+
+  // How this person likes to see a list. Nothing chosen (null) goes back to normal.
+  if (parts[0] === 'views' && parts.length === 1 && method === 'POST') {
+    const body = await readJson(req)
+    if (body instanceof Response) return body
+    if (typeof body.view !== 'string' || !body.view || body.view.length > 120) return bad('view is required')
+    const options = body.options === null ? null : JSON.stringify(body.options)
+    if (options === undefined || (options && options.length > 1000)) return bad('options are required')
+    const stmt = options
+      ? db.prepare('INSERT INTO task_views (who, view, options) VALUES (?1, ?2, ?3) ON CONFLICT(who, view) DO UPDATE SET options = ?3').bind(who ?? '', body.view, options)
+      : db.prepare('DELETE FROM task_views WHERE who = ?1 AND view = ?2').bind(who ?? '', body.view)
+    return commit(db, [stmt])
   }
 
   const [kind, id, action] = parts
@@ -243,7 +262,7 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
       db
         .prepare(
           `UPDATE tasks SET completed_at = NULL, due_date = COALESCE(?2, due_date), due_time = CASE WHEN ?2 IS NULL THEN due_time ELSE ?3 END,
-           updated_at = ?4, updated_by = ?5 WHERE id = ?1`,
+           updated_at = ?4, updated_by = ?5, ${MOVE_DEADLINE} WHERE id = ?1`,
         )
         .bind(c.task_id, c.prev_due_date ?? null, c.prev_due_time ?? null, now(), who),
       ...closed.map((t) => db.prepare('UPDATE tasks SET completed_at = NULL, updated_at = ?2 WHERE id = ?1').bind(t, now())),
@@ -335,7 +354,7 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
     if (next && typeof next.date === 'string' && DATE.test(next.date)) {
       const time = typeof next.time === 'string' && TIME.test(next.time) ? next.time : null
       stmts.push(
-        db.prepare('UPDATE tasks SET due_date = ?2, due_time = ?3, updated_at = ?4, updated_by = ?5 WHERE id = ?1').bind(id, next.date, time, at, who),
+        db.prepare(`UPDATE tasks SET due_date = ?2, due_time = ?3, updated_at = ?4, updated_by = ?5, ${MOVE_DEADLINE} WHERE id = ?1`).bind(id, next.date, time, at, who),
       )
       const inside = JSON.stringify((await withDescendants(db, id, false)).filter((t) => t !== id))
       const done = await db

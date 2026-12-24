@@ -5,7 +5,7 @@ import { Popover } from '../../../core/Popover'
 import { describeRecurrence, formatDue } from '../lib/dates'
 import type { Task } from '../lib/model'
 import { useTasks } from '../lib/store'
-import { AssigneeSelect, CheckCircle, DuePanel, Flag, LabelPanel, PriorityPanel, ProjectSelect, CalendarIcon, Dot } from './bits'
+import { AssigneeSelect, CheckCircle, DeadlineChip, DuePanel, Flag, LabelPanel, NO_DUE, PriorityPanel, ProjectSelect, CalendarIcon, Dot } from './bits'
 import { Comments } from './Comments'
 import { LinksIn } from './Rich'
 import { TaskTree } from './TaskList'
@@ -174,6 +174,12 @@ function TaskWindow({ task }: { task: Task }) {
                 {(c) => <DuePanel value={task} onChange={(v) => updateTask(task.id, v)} close={c} />}
               </Popover>
               {task.recurrence && <span className="muted small">↻ {task.due_string || describeRecurrence(task.recurrence)}</span>}
+            </div>
+            <div className="field">
+              <span className="field-label">Deadline</span>
+              <Popover className="field-btn" align="right" button={task.deadline ? <DeadlineChip task={task} /> : <span className="muted">No deadline</span>}>
+                {(c) => <DuePanel dayOnly value={{ ...NO_DUE, due_date: task.deadline }} onChange={(v) => updateTask(task.id, { deadline: v.due_date })} close={c} />}
+              </Popover>
             </div>
             <div className="field">
               <span className="field-label">Priority</span>

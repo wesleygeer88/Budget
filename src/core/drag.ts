@@ -46,6 +46,8 @@ export function useTouchDrag(ref: RefObject<HTMLElement | null>, id: string, lab
     let start = { x: 0, y: 0 }
     let ghost: HTMLElement | null = null
     let over: DropTarget | null = null
+    /** What it's in, when that scrolls sideways. */
+    const board = el.closest<HTMLElement>('[data-sideways]')
 
     const find = (x: number, y: number): DropTarget | null => {
       for (let at = document.elementFromPoint(x, y); at; at = at.parentElement) {
@@ -58,6 +60,8 @@ export function useTouchDrag(ref: RefObject<HTMLElement | null>, id: string, lab
       setDragging(id, kind)
       navigator.vibrate?.(15)
       el.classList.add('lifted')
+      // Columns don't snap into place while something is held.
+      if (board) board.style.scrollSnapType = 'none'
       ghost = document.createElement('div')
       ghost.className = 'drag-ghost'
       ghost.textContent = label
@@ -74,6 +78,7 @@ export function useTouchDrag(ref: RefObject<HTMLElement | null>, id: string, lab
       ghost?.remove()
       ghost = null
       el.classList.remove('lifted')
+      if (board) board.style.scrollSnapType = ''
       setDragging(null)
     }
     const onStart = (e: TouchEvent) => {
@@ -93,6 +98,7 @@ export function useTouchDrag(ref: RefObject<HTMLElement | null>, id: string, lab
       place(x, y)
       if (y < 90) window.scrollBy(0, -10)
       else if (y > window.innerHeight - 110) window.scrollBy(0, 10)
+      if (x < 40 || x > window.innerWidth - 40) board?.scrollBy(x < 40 ? -14 : 14, 0)
       const next = find(x, y)
       if (next !== over) over?.leave()
       over = next
