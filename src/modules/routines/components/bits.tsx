@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { DayChips } from '../../../core/DayChips'
 import { COLORS } from '../lib/model'
 import { EMOJI_CHOICES } from '../lib/templates'
-import { DAY_NAMES, EVERY_DAY, WEEKDAYS, WEEKENDS, WEEK_ORDER, hasDay, toggleDay } from '../lib/time'
+import { EVERY_DAY, WEEKDAYS, WEEKENDS } from '../lib/time'
 
 /** Button showing an emoji; opens a small grid to pick another or type one. */
 export function EmojiButton({ value, onChange, size = 'md', label = 'Change icon' }: { value: string; onChange(v: string): void; size?: 'sm' | 'md' | 'lg'; label?: string }) {
@@ -71,14 +72,7 @@ export function DaysPicker({ value, onChange }: { value: number; onChange(v: num
   ]
   return (
     <div className="rt-days">
-      <div className="rt-day-chips">
-        {WEEK_ORDER.map((d) => (
-          <button key={d} type="button" className={hasDay(value, d) ? 'on' : ''} aria-pressed={hasDay(value, d)} onClick={() => onChange(toggleDay(value, d))}>
-            {DAY_NAMES[d][0]}
-            <span className="sr">{DAY_NAMES[d].slice(1)}</span>
-          </button>
-        ))}
-      </div>
+      <DayChips value={value} onChange={onChange} />
       <div className="rt-presets">
         {presets.map(([label, mask]) => (
           <button key={label} type="button" className={`link small ${value === mask ? 'on' : ''}`} onClick={() => onChange(mask)}>

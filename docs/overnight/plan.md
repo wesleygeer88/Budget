@@ -19,7 +19,7 @@ tests, Help, What's new and notes; merge when both checks are green.
 - [x] Budget: Split, Move money, Transactions page, a page per bank, links from History, own order of categories
 - [x] Search over the whole app (Ctrl+K), Android's Back button, shortcuts on the app's icon
 - [x] Routines: days off, steps that start by themselves, sounds, changing it while it plays, earlier reminders, longer stats
-- [ ] Tasks: daily and weekly goals, reminders for tasks with a time
+- [x] Tasks: daily and weekly goals, reminders for tasks with a time
 - [ ] Second round of situations
 - [ ] Morning summary for W: what's new, what was fixed, how the situations went, what needs W
 
@@ -53,6 +53,11 @@ tests, Help, What's new and notes; merge when both checks are green.
 - Deleting a project leaves the projects inside it; they move out to the top. Archiving puts them away together.
 - Favorites are shared, like everything else in Tasks. How a list is displayed is personal.
 - Completed tasks can be shown for the last 30 days only; Completed has the rest.
+- Goals start like Todoist's: 5 a day, 25 a week, Saturday and Sunday don't break a streak. A changed goal also counts for
+  the days before it. Only your own completed tasks count for you.
+- Every task with a time reminds at that time, unless you turn that off. Unassigned tasks remind both of you.
+- A reminder you missed because the app was closed still comes up: until half an hour after the task's time, or for the rest
+  of the day when it has a time of its own. More than three at once come as one message.
 
 **Routines**
 - The next step never starts by itself unless you turn that on, per routine. Then a step that runs out counts as done with exactly its time.

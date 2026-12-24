@@ -84,6 +84,9 @@ export interface Comment {
   edited_at: string | null
 }
 
+/** How many completed tasks come at a time (the same number as in worker/tasks.ts). */
+export const COMPLETED_PAGE = 300
+
 /** Something deleted, with everything that went with it. */
 export interface Deletion {
   id: string
@@ -96,6 +99,26 @@ export interface Deletion {
 export interface Person {
   email: string
   name: string
+}
+
+/** What you chose for yourself under Goals and reminders. */
+export interface Settings {
+  /** How many tasks to finish a day and a week; 0 = no goal. */
+  daily_goal: number
+  weekly_goal: number
+  /** Days that don't break your streak, a bit per day (see core/days.ts). */
+  days_off: number
+  /** Every task with a time reminds this many minutes before it; null = only the ones you add a reminder to. */
+  remind_before: number | null
+}
+
+/** A reminder you put on a task: so many minutes before its time, or at a day and time of its own. */
+export interface TaskReminder {
+  id: string
+  task_id: string
+  minutes: number | null
+  /** YYYY-MM-DDTHH:MM */
+  at: string | null
 }
 
 export interface TasksData {
@@ -111,6 +134,9 @@ export interface TasksData {
   people: Person[]
   /** How you like to see each list; see arrange.ts. */
   views: Record<string, Partial<ViewOptions>>
+  settings: Settings
+  /** Yours; the other person has their own. */
+  reminders: TaskReminder[]
   /** The last 30 days. */
   deletions: Deletion[]
 }

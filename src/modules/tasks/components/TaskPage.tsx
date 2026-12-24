@@ -24,6 +24,7 @@ export function TaskPage({
   view,
   title,
   count,
+  aside,
   above,
   below,
   menu,
@@ -39,6 +40,8 @@ export function TaskPage({
   view: string
   title: ReactNode
   count?: ReactNode
+  /** Before the buttons at the top right. */
+  aside?: ReactNode
   /** Between the page's top and its title, and right below the title. */
   above?: ReactNode
   below?: ReactNode
@@ -65,6 +68,7 @@ export function TaskPage({
         <h1>{title}</h1>
         <span className="muted small">{count}</span>
         <span className="head-actions">
+          {aside}
           <SelectButton />
           <DisplayButton view={view} usual={usual} groups={groups} canShowDone={canShowDone} />
           {menu}

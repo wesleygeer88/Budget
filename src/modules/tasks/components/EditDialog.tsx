@@ -1,17 +1,21 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { DayChips } from '../../../core/DayChips'
+import { EVERY_DAY } from '../../../core/days'
 import { Dialog } from '../../../core/Dialog'
+import { NotifyPrompt } from '../../../core/reminders'
 import { parseFilter } from '../lib/filter'
 import { COLORS } from '../lib/model'
 import { withInner } from '../lib/projects'
 import { normalizeName } from '../lib/quickAdd'
+import { reminderWords } from '../lib/reminders'
 import { useTasks } from '../lib/store'
 
-/** The window to add or change a project, a label or a saved filter, opened with `edit(…)` from anywhere in Tasks. */
+/** The window to add or change a project, a label or a saved filter, or your goals and reminders, opened with `edit(…)` from anywhere in Tasks. */
 export function EditDialog() {
   const { editing } = useTasks()
   if (!editing) return null
-  const Window = { project: ProjectWindow, label: LabelWindow, filter: FilterWindow }[editing.kind]
+  const Window = { project: ProjectWindow, label: LabelWindow, filter: FilterWindow, settings: SettingsWindow }[editing.kind]
   return <Window key={`${editing.kind} ${editing.id}`} id={editing.id} />
 }
 
@@ -181,5 +185,66 @@ function FilterWindow({ id }: { id?: string }) {
         </Link>
       </div>
     </Fields>
+  )
+}
+
+const AHEAD = [0, 5, 10, 15, 30, 60, 120, 1440]
+
+/** How many tasks you want to finish, and when to be reminded. Each of you has your own. */
+function SettingsWindow() {
+  const { data, today, edit, saveSettings } = useTasks()
+  const { daily_goal, weekly_goal, days_off, remind_before } = data.settings
+  const { draft, change, changed } = useDraft({ daily: String(daily_goal), weekly: String(weekly_goal), days_off, remind_before })
+  const close = () => edit(null)
+  const goal = (typed: string, max: number) => Math.min(max, Math.max(0, Math.round(Number(typed)) || 0))
+  const ahead = remind_before === null || AHEAD.includes(remind_before) ? AHEAD : [...AHEAD, remind_before].sort((a, b) => a - b)
+  return (
+    <Dialog
+      title="Goals and reminders"
+      dirty={changed}
+      onClose={close}
+      onSubmit={() => {
+        if (changed) saveSettings({ daily_goal: goal(draft.daily, 200), weekly_goal: goal(draft.weekly, 1000), days_off: draft.days_off, remind_before: draft.remind_before })
+        close()
+      }}
+    >
+      <div className="row2">
+        <label className="stacked-field">
+          Tasks a day
+          <input type="number" inputMode="numeric" min={0} max={200} value={draft.daily} onChange={(e) => change({ daily: e.target.value })} />
+        </label>
+        <label className="stacked-field">
+          Tasks a week
+          <input type="number" inputMode="numeric" min={0} max={1000} value={draft.weekly} onChange={(e) => change({ weekly: e.target.value })} />
+        </label>
+      </div>
+      <p className="hint">How many you'd like to finish. 0 means no goal.</p>
+      <div className="stacked-field" role="group" aria-label="Days that count for your streak">
+        <span>Days that count for your streak</span>
+        <DayChips value={EVERY_DAY & ~draft.days_off} onChange={(days) => days && change({ days_off: EVERY_DAY & ~days })} />
+      </div>
+      <p className="hint">The others don't break it, but a goal you reach on them adds to it.</p>
+      <label className="stacked-field">
+        Remind me of tasks with a time
+        <select value={draft.remind_before ?? ''} onChange={(e) => change({ remind_before: e.target.value === '' ? null : Number(e.target.value) })}>
+          <option value="">No, only when I add a reminder</option>
+          {ahead.map((minutes) => (
+            <option key={minutes} value={minutes}>
+              {reminderWords({ minutes, at: null }, today)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="hint">Of your own tasks, and those that are nobody's. Reminders come up while the app is open.</p>
+      <NotifyPrompt>See them when you're in another window too.</NotifyPrompt>
+      <div className="ask-foot">
+        <button type="button" onClick={close}>
+          Cancel
+        </button>
+        <button type="submit" className="primary">
+          Save
+        </button>
+      </div>
+    </Dialog>
   )
 }

@@ -3,9 +3,11 @@ import { Popover } from '../../../core/Popover'
 import { describeRecurrence, formatDate, formatDue } from '../lib/dates'
 import type { Priority, Task } from '../lib/model'
 import { listLines, matchByName, parseQuickAdd, type QuickParse } from '../lib/quickAdd'
+import { parseReminder, reminderWords, type When } from '../lib/reminders'
 import { useTasks } from '../lib/store'
 import {
   AssigneeSelect,
+  BellIcon,
   CalendarIcon,
   DeadlineIcon,
   DuePanel,
@@ -17,10 +19,11 @@ import {
   dueFrom,
   type DueValue,
 } from './bits'
+import { ReminderButton } from './Reminders'
 
 /**
  * Add-a-task form. The name line understands dates ("tomorrow 5pm", "every mon"),
- * #project, /section, @label, p1-p4 and +person, like a quick-add bar.
+ * #project, /section, @label, p1-p4, +person and !reminder, like a quick-add bar.
  */
 export function TaskEditor({
   defaults,
@@ -35,7 +38,7 @@ export function TaskEditor({
   autoFocus?: boolean
   submitLabel?: string
 }) {
-  const { data, projects, today, addTask, labelIds, addSection } = useTasks()
+  const { data, projects, today, addTask, addReminder, labelIds, addSection } = useTasks()
   const [text, setText] = useState(defaults?.content ?? '')
   const [description, setDescription] = useState('')
   const [noDate, setNoDate] = useState(false)
@@ -45,6 +48,7 @@ export function TaskEditor({
   const [labels, setLabels] = useState<string[] | null>(null)
   const [place, setPlace] = useState<{ project_id: string | null; section_id: string | null } | null>(null)
   const [assignee, setAssignee] = useState<string | null | undefined>(undefined)
+  const [reminders, setReminders] = useState<When[]>([])
   /** Several lines were pasted: one task each, or all in one? */
   const [pasted, setPasted] = useState<string[] | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -69,6 +73,8 @@ export function TaskEditor({
   const q = useMemo(() => parseQuickAdd(text, today, { noDate }), [text, today, noDate])
   const { typedProject, projectId, sectionId, due: effDue, priority: effPriority, assignee: effAssignee } = understand(q)
   const typedLabelNames = q.labels
+  /** The reminders typed with "!", for the day the task is on. */
+  const remindersIn = (q: QuickParse, day: string | null) => q.reminders.flatMap((r) => parseReminder(r, day) ?? [])
   const existingLabelIds = labels ?? defaults?.labels ?? []
 
   const reset = () => {
@@ -79,6 +85,7 @@ export function TaskEditor({
     setPriority(null)
     setLabels(null)
     setAssignee(undefined)
+    setReminders([])
     setPasted(null)
     inputRef.current?.focus()
   }
@@ -87,7 +94,7 @@ export function TaskEditor({
     const u = understand(q)
     // "/New section" in a project creates it, like typing a new label does.
     const section = q.section && !u.typedSection && !place ? addSection({ name: q.section, project_id: u.projectId }).id : u.sectionId
-    return addTask({
+    const task = addTask({
       content: q.content.trim(),
       description: description.trim(),
       project_id: u.projectId,
@@ -100,6 +107,8 @@ export function TaskEditor({
       deadline: q.deadline ?? defaults?.deadline ?? null,
       ...(position === undefined ? {} : { position }),
     })
+    for (const r of [...reminders, ...remindersIn(q, u.due.due_date)]) addReminder(task.id, r)
+    return task
   }
   const done = () => {
     if (keepOpen) reset()
@@ -184,7 +193,7 @@ export function TaskEditor({
           }
         }}
       />
-      {(q.due || q.deadline || unknownProject) && (
+      {(q.due || q.deadline || q.reminders.length > 0 || unknownProject) && (
         <div className="te-detected">
           {q.due && !due && (
             <span className="detected">
@@ -204,6 +213,12 @@ export function TaskEditor({
               <DeadlineIcon /> Deadline → {formatDate(q.deadline, today)}
             </span>
           )}
+          {remindersIn(q, effDue.due_date).map((r, i) => (
+            <span key={i} className={`detected ${r.at || effDue.due_time ? '' : 'warn'}`}>
+              <BellIcon /> Reminder → {reminderWords(r, today)}
+              {!r.at && !effDue.due_time && ', once the task has a time'}
+            </span>
+          ))}
           {unknownProject && <span className="detected warn">No project named “{q.project}”</span>}
         </div>
       )}
@@ -232,6 +247,14 @@ export function TaskEditor({
         <Popover button={<>@ {allLabels.length ? allLabels.join(', ') : 'Labels'}</>} className={`chip-btn ${allLabels.length ? 'set' : ''}`}>
           {() => <LabelPanel value={existingLabelIds} onChange={setLabels} />}
         </Popover>
+        <ReminderButton
+          className="chip-btn"
+          empty="Reminder"
+          task={{ ...effDue, assignee: effAssignee }}
+          value={reminders}
+          onAdd={(w) => setReminders([...reminders, w])}
+          onRemove={(w) => setReminders(reminders.filter((r) => r !== w))}
+        />
         <AssigneeSelect className="chip-select" value={effAssignee} onChange={setAssignee} />
       </div>
       <div className="te-foot">

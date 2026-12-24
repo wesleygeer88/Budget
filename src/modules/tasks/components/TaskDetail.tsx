@@ -7,6 +7,7 @@ import type { Task } from '../lib/model'
 import { useTasks } from '../lib/store'
 import { AssigneeSelect, CheckCircle, DeadlineChip, DuePanel, Flag, LabelPanel, NO_DUE, PriorityPanel, ProjectSelect, CalendarIcon, Dot } from './bits'
 import { Comments } from './Comments'
+import { TaskReminders } from './Reminders'
 import { LinksIn } from './Rich'
 import { TaskTree } from './TaskList'
 import { AddTaskLine, TaskEditor } from './TaskEditor'
@@ -180,6 +181,10 @@ function TaskWindow({ task }: { task: Task }) {
               <Popover className="field-btn" align="right" button={task.deadline ? <DeadlineChip task={task} /> : <span className="muted">No deadline</span>}>
                 {(c) => <DuePanel dayOnly value={{ ...NO_DUE, due_date: task.deadline }} onChange={(v) => updateTask(task.id, { deadline: v.due_date })} close={c} />}
               </Popover>
+            </div>
+            <div className="field">
+              <span className="field-label">Reminders</span>
+              <TaskReminders task={task} />
             </div>
             <div className="field">
               <span className="field-label">Priority</span>

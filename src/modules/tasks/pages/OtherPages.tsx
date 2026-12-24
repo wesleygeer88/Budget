@@ -1,10 +1,15 @@
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useConfirm } from '../../../core/feedback'
+import { useConfirm, useToast } from '../../../core/feedback'
+import { api } from '../../../core/server'
 import { byDue } from '../lib/arrange'
+import { addDays, todayLocal } from '../lib/dates'
+import { COMPLETED_PAGE, type Completion } from '../lib/model'
 import { projectTree } from '../lib/projects'
 import { useFindTasks } from '../lib/find'
 import { useTasks } from '../lib/store'
 import { Dot } from '../components/bits'
+import { Goals } from '../components/Goals'
 import { SelectButton } from '../components/SelectBar'
 import { EmptyState, FlatList } from '../components/TaskList'
 import { FilterView } from './DateViews'
@@ -113,12 +118,33 @@ export function ArchivedPage() {
   )
 }
 
+/** Your goals, and everything either of you finished, newest first. */
 export function CompletedView() {
-  const { data, undoCompletion } = useTasks()
-  const byDay = new Map<string, typeof data.completions>()
-  for (const c of data.completions) {
-    const day = new Date(c.completed_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+  const { data, today, undoCompletion } = useTasks()
+  const toast = useToast()
+  /** Fetched with Show older. */
+  const [older, setOlder] = useState<Completion[]>([])
+  const [end, setEnd] = useState(false)
+  const last = data.completions.at(-1)?.completed_at ?? ''
+  const all = [...data.completions, ...older.filter((c) => c.completed_at < last)]
+  const showOlder = async () => {
+    try {
+      const { completions } = await api<{ completions: Completion[] }>('GET', `/tasks/completions?before=${encodeURIComponent(all[all.length - 1].completed_at)}`)
+      setOlder([...older, ...completions])
+      setEnd(completions.length < COMPLETED_PAGE)
+    } catch (e) {
+      toast(`Couldn't get them: ${(e as Error).message}`, { bad: true })
+    }
+  }
+  const byDay = new Map<string, Completion[]>()
+  for (const c of all) {
+    const day = todayLocal(new Date(c.completed_at))
     byDay.set(day, [...(byDay.get(day) ?? []), c])
+  }
+  const heading = (day: string) => {
+    if (day === today) return 'Today'
+    if (day === addDays(today, -1)) return 'Yesterday'
+    return new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) })
   }
   const person = (email: string | null) => (email ? (data.people.find((p) => p.email === email)?.name ?? email) : '')
   return (
@@ -129,10 +155,12 @@ export function CompletedView() {
           Recently deleted
         </Link>
       </header>
+      <Goals />
       {[...byDay].map(([day, list]) => (
         <section key={day} className="task-group">
           <header className="section-head">
-            <h2>{day}</h2>
+            <h2>{heading(day)}</h2>
+            <span className="muted small">{list.length}</span>
           </header>
           {list.map((c) => {
             const project = data.projects.find((p) => p.id === c.project_id)
@@ -163,7 +191,12 @@ export function CompletedView() {
           })}
         </section>
       ))}
-      {!data.completions.length && <EmptyState title="Nothing completed yet" />}
+      {!all.length && <EmptyState title="Nothing completed yet" />}
+      {!end && data.completions.length >= COMPLETED_PAGE && (
+        <button type="button" className="add-section" onClick={showOlder}>
+          <span>Show older</span>
+        </button>
+      )}
     </div>
   )
 }

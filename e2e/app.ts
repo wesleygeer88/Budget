@@ -101,8 +101,17 @@ export class App {
     await this.send('post', '/tasks/items', t)
     return t
   }
+  /** Tasks finished in the past: so many on each of the days (0 = today, 1 = yesterday), around noon there. */
+  done(days: number[], many: number, more: { by?: string; project_id?: string } = {}) {
+    for (const d of days)
+      for (let i = 0; i < many; i++)
+        this.sql(
+          "INSERT INTO task_completions (id, task_id, content, project_id, completed_at, completed_by, closed_ids) VALUES (?, ?, ?, ?, ?, ?, '[]')",
+          ...[id('c'), id('t'), `Thing ${d}.${i}`, more.project_id ?? null, new Date(`${day(-d)}T12:00:${String(i).padStart(2, '0')}`).toISOString(), more.by ?? WILL],
+        )
+  }
   tasks() {
-    return this.send('get', '/tasks') as Promise<{ tasks: Row[]; projects: Row[]; sections: Row[]; labels: Row[]; completions: Row[]; people: Row[] }>
+    return this.send('get', '/tasks') as Promise<{ tasks: Row[]; projects: Row[]; sections: Row[]; labels: Row[]; completions: Row[]; people: Row[]; reminders: Row[] }>
   }
 }
 

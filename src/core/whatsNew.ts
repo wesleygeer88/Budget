@@ -15,6 +15,20 @@ export interface Change {
 export const whatsNew: Change[] = [
   {
     date: '2026-12-24',
+    section: 'Tasks',
+    title: 'Reminders for tasks',
+    text: 'A task with a time now reminds you when it’s time, while the app is open. Under Reminders in a task you can add others, like 30 min before or Saturday at 9, or type !30m when adding it. “Change for all” sets how long before, or turns it off.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Tasks',
+    title: 'A goal for the day and the week',
+    text: 'The ring at the top of Today fills up as you finish tasks. Completed shows today and this week next to your goals, your streaks, and the last 7 days and 4 weeks by project. Goals and reminders, there, changes the numbers (0 for no goal). Show older goes back further than before.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
     section: 'Routines',
     title: 'Skip today, or take a break',
     text: 'Press ⋯ next to a routine on Today to skip it for a day or take a break from it, or ⋯ at the top for a break from all of yours. Days off don’t break your streak, don’t count as missed and have no reminders.',

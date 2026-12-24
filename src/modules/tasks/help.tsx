@@ -19,6 +19,9 @@ export const tasksHelp: HelpTopic[] = [
           <li>
             <strong>p1</strong> to <strong>p3</strong> set the priority, <strong>+Allie</strong> assigns it.
           </li>
+          <li>
+            <strong>!30m</strong> reminds you 30 minutes before, <strong>!9am</strong> at 9 that day.
+          </li>
         </ul>
         <p>Without a project it goes to the Inbox.</p>
       </>
@@ -107,6 +110,45 @@ export const tasksHelp: HelpTopic[] = [
     ),
   },
   {
+    id: 'reminders',
+    title: 'Reminders',
+    words: 'remind notification bell alarm alert before minutes sound notify',
+    body: (
+      <>
+        <p>
+          A task with a time reminds you at that time: a message comes up at the bottom, wherever you are in the app, and stays until you answer it. <strong>Open</strong> shows the task. You're reminded of your own tasks and of those that are nobody's.
+        </p>
+        <ul>
+          <li>
+            To be reminded earlier, on another day, or of a task without a time, open the task and press the button under <strong>Reminders</strong>: pick “30 min before”, type “sat 9am”, or choose a day and time. When adding a task, type <code>!30m</code>, <code>!1h</code>, <code>!3pm</code> or <code>!tomorrow 9am</code>.
+          </li>
+          <li>Those reminders are only for you, so you can also put one on a task of the other person. The list shows a bell.</li>
+          <li>
+            <strong>Change for all</strong> (or Goals and reminders, on Completed) sets how long before its time every task reminds you, or turns that off.
+          </li>
+        </ul>
+        <p>
+          Reminders come up while the app is open. On a computer, press <strong>Turn on notifications</strong> in the same place to also see them while you're in another window.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'goals',
+    title: 'Goals and streaks',
+    words: 'productivity daily weekly goal streak how many done chart ring days off weekend',
+    body: (
+      <>
+        <p>
+          The ring at the top of Today shows how many tasks you finished of the number you'd like to do in a day. Press it for <strong>Completed</strong>: today and this week next to your goals, what you finished in the last 7 days and 4 weeks by project, and your streaks.
+        </p>
+        <p>
+          <strong>Goals and reminders</strong>, there, changes the numbers (5 a day and 25 a week to begin with, 0 for no goal) and which days count for your streak. A day off doesn't break it. A new goal also counts for the days before, so your streak can change with it. Each of you has your own.
+        </p>
+      </>
+    ),
+  },
+  {
     id: 'comments',
     title: 'Comments on a task',
     words: 'note discuss message each other allie',
@@ -185,7 +227,7 @@ export const tasksHelp: HelpTopic[] = [
     words: 'complete finish mistake history',
     body: (
       <>
-        <p>Press the circle. A message with Undo shows for a few seconds. Completed lists everything finished and who did it, and has Undo too.</p>
+        <p>Press the circle. A message with Undo shows for a few seconds. Completed lists everything finished and who did it, and has Undo too. <strong>Show older</strong>, at the end, goes further back.</p>
         <p>
           When something that repeats is over for good, open it, press ⋯ and choose <strong>Complete forever</strong> (or hold <kbd>Shift</kbd> and click the circle).
         </p>

@@ -1,7 +1,7 @@
 # Real-life situations
 
 Things W and Allie would really do in the app, each one an automatic browser check with made-up data (`e2e/situations/`).
-**189 situations: 189 work now. 128 of them were tried on the app as it was, and 63 of those worked.**
+**196 situations: 196 work now. 128 of them were tried on the app as it was, and 63 of those worked.**
 
 "First time" is how it went on the app as it was when the situation was written ("new" came with the change that made it
 work). "Not yet" is a bug to fix or a feature to build (`e2e/situations/not-yet.ts`); everything marked "works" is checked again on
@@ -126,6 +126,13 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | T58 | See what's already done in a project, below what's left | computer and phone | new | works |
 | T59 | Put the sections of a project in another order, and fold one away for good | computer and phone | new | works |
 | T60 | Twelve tasks mention paint: see them all from Search, and narrow it down | computer and phone | new | works |
+| T61 | Type “Call Sam 5pm !30m”: a reminder half an hour before and at five, wherever you are in the app | computer and phone | new | works |
+| T62 | Reminded of my tasks with a time, not of Ann's, and no longer once Ann moves it | computer and phone | new | works |
+| T63 | Remind me on a day of its own of something without a date, and an hour before something with a time | computer and phone | new | works |
+| T64 | The fifth task of the day: a cheer, a full ring, and a streak that starts | computer and phone | new | works |
+| T65 | Five a day is too much: set my own goal, the streak follows, and Ann keeps hers | computer and phone | new | works |
+| T66 | Look for something finished months ago | computer | new | works |
+| T67 | Five things at nine o’clock: one message, not five | computer and phone | new | works |
 
 ## Routines
 

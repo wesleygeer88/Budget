@@ -63,7 +63,7 @@ export const routinesHelp: HelpTopic[] = [
     id: 'reminders',
     title: 'Reminders',
     words: 'notification alert sound before early minutes',
-    body: <p>Under ⚙ Schedule and settings, a routine with a start time can have a Reminder at that time or some minutes before. A message with a Start button then comes up, as long as the app is open, and stays until you answer it. Allow notifications when asked to also see it while you're in another window.</p>,
+    body: <p>Under ⚙ Schedule and settings, a routine with a start time can have a Reminder at that time or some minutes before. A message with a Start button then comes up, as long as the app is open, and stays until you answer it. On a computer, press Turn on notifications on Today to also see it while you're in another window.</p>,
   },
   {
     id: 'stats',

@@ -35,6 +35,8 @@ const data: TasksData = {
     { email: 'ann@example.com', name: 'Ann Lee' },
   ],
   views: {},
+  settings: { daily_goal: 5, weekly_goal: 25, days_off: 65, remind_before: 0 },
+  reminders: [],
   deletions: [],
 }
 const lists = (q: string) => {

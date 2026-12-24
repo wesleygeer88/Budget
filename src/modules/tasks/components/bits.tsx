@@ -71,6 +71,15 @@ export function DeadlineIcon() {
   )
 }
 
+export function BellIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden>
+      <path d="M3.5 11.5V7a4.5 4.5 0 0 1 9 0v4.5l1 1h-11z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M6.5 14.5h3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 export function CalendarIcon() {
   return (
     <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden>

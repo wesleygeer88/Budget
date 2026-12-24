@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addToTime, bestStreak, clock, describeDays, humanDuration, parseDuration, shortDuration, streak, WEEKDAYS } from './time'
+import { addToTime, clock, humanDuration, parseDuration, shortDuration } from './time'
 
 describe('durations', () => {
   it('parses what people type', () => {
@@ -28,41 +28,5 @@ describe('durations', () => {
   it('adds to clock times across midnight', () => {
     expect(addToTime('07:30', 1800)).toBe('08:00')
     expect(addToTime('23:50', 1200)).toBe('00:10')
-  })
-})
-
-describe('days', () => {
-  it('describes schedules', () => {
-    expect(describeDays(127)).toBe('Every day')
-    expect(describeDays(WEEKDAYS)).toBe('Weekdays')
-    expect(describeDays(0b1000001)).toBe('Weekends')
-    expect(describeDays(0b0101010)).toBe('Mon, Wed, Fri')
-    expect(describeDays(0)).toBe('')
-  })
-})
-
-describe('streaks', () => {
-  // 2026-12-07 is a Monday.
-  it('counts back from today, and today not done yet does not break it', () => {
-    const done = new Set(['2026-12-07', '2026-12-08', '2026-12-09'])
-    expect(streak(done, 127, '2026-12-09')).toBe(3)
-    expect(streak(done, 127, '2026-12-10')).toBe(3)
-    expect(streak(done, 127, '2026-12-11')).toBe(0)
-  })
-  it('skips days the routine is not scheduled', () => {
-    // Fri 12-04, weekend off, Mon 12-07
-    const done = new Set(['2026-12-04', '2026-12-07'])
-    expect(streak(done, WEEKDAYS, '2026-12-07')).toBe(2)
-    expect(bestStreak(done, WEEKDAYS)).toBe(2)
-    expect(bestStreak(done, 127)).toBe(1)
-  })
-  it('a day off does not break it, and a day done anyway still counts', () => {
-    const done = new Set(['2026-12-07', '2026-12-08', '2026-12-11'])
-    const off = (d: string) => d === '2026-12-09' || d === '2026-12-10' || d === '2026-12-11'
-    expect(streak(done, 127, '2026-12-11')).toBe(1)
-    expect(streak(done, 127, '2026-12-11', off)).toBe(3)
-    expect(bestStreak(done, 127, off)).toBe(3)
-    // Still away: the streak waits.
-    expect(streak(new Set(['2026-12-07', '2026-12-08']), 127, '2026-12-10', off)).toBe(2)
   })
 })

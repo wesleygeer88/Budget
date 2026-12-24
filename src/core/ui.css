@@ -107,6 +107,18 @@ button.link:hover { text-decoration: underline; }
 .menu > button:disabled { background: transparent; }
 .menu > input { font-size: 14px; padding: 6px 8px; margin-bottom: 4px; }
 
+/* ---------- small shared bits ---------- */
+/* A line at the top of a page that says something, with a button. */
+.notice {
+  display: flex; align-items: center; gap: 12px; justify-content: space-between; padding: 10px 14px; border-radius: 10px;
+  background: var(--chip); font-size: 14px; margin-bottom: 16px;
+}
+.notice button { flex: none; }
+/* Days of the week to pick from. */
+.day-chips { display: flex; gap: 4px; }
+.day-chips button { width: 34px; height: 34px; padding: 0; border-radius: 50%; font-weight: 600; }
+.day-chips button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+
 /* ---------- messages at the bottom of the screen ---------- */
 .toasts {
   position: fixed; left: 24px; bottom: calc(24px + var(--bottom-bar, 0px)); z-index: 90;
