@@ -15,6 +15,27 @@ export interface Change {
 export const whatsNew: Change[] = [
   {
     date: '2026-12-24',
+    section: 'Budget',
+    title: 'Split a purchase, and move money between banks',
+    text: 'One Costco trip, two categories: press Split when adding or changing a transaction. Move money, on Banks and on Month, takes an amount out of one bank and puts it in another. Removing a bank that still holds money now asks where it should go.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Budget',
+    title: 'Transactions: search every month at once',
+    text: 'A new page finds anything by store, amount, category, person or time, says what it comes to, and downloads it as a file for a spreadsheet. Numbers in History open the transactions behind them, and History has an average a month.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Budget',
+    title: 'A page for every bank, and your own order',
+    text: 'Press the name of a bank or goal on Banks to see month by month how it got to what it holds. In Setup, drag a row by its ⋮⋮ to put your categories in the order you like.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
     section: 'Tasks',
     title: 'Boards, grouping and sorting',
     text: 'Display, at the top right of every list, turns it into a board with columns (a day per column in Upcoming), groups it by priority, person and more, or sorts it. Each of you has your own view of each list.',

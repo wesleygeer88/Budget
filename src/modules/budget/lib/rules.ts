@@ -1,4 +1,5 @@
 import type { Rule, Txn, TxnKind } from './model'
+import { wholePurchases } from './split'
 
 /**
  * Reduce a bank description to a stable merchant key:
@@ -45,7 +46,7 @@ export function findDuplicates<T extends Pick<Txn, 'date' | 'amount' | 'descript
   existing: Txn[],
   incoming: T[],
 ): Set<T> {
-  const keys = new Set(existing.map(duplicateKey))
+  const keys = new Set([...existing, ...wholePurchases(existing)].map(duplicateKey))
   const dupes = new Set<T>()
   for (const t of incoming) {
     const k = duplicateKey(t)

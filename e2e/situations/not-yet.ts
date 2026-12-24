@@ -3,8 +3,6 @@
  * takes it off this list, so from then on it's checked on every pull request.
  */
 export const NOT_YET: string[] = [
-  // Budget
-  ...['B22', 'B26', 'B27', 'B28'],
   // The whole app
   'A8',
 ]

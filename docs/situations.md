@@ -1,7 +1,7 @@
 # Real-life situations
 
 Things W and Allie would really do in the app, each one an automatic browser check with made-up data (`e2e/situations/`).
-**162 situations: 157 work now. 128 of them were tried on the app as it was, and 63 of those worked.**
+**171 situations: 170 work now. 128 of them were tried on the app as it was, and 63 of those worked.**
 
 "First time" is how it went on the app as it was when the situation was written ("new" came with the change that made it
 work). "Not yet" is a bug to fix or a feature to build (`e2e/situations/not-yet.ts`); everything marked "works" is checked again on
@@ -33,13 +33,13 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | B19 | A trip costs more than the Vacation bank holds: it shows how far below zero | computer and phone | works | works |
 | B20 | Month end: type what is in each account and see short or over | computer and phone | works | works |
 | B21 | Adding to a month that was already closed says so | computer | failed | works |
-| B22 | History: tap a number to see what made it up | computer and phone | failed | not yet |
+| B22 | History: tap a number to see what made it up | computer and phone | failed | works |
 | B23 | Restoring a backup asks first, because it replaces everything | computer | failed | works |
 | B24 | Picking the wrong file for a restore changes nothing | computer | works | works |
 | B25 | What did we spend on fuel this month? Tap Fuel to see only that | computer and phone | works | works |
-| B26 | How much have we ever spent at Corner Market? Search every month at once | computer and phone | failed | not yet |
-| B27 | One Costco trip, two categories: split $120 into groceries and household | computer and phone | failed | not yet |
-| B28 | Move $200 from General to Vacation | computer and phone | failed | not yet |
+| B26 | How much have we ever spent at Corner Market? Search every month at once | computer and phone | failed | works |
+| B27 | One Costco trip, two categories: split $120 into groceries and household | computer and phone | failed | works |
+| B28 | Move $200 from General to Vacation | computer and phone | failed | works |
 | B29 | Both of us add a purchase at the same moment and both are kept | computer and phone | works | works |
 | B30 | Will changes Setup while Ann adds spending: neither loses anything | computer | failed | works |
 | B31 | Changing an amount in Setup and closing the tab right away still saves it | computer | works | works |
@@ -51,6 +51,15 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | B37 | A purchase belongs in last month: change its date, and the app says where it went | computer and phone | new | works |
 | B38 | Setting up banks, a goal and accounts on a phone: every field can be read and typed in | phone | new | works |
 | B39 | Restoring a backup saves what was there first, so there is a way back | computer | new | works |
+| B40 | The card statement shows Costco as one $120 line, but it was already added and split: it is recognized | computer | new | works |
+| B41 | An imported $87 Target line was three things: split it afterwards | computer and phone | new | works |
+| B42 | Moved the wrong amount: change it, delete it, and get it back | computer and phone | new | works |
+| B43 | Why does Vacation hold this much? Its page shows month by month, and what was spent | computer and phone | new | works |
+| B44 | Removing a bank that still holds money: it asks where that should go | computer and phone | new | works |
+| B45 | Fuel first, then Groceries: drag the rows in Setup and Month shows them that way | computer and phone | new | works |
+| B46 | Tax time: everything we gave last year, as a file for the spreadsheet | computer | new | works |
+| B47 | I remember paying $84.37 for something: find it, and fix its category right there | computer and phone | new | works |
+| B48 | Will moves money while Ann looks at the banks: Ann sees it too | computer and phone | new | works |
 
 ## Tasks
 

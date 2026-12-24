@@ -67,6 +67,19 @@ export interface Txn {
   batchId?: string
 }
 
+/** Money moved from one savings bank or goal to another. Not spending: it only changes what each one holds. */
+export interface Move {
+  id: string
+  date: ISODate
+  /** Always more than zero. */
+  amount: number
+  /** The bank or goal it came out of, and the one it went into. */
+  from: string
+  to: string
+  note?: string
+  who?: string
+}
+
 /** retirement accounts count toward net worth only, never toward banks. */
 export type AccountKind = 'cash' | 'invested' | 'retirement'
 
@@ -109,6 +122,8 @@ export interface BudgetData {
   txns: Txn[]
   closes: MonthClose[]
   rules: Rule[]
+  /** Not in backups from before money could be moved. */
+  moves?: Move[]
 }
 
 /** Spending or income summed for one category in one month (category undefined = uncategorized). */
@@ -118,6 +133,13 @@ export interface MonthTotal {
   categoryId?: string
   total: number
   count: number
+}
+
+/** What a search over every month found: the newest transactions, and what they all come to per month. */
+export interface Found {
+  txns: Txn[]
+  /** Newest first, also counting what isn't in `txns`. */
+  months: { month: MonthKey; count: number; spent: number; income: number }[]
 }
 
 /**
@@ -131,6 +153,7 @@ export interface Ledger {
   closes: MonthClose[]
   rules: Rule[]
   totals: MonthTotal[]
+  moves: Move[]
   /** Years that have rows imported from an old budget sheet. */
   legacyYears: number[]
   /** Who is signed in (null when the sign-in is off, as on a developer's computer). */

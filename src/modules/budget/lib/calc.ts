@@ -1,7 +1,7 @@
-import type { Category, Ledger, MonthClose, MonthKey, MonthlyValues, MonthTotal, PastValues, Txn } from './model'
+import type { Category, Ledger, MonthClose, MonthKey, MonthlyValues, MonthTotal, Move, PastValues, Txn } from './model'
 
-/** What the budget math needs: settings, categories, accounts and the monthly totals. */
-export type Books = Pick<Ledger, 'settings' | 'categories' | 'accounts' | 'totals'>
+/** What the budget math needs: settings, categories, accounts, the monthly totals and money moved between banks. */
+export type Books = Pick<Ledger, 'settings' | 'categories' | 'accounts' | 'totals' | 'moves'>
 
 // ---------- months ----------
 
@@ -86,7 +86,9 @@ export interface BankResult {
   category: Category
   allocation: number
   spent: number
-  /** allocation - spent */
+  /** Moved in from other banks, minus what was moved out. */
+  moved: number
+  /** allocation - spent + moved */
   change: number
 }
 
@@ -94,6 +96,7 @@ export interface GoalResult {
   category: Category
   monthly: number
   spent: number
+  moved: number
   change: number
 }
 
@@ -184,6 +187,24 @@ function byMonth(totals: MonthTotal[]): Map<MonthKey, MonthIndex> {
 
 const EMPTY: MonthIndex = { expense: new Map(), income: 0 }
 
+const NOTHING = new Map<string, number>()
+const movesCache = new WeakMap<Move[], Map<MonthKey, Map<string, number>>>()
+
+/** Per month: what moving money added to each bank or goal (or took out of it). Built once per list. */
+function movedByMonth(moves: Move[]): Map<MonthKey, Map<string, number>> {
+  let idx = movesCache.get(moves)
+  if (idx) return idx
+  idx = new Map()
+  for (const m of moves) {
+    const month = idx.get(monthOf(m.date)) ?? new Map<string, number>()
+    month.set(m.from, round2((month.get(m.from) ?? 0) - m.amount))
+    month.set(m.to, round2((month.get(m.to) ?? 0) + m.amount))
+    idx.set(monthOf(m.date), month)
+  }
+  movesCache.set(moves, idx)
+  return idx
+}
+
 /** Months that have at least one transaction, oldest first. */
 export function activeMonths(totals: MonthTotal[]): MonthKey[] {
   return [...byMonth(totals).keys()].sort()
@@ -218,9 +239,9 @@ export function goalMonthly(g: Category, m: MonthKey): number {
   return 0
 }
 
-/** Categories of a kind in a month: the ones set up then, and removed ones that still had spending. */
-const inMonth = (data: Books, kind: Category['kind'], m: MonthKey, spent: MonthIndex['expense']) =>
-  data.categories.map((c) => at(c, m)).filter((c) => c.kind === kind && (!c.archived || spent.has(c.id)))
+/** Categories of a kind in a month: the ones set up then, and removed ones that something still happened in. */
+const inMonth = (data: Books, kind: Category['kind'], m: MonthKey, used: (id: string) => boolean) =>
+  data.categories.map((c) => at(c, m)).filter((c) => c.kind === kind && (!c.archived || used(c.id)))
 
 export function monthSummary(data: Books, m: MonthKey): MonthSummary {
   const idx = byMonth(data.totals)
@@ -228,8 +249,9 @@ export function monthSummary(data: Books, m: MonthKey): MonthSummary {
   const income = (idx.get(prevMonth(m)) ?? EMPTY).income
   const incomeReceived = thisMonth.income
   const sumBy = (categoryId: string) => thisMonth.expense.get(categoryId)?.total ?? 0
+  const movedNow = movedByMonth(data.moves).get(m) ?? NOTHING
 
-  const of = (kind: Category['kind']) => inMonth(data, kind, m, thisMonth.expense)
+  const of = (kind: Category['kind']) => inMonth(data, kind, m, (id) => thisMonth.expense.has(id) || movedNow.has(id))
 
   const fixed: LineResult[] = of('fixed').map((c) => {
     const budget = c.archived ? 0 : (c.amount ?? 0)
@@ -248,7 +270,8 @@ export function monthSummary(data: Books, m: MonthKey): MonthSummary {
   const goals: GoalResult[] = of('goal').map((c) => {
     const monthly = goalMonthly(c, m)
     const spent = sumBy(c.id)
-    return { category: c, monthly, spent, change: round2(monthly - spent) }
+    const moved = movedNow.get(c.id) ?? 0
+    return { category: c, monthly, spent, moved, change: round2(monthly - spent + moved) }
   })
 
   const fixedTotal = round2(fixed.reduce((s, l) => s + l.budget, 0))
@@ -274,7 +297,8 @@ export function monthSummary(data: Books, m: MonthKey): MonthSummary {
   const banks: BankResult[] = bankCats.map((c) => {
     const allocation = allocations.get(c.id) ?? 0
     const spent = sumBy(c.id)
-    return { category: c, allocation, spent, change: round2(allocation - spent) }
+    const moved = movedNow.get(c.id) ?? 0
+    return { category: c, allocation, spent, moved, change: round2(allocation - spent + moved) }
   })
 
   const known = new Set(data.categories.map((c) => c.id))
@@ -300,22 +324,59 @@ export function monthSummary(data: Books, m: MonthKey): MonthSummary {
 
 // ---------- balances over time ----------
 
+/** What a bank or goal got, spent and held in one month. */
+export interface BankMonth {
+  month: MonthKey
+  added: number
+  spent: number
+  moved: number
+  balance: number
+}
+
+/** Every bank and goal, month by month from the budget's start through `m`. Months in which nothing happened are left out. */
+function* bankMonths(data: Books, m: MonthKey): Generator<{ month: MonthKey; changes: (Omit<BankMonth, 'month' | 'balance'> & { id: string; change: number })[] }> {
+  const active = byMonth(data.totals)
+  const moves = movedByMonth(data.moves)
+  for (const month of monthRange(data.settings.startMonth, m)) {
+    // A month with nothing recorded (and no income from the month before) was not budgeted; skip it
+    // so empty months don't pretend fixed bills were paid out of nothing. Money moved in it still moved.
+    if (!active.has(month) && !active.has(prevMonth(month))) {
+      const moved = moves.get(month)
+      if (moved) yield { month, changes: [...moved].map(([id, v]) => ({ id, added: 0, spent: 0, moved: v, change: v })) }
+      continue
+    }
+    const s = monthSummary(data, month)
+    yield {
+      month,
+      changes: [
+        ...s.banks.map((b) => ({ id: b.category.id, added: b.allocation, spent: b.spent, moved: b.moved, change: b.change })),
+        ...s.goals.map((g) => ({ id: g.category.id, added: g.monthly, spent: g.spent, moved: g.moved, change: g.change })),
+      ],
+    }
+  }
+}
+
 /** End-of-month balance of every bank and goal, counting from the budget's start month. */
 export function balancesAt(data: Books, m: MonthKey): Map<string, number> {
   const bal = new Map<string, number>()
   for (const c of data.categories) {
     if (c.kind === 'bank' || c.kind === 'goal') bal.set(c.id, c.openingBalance ?? 0)
   }
-  const active = byMonth(data.totals)
-  for (const month of monthRange(data.settings.startMonth, m)) {
-    // A month with nothing recorded (and no income from the month before) was not budgeted; skip it
-    // so empty months don't pretend fixed bills were paid out of nothing.
-    if (!active.has(month) && !active.has(prevMonth(month))) continue
-    const s = monthSummary(data, month)
-    for (const b of s.banks) bal.set(b.category.id, round2((bal.get(b.category.id) ?? 0) + b.change))
-    for (const g of s.goals) bal.set(g.category.id, round2((bal.get(g.category.id) ?? 0) + g.change))
-  }
+  for (const { changes } of bankMonths(data, m)) for (const c of changes) bal.set(c.id, round2((bal.get(c.id) ?? 0) + c.change))
   return bal
+}
+
+/** How one bank or goal got to what it holds: its months through `m`, oldest first. */
+export function bankHistory(data: Books, id: string, m: MonthKey): BankMonth[] {
+  let balance = data.categories.find((c) => c.id === id)?.openingBalance ?? 0
+  const out: BankMonth[] = []
+  for (const { month, changes } of bankMonths(data, m)) {
+    const c = changes.find((x) => x.id === id)
+    if (!c) continue
+    balance = round2(balance + c.change)
+    out.push({ month, added: c.added, spent: c.spent, moved: c.moved, balance })
+  }
+  return out
 }
 
 /** Where a goal should be by month m if saved on schedule. */

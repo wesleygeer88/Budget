@@ -240,7 +240,7 @@ function StepRow({ step: s, index, steps }: { step: Step; index: number; steps: 
     >
       <div className="rt-step-line">
         <span
-          className="rt-handle drag-handle"
+          className="drag-handle"
           draggable={hasMouse()}
           onDragStart={(e) => {
             setDragging(s.id)

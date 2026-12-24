@@ -1,12 +1,14 @@
 import { useState, type ReactNode } from 'react'
 import { useConfirm, useToast } from '../../../core/feedback'
+import { useSortable } from '../../../core/useSortable'
 import { useBudget } from '../lib/store'
 import { newId } from '../lib/id'
 import { defaultData } from '../lib/defaults'
-import { changeCategory, currentMonth, goalMonthly, newCategory, nextMonth, prevMonth } from '../lib/calc'
+import { balancesAt, changeCategory, currentMonth, goalMonthly, newCategory, nextMonth, prevMonth } from '../lib/calc'
 import { money, monthLabel } from '../lib/format'
 import { parseNumber } from '../lib/utilities'
 import type { AccountKind, BudgetData, Category, CategoryKind, MonthKey, PastValues } from '../lib/model'
+import { MoveDialog } from '../components/MoveDialog'
 import { Card, KIND_LABEL } from '../components/ui'
 
 export function SetupPage() {
@@ -150,8 +152,10 @@ function BackupCard() {
 }
 
 function CategoryEditor({ kind, from }: { kind: CategoryKind; from?: MonthKey }) {
-  const { data, saveCategories } = useBudget()
+  const { data, saveCategories, placeCategory } = useBudget()
   const toast = useToast()
+  /** A bank being removed that isn't empty: where should its money go? */
+  const [leaving, setLeaving] = useState<{ now: Category; gone: Category; holds: number } | null>(null)
   const all = data.categories.filter((c) => c.kind === kind)
   const cats = all.filter((c) => !c.archived)
   const removed = all.filter((c) => c.archived)
@@ -160,9 +164,18 @@ function CategoryEditor({ kind, from }: { kind: CategoryKind; from?: MonthKey })
     saveCategories([...cats.filter((x) => x.isDefault && x.id !== c.id).map((x) => changeCategory(x, { isDefault: false }, from)), changeCategory(c, { isDefault: true }, from)])
   const add = () => saveCategories([newCategory({ id: newId(), name: 'New', kind, ...(kind === 'bank' ? { needsCash: true, sharePct: 0 } : {}) }, from)])
   const remove = (c: Category) => {
-    set(c, { archived: true })
+    saveCategories([changeCategory(c, { archived: true }, from)])
     toast(`“${c.name}” removed`, { action: { label: 'Undo', run: () => saveCategories([c]) } })
   }
+  const askRemove = (c: Category) => {
+    const gone = changeCategory(c, { archived: true }, from)
+    const others = data.categories.some((x) => x.id !== c.id && !x.archived && (x.kind === 'bank' || x.kind === 'goal'))
+    const holds = (kind === 'bank' || kind === 'goal') && others ? (balancesAt({ ...data, categories: data.categories.map((x) => (x.id === c.id ? gone : x)) }, currentMonth()).get(c.id) ?? 0) : 0
+    if (holds) setLeaving({ now: c, gone, holds })
+    else remove(c)
+  }
+  /** Drop a row at a spot in the list (0 = first); `spot` may be between two others. */
+  const place = (id: string, spot: number) => placeCategory(id, cats.find((c, i) => i > spot && c.id !== id)?.id ?? null)
   const shareTotal = cats.reduce((s, c) => s + (c.sharePct ?? 0), 0)
   const earlier = cats.flatMap((c) => (c.past ?? []).filter((p) => !p.archived).map((p) => ({ c, p }))).sort((a, b) => b.p.until.localeCompare(a.p.until))
 
@@ -217,10 +230,7 @@ function CategoryEditor({ kind, from }: { kind: CategoryKind; from?: MonthKey })
           </thead>
           <tbody>
             {cats.map((c) => (
-              <tr key={c.id}>
-                <td>
-                  <input aria-label="Name" value={c.name} onChange={(e) => set(c, { name: e.target.value })} />
-                </td>
+              <CategoryRow key={c.id} category={c} list={cats} onPlace={place} onRename={(name) => set(c, { name })}>
                 {kind === 'fixed' && <td><NumInput label={`${c.name}: monthly`} value={c.amount} onChange={(v) => set(c, { amount: v })} /></td>}
                 {kind === 'semi' && (
                   <>
@@ -248,11 +258,11 @@ function CategoryEditor({ kind, from }: { kind: CategoryKind; from?: MonthKey })
                   </>
                 )}
                 <td>
-                  <button className="icon" title="Remove (past months keep it)" aria-label={`Remove ${c.name}`} onClick={() => remove(c)}>
+                  <button className="icon" title="Remove (past months keep it)" aria-label={`Remove ${c.name}`} onClick={() => askRemove(c)}>
                     ×
                   </button>
                 </td>
-              </tr>
+              </CategoryRow>
             ))}
           </tbody>
         </table>
@@ -276,7 +286,57 @@ function CategoryEditor({ kind, from }: { kind: CategoryKind; from?: MonthKey })
           </li>
         ))}
       </Fold>
+      {leaving && (
+        <MoveDialog
+          leaving={leaving.gone}
+          {...(leaving.holds > 0 ? { from: leaving.now.id } : { to: leaving.now.id })}
+          amount={Math.abs(leaving.holds)}
+          onClose={() => setLeaving(null)}
+          onRemove={() => remove(leaving.now)}
+        />
+      )}
     </Card>
+  )
+}
+
+/** A category's row. Its name comes first, with a handle to drag it to another place (or the arrow keys on it). */
+function CategoryRow({ category: c, list, onPlace, onRename, children }: { category: Category; list: Category[]; onPlace(id: string, spot: number): void; onRename(name: string): void; children: ReactNode }) {
+  const at = list.findIndex((x) => x.id === c.id)
+  const { ref, mark, drag, drop } = useSortable<HTMLTableRowElement>({
+    id: c.id,
+    label: c.name,
+    kind: `budget-${c.kind}`,
+    list: list.map((x, i) => ({ id: x.id, position: i })),
+    move: onPlace,
+    ignore: 'input, select, button',
+  })
+  return (
+    <tr ref={ref} {...drop} className={mark ? `drop-${mark}` : ''}>
+      <td>
+        <div className="named-row">
+          {list.length > 1 && (
+            <span
+              {...drag}
+              className="drag-handle"
+              role="button"
+              tabIndex={0}
+              aria-label={`Move ${c.name}`}
+              title="Drag to put it somewhere else"
+              onKeyDown={(e) => {
+                const to = e.key === 'ArrowUp' ? at - 1.5 : e.key === 'ArrowDown' ? at + 1.5 : null
+                if (to === null) return
+                e.preventDefault()
+                onPlace(c.id, to)
+              }}
+            >
+              ⋮⋮
+            </span>
+          )}
+          <input aria-label="Name" value={c.name} onChange={(e) => onRename(e.target.value)} />
+        </div>
+      </td>
+      {children}
+    </tr>
   )
 }
 

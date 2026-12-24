@@ -37,6 +37,20 @@ export const budgetHelp: HelpTopic[] = [
     ),
   },
   {
+    id: 'split',
+    title: 'Split one purchase over several categories',
+    words: 'divide costco target parts part receipt more than one category',
+    body: (
+      <>
+        <p>
+          In Add transaction, press <strong>Split</strong> next to the category. Pick a category and an amount for each part; the last one fills in what's left. Need more? Press <strong>+ Another category</strong>.
+        </p>
+        <p>It also works on something you already have, like a line from a card statement: press its name on Month, then Split.</p>
+        <p>Each part shows on its own in the lists, marked “split”. Importing a statement later still recognizes the whole purchase as one you already have.</p>
+      </>
+    ),
+  },
+  {
     id: 'log',
     title: 'Log an electric, gas or water bill',
     words: 'utility button',
@@ -51,6 +65,19 @@ export const budgetHelp: HelpTopic[] = [
     title: "See one category's transactions",
     words: 'filter show only row',
     body: <p>On Month, click any row in Everyday spending, Fixed bills or Savings banks. The list at the bottom then shows only that category, also when you switch months. Click the row again, or Show all, to see everything.</p>,
+  },
+  {
+    id: 'search',
+    title: 'Find a transaction from any month',
+    words: 'search transactions old store how much ever total spreadsheet csv export download taxes year',
+    body: (
+      <>
+        <p>
+          <strong>Transactions</strong> has all of them. Type a store, a person, a category or an amount (84 finds 84 dollars and any cents, 84.37 only that), and choose a category, a time or a person next to it. It says how many there are and what they come to, in total and per month.
+        </p>
+        <p>You can change and delete them right there. <strong>Download</strong> saves the list as a file that Excel and Google Sheets open, for example everything you gave last year.</p>
+      </>
+    ),
   },
   {
     id: 'import',
@@ -76,6 +103,20 @@ export const budgetHelp: HelpTopic[] = [
           <strong>Banks</strong> shows what each savings bank holds. The bar is how full it is compared with “Full at” in Setup; a bank with no full size is all green above zero, and the bar is empty at or below zero. Point at or tap a bank for details.
         </p>
         <p>A savings goal has a target and a last month. The dashed line on its bar is where it should be by now.</p>
+        <p>Press the name of a bank or goal to see it month by month: what was added, spent and moved, and what it held. Press a month there to see what was spent.</p>
+      </>
+    ),
+  },
+  {
+    id: 'move',
+    title: 'Move money from one bank to another',
+    words: 'transfer shift between savings banks goals below zero cover reallocate',
+    body: (
+      <>
+        <p>
+          Press <strong>Move money</strong> on Banks, or at Savings banks this month on Month. Choose From, To and the amount; under each you see what it holds now and what it will hold.
+        </p>
+        <p>It isn't spending, so no budget changes. It's listed with that month's transactions on Month: press it there to change it, or × to undo it. Moving money into a goal doesn't change what the goal gets each month; that's in Setup.</p>
       </>
     ),
   },
@@ -93,19 +134,20 @@ export const budgetHelp: HelpTopic[] = [
     id: 'history',
     title: 'Look back over a year',
     words: 'year totals past',
-    body: <p>History shows every category month by month for a year, with income and total spending. Pick another year at the top.</p>,
+    body: <p>History shows every category month by month for a year, with income and total spending. Press any number to see the transactions behind it. The last column is the average a month, over the months that are finished: handy when you set a budget. Pick another year at the top.</p>,
   },
   {
     id: 'setup',
     title: 'Change budgets, banks, goals and accounts',
-    words: 'settings category amount percent share start month archive remove bring back members earlier numbers',
+    words: 'settings category amount percent share start month archive remove bring back members earlier numbers order drag reorder sort',
     body: (
       <>
         <p>All of it is in Setup, and it saves as you go. An Everyday spending budget is a fixed amount or a percent of income (like tithing). Bank shares should add up to 100%; anything missing goes to the default bank.</p>
         <p>
           <strong>Changes below count from</strong> says from which month a new amount, share or goal counts: this month, next month, or the beginning (every month). Earlier months keep the numbers they had, listed under Earlier numbers. Names change everywhere.
         </p>
-        <p>× removes a category from that month on. Earlier months keep it, and so does any month where you spent something in it. To get one back, open Removed under its list and press Bring back.</p>
+        <p>Drag a row by its ⋮⋮ to put it somewhere else; Month and Banks show them in the same order.</p>
+        <p>× removes a category from that month on. Earlier months keep it, and so does any month where you spent something in it. If a bank or goal still holds money, it asks where that should go. To get one back, open Removed under its list and press Bring back.</p>
       </>
     ),
   },
