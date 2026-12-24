@@ -7,13 +7,16 @@ export const UTILITY_NAMES = ['Electric', 'Gas', 'Water']
 export const isUtility = (c: Pick<Category, 'name' | 'kind'>): boolean =>
   c.kind === 'semi' && UTILITY_NAMES.some((n) => n.toLowerCase() === c.name.trim().toLowerCase())
 
-/** A typed amount ("84.12", "$1,084.50", "-10") in dollars, rounded to cents; null if it isn't a usable number. */
-export function parseAmount(input: string): number | null {
+/** A typed number ("84.12", "$1,084.50", "-10", "0"), rounded to cents; null if it isn't one. */
+export function parseNumber(input: string): number | null {
   const s = input.replace(/[$,\s]/g, '')
   if (!/^-?(\d+\.?\d*|\.\d+)$/.test(s)) return null
   const value = Math.round(Number(s) * 100) / 100
-  return Number.isFinite(value) && value !== 0 ? value : null
+  return Number.isFinite(value) ? value : null
 }
+
+/** A typed amount of money; null if it isn't a number, or nothing. */
+export const parseAmount = (input: string): number | null => parseNumber(input) || null
 
 /** The spending line that Log saves: "Electric bill", in that category, on the given day. */
 export function utilityLogTxn(category: Pick<Category, 'id' | 'name'>, amount: number, date: ISODate): Txn {

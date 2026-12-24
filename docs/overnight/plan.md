@@ -11,7 +11,8 @@ tests, Help, What's new and notes; merge when both checks are green.
 - [x] Groundwork (Help, shared pieces, notes, server tests, situations)
 - [x] Bugs in Tasks
 - [x] Bugs in Routines
-- [ ] Bugs in Budget, House
+- [x] Bugs in Budget
+- [ ] Bugs in House
 - [ ] Tasks features · Routines features · Budget features · House features · find anything (Ctrl+K)
 - [ ] Second round of situations
 - [ ] Morning summary for W: what's new, what was fixed, how the situations went, what needs W
@@ -28,7 +29,8 @@ tests, Help, What's new and notes; merge when both checks are green.
   "next month" or "from the start".
 - Removing a category keeps it in the months it was used, and it can be brought back.
 - Moving money between banks is two linked entries, one out and one in. A split is one entry per category.
-- "Who" starts as whoever is signed in, then remembers the last choice on that device.
+- "Who" is whoever is signed in; when that can't be told from the names in Setup, the last choice on that device.
+- Restore and Start over download the old budget first instead of only asking.
 
 **Tasks**
 - Finishing a repeating task late moves it to the next date after today (Todoist's rule), and its sub-tasks open up again.

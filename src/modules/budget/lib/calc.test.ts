@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { addMonths, balancesAt as balancesAtBooks, goalMonthly, monthCount, monthSummary as monthSummaryBooks, reconcile as reconcileBooks, totalsFromTxns } from './calc'
+import {
+  addMonths, at, balancesAt as balancesAtBooks, changeCategory, goalExpected, goalMonthly, monthCount, monthSummary as monthSummaryBooks, newCategory,
+  reconcile as reconcileBooks, totalsFromTxns,
+} from './calc'
 import type { BudgetData, Category, MonthClose, MonthKey, Txn } from './model'
 
 // The math works on monthly totals; these wrappers build them from plain transactions.
@@ -82,7 +85,9 @@ describe('monthSummary', () => {
     expect(s.uncategorized).toBe(1)
   })
   it('goal monthly amount spreads the target over its months', () => {
-    expect(goalMonthly(d.categories.find((x) => x.id === 'baby')!)).toBe(100)
+    const baby = d.categories.find((x) => x.id === 'baby')!
+    expect(goalMonthly(baby, '2027-03')).toBe(100)
+    expect(goalMonthly(baby, '2028-01')).toBe(0)
   })
   it('a negative leftover (plus any underspend) all lands in the default bank', () => {
     const d2 = data([t('2026-12-01', 1000, 'pay', 'income')])
@@ -167,5 +172,83 @@ describe('addToTotals', () => {
     const quick = monthSummaryBooks({ ...d, totals: addToTotals(totalsFromTxns(before), added) }, '2027-01')
     const full = monthSummaryBooks({ ...d, totals: totalsFromTxns([...before, ...added]) }, '2027-01')
     expect(quick).toEqual(full)
+  })
+})
+
+describe('taking transactions out of the totals again', () => {
+  it('gives the totals from before', () => {
+    const before = totalsFromTxns([t('2027-01-03', 400, 'groceries')])
+    const added = [t('2027-01-10', 84.12, 'groceries'), t('2027-02-01', 9.99, 'groceries'), t('2027-01-11', 5, undefined)]
+    expect(addToTotals(addToTotals(before, added), added, -1)).toEqual(before)
+  })
+})
+
+describe('changes in Setup count from a month', () => {
+  const net = c('net', 'fixed', { amount: 60 })
+
+  it('months before keep the old amount', () => {
+    const next = changeCategory(net, { amount: 65 }, '2027-03')
+    expect([at(next, '2027-02').amount, at(next, '2027-03').amount, at(next, '2028-01').amount]).toEqual([60, 65, 65])
+  })
+  it('typing an amount digit by digit is one change', () => {
+    const typed = changeCategory(changeCategory(net, { amount: 6 }, '2027-03'), { amount: 65 }, '2027-03')
+    expect(typed).toEqual(changeCategory(net, { amount: 65 }, '2027-03'))
+  })
+  it('putting the old amount back leaves nothing behind', () => {
+    expect(changeCategory(changeCategory(net, { amount: 65 }, '2027-03'), { amount: 60 }, '2027-03')).toEqual(net)
+  })
+  it('a change for every month reaches back past earlier changes', () => {
+    const next = changeCategory(changeCategory(net, { amount: 65 }, '2027-03'), { amount: 70 })
+    expect([at(next, '2027-01').amount, at(next, '2027-03').amount]).toEqual([70, 70])
+    expect(next.past).toBeUndefined()
+  })
+  it('a change from now on also wins over one planned for later', () => {
+    const planned = changeCategory(net, { amount: 80 }, '2027-06')
+    const next = changeCategory(planned, { amount: 65 }, '2027-03')
+    expect([at(next, '2027-02').amount, at(next, '2027-03').amount, at(next, '2027-06').amount]).toEqual([60, 65, 65])
+  })
+  it('a name is the same in every month', () => {
+    const next = changeCategory(changeCategory(net, { amount: 65 }, '2027-03'), { name: 'Fiber' }, '2027-03')
+    expect(at(next, '2027-01')).toMatchObject({ name: 'Fiber', amount: 60 })
+  })
+  it('a share of zero and no amount at all are told apart from the values around them', () => {
+    const next = changeCategory(c('car', 'bank', { sharePct: 20 }), { sharePct: undefined }, '2027-03')
+    expect([at(next, '2027-02').sharePct, at(next, '2027-03').sharePct]).toEqual([20, undefined])
+    expect(at(changeCategory(c('car', 'bank'), { sharePct: 0 }, '2027-03'), '2027-02').sharePct).toBeUndefined()
+  })
+
+  const withCategories = (categories: Category[], txns: Txn[]) => ({ ...data(txns), categories })
+  it('a removed bill still counts in the months it was paid', () => {
+    const cats = [c('loan', 'fixed', { amount: 250 }), c('general', 'bank', { isDefault: true })]
+    const txns = [t('2026-12-15', 1000, 'pay', 'income'), t('2027-01-15', 1000, 'pay', 'income'), t('2027-02-15', 1000, 'pay', 'income')]
+    const removed = withCategories([changeCategory(cats[0], { archived: true }, '2027-03'), cats[1]], txns)
+    expect(monthSummary(removed, '2027-02')).toMatchObject({ fixed: [{ budget: 250, actual: 250 }], fixedTotal: 250, leftover: 750 })
+    expect(monthSummary(removed, '2027-03').fixed).toEqual([])
+    expect(balancesAt(removed, '2027-03').get('general')).toBe(750 + 750 + 1000)
+  })
+  it('spending in a category removed by then is shown, against a budget of nothing', () => {
+    const d = withCategories([c('club', 'semi', { amount: 50, archived: true }), c('general', 'bank', { isDefault: true })], [t('2027-01-03', 40, 'club')])
+    expect(monthSummary(d, '2027-01').semi).toEqual([expect.objectContaining({ budget: 0, actual: 40, net: -40 })])
+    expect(monthSummary(d, '2027-02').semi).toEqual([])
+    expect(balancesAt(d, '2027-01').get('general')).toBe(-40)
+  })
+  it('a category added in March is not in February', () => {
+    const d = withCategories([newCategory(c('club', 'fixed', { amount: 50 }), '2027-03'), c('general', 'bank', { isDefault: true })], [t('2026-12-15', 1000, 'pay', 'income')])
+    expect(monthSummary(d, '2027-02').fixed).toEqual([])
+    expect(monthSummary(d, '2027-03').fixed).toHaveLength(1)
+  })
+  it('the leftovers go to the bank that was the default then', () => {
+    const [a, b] = [c('general', 'bank', { isDefault: true }), c('house', 'bank')]
+    const d = withCategories([changeCategory(a, { isDefault: false }, '2027-03'), changeCategory(b, { isDefault: true }, '2027-03')], [t('2026-12-15', 1000, 'pay', 'income'), t('2027-02-15', 1000, 'pay', 'income')])
+    const added = (m: MonthKey) => monthSummary(d, m).banks.map((x) => x.allocation)
+    expect(added('2027-01')).toEqual([1000, 0])
+    expect(added('2027-03')).toEqual([0, 1000])
+  })
+  it('a goal that is raised later spreads what is still missing over the months left', () => {
+    const goal = c('baby', 'goal', { target: 1200, startMonth: '2027-01', endMonth: '2027-12' })
+    const raised = changeCategory(goal, { target: 2100 }, '2027-04')
+    expect([goalMonthly(raised, '2027-03'), goalMonthly(raised, '2027-04')]).toEqual([100, 200])
+    expect(goalExpected(raised, '2027-03')).toBe(300)
+    expect(goalExpected(raised, '2027-12')).toBe(2100)
   })
 })

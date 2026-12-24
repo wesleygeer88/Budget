@@ -15,6 +15,27 @@ export interface Change {
 export const whatsNew: Change[] = [
   {
     date: '2026-12-24',
+    section: 'Budget',
+    title: 'Change a transaction, and undo a delete',
+    text: 'Press the name of a transaction on Month to change anything about it. Deleting one shows Undo. What you add says your name by itself, and if something lands in another month, a message says where. Month opens on this month from the first day, and stays on the month you picked when you reload.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Budget',
+    title: 'Changing Setup no longer changes the past',
+    text: 'A new amount, share or goal counts from this month on (or next month, or every month: you choose at the top of Setup). Before, raising the Internet bill also raised it in every month gone by, and removing a category took it out of old months. Now old months keep it, and Bring back returns it. Setup also fits on a phone.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Budget',
+    title: 'Restore backup and Start over ask first',
+    text: 'They replace the whole budget for both of you, so they now ask, and download what was there before. Links from House to purchases stay.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
     section: 'Routines',
     title: 'See every step while a routine runs, and jump to any of them',
     text: 'Up next shows all the steps still to come, now on phones too (scroll down). Press one to do it now. Notes stay when you go Back, the screen stays on, and starting another routine asks first instead of throwing away the one you were doing.',

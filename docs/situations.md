@@ -1,50 +1,56 @@
 # Real-life situations
 
 Things W and Allie would really do in the app, each one an automatic browser check with made-up data (`e2e/situations/`).
-**128 situations: 63 worked the first time they were tried, 95 work now.**
+**133 situations: 113 work now. 128 of them were tried on the app as it was, and 63 of those worked.**
 
-"First time" is how it went on the app as it was when the situation was written. "Not yet" is a bug to fix or a feature to
-build (`e2e/situations/not-yet.ts`); everything marked "works" is checked again on every pull request.
+"First time" is how it went on the app as it was when the situation was written ("new" came with the change that made it
+work). "Not yet" is a bug to fix or a feature to build (`e2e/situations/not-yet.ts`); everything marked "works" is checked again on
+every pull request.
 This file is written by `node e2e/situations/list.mjs`; run it after adding a situation or changing `not-yet.ts`.
 
 ## Budget
 
 | # | Situation | Where | First time | Now |
 |---|---|---|---|---|
-| B1 | First purchase of the month: Ann adds $84.37 of groceries from the store | phone | failed | not yet |
+| B1 | First purchase of the month: Ann adds $84.37 of groceries from the store | phone | failed | works |
 | B2 | Typing an amount the way it looks on paper: $1,234.56 | computer and phone | works | works |
 | B3 | Amounts that make no sense are refused | computer | works | works |
 | B4 | Taking something back to the store: a refund lowers what was spent | computer and phone | works | works |
 | B5 | The electric bill comes in: log it straight from its row | computer and phone | works | works |
 | B6 | Adding a receipt found in a coat pocket from last month | computer | works | works |
-| B7 | Typed $480 instead of $48: fix the amount without deleting it | computer and phone | failed | not yet |
-| B8 | Deleted the wrong transaction: Undo brings it back | computer and phone | failed | not yet |
+| B7 | Typed $480 instead of $48: fix the amount without deleting it | computer and phone | failed | works |
+| B8 | Deleted the wrong transaction: Undo brings it back | computer and phone | failed | works |
 | B9 | Importing the same bank download twice does not double anything | computer | works | works |
 | B10 | A credit card download, where purchases are positive numbers, comes in as spending | computer | works | works |
 | B11 | A messy bank file: title lines, blank rows, commas in names, ($12.50) | computer | works | works |
 | B12 | Put Kroger in Groceries once and the next Kroger lands there by itself | computer and phone | works | works |
-| B13 | Internet goes up from $60 to $75: this month changes, past months keep $60 | computer | failed | not yet |
-| B14 | Paid off the car: remove the loan in Setup and past months still show it | computer | failed | not yet |
-| B15 | Removed a category by mistake: bring it back in Setup | computer and phone | failed | not yet |
+| B13 | Internet goes up from $60 to $75: this month changes, past months keep $60 | computer | failed | works |
+| B14 | Paid off the car: remove the loan in Setup and past months still show it | computer | failed | works |
+| B15 | Removed a category by mistake: bring it back in Setup | computer and phone | failed | works |
 | B16 | Renaming a category renames it everywhere | computer | works | works |
-| B17 | This month's paycheck pays for next month | computer and phone | failed | not yet |
+| B17 | This month's paycheck pays for next month | computer and phone | failed | works |
 | B18 | Bank shares that add up to more than 100% are pointed out | computer | works | works |
 | B19 | A trip costs more than the Vacation bank holds: it shows how far below zero | computer and phone | works | works |
 | B20 | Month end: type what is in each account and see short or over | computer and phone | works | works |
-| B21 | Adding to a month that was already closed says so | computer | failed | not yet |
+| B21 | Adding to a month that was already closed says so | computer | failed | works |
 | B22 | History: tap a number to see what made it up | computer and phone | failed | not yet |
-| B23 | Restoring a backup asks first, because it replaces everything | computer | failed | not yet |
+| B23 | Restoring a backup asks first, because it replaces everything | computer | failed | works |
 | B24 | Picking the wrong file for a restore changes nothing | computer | works | works |
 | B25 | What did we spend on fuel this month? Tap Fuel to see only that | computer and phone | works | works |
 | B26 | How much have we ever spent at Corner Market? Search every month at once | computer and phone | failed | not yet |
 | B27 | One Costco trip, two categories: split $120 into groceries and household | computer and phone | failed | not yet |
 | B28 | Move $200 from General to Vacation | computer and phone | failed | not yet |
 | B29 | Both of us add a purchase at the same moment and both are kept | computer and phone | works | works |
-| B30 | Will changes Setup while Ann adds spending: neither loses anything | computer | failed | not yet |
+| B30 | Will changes Setup while Ann adds spending: neither loses anything | computer | failed | works |
 | B31 | Changing an amount in Setup and closing the tab right away still saves it | computer | works | works |
-| B32 | When Ann adds something on her phone it says Ann, not Will | computer and phone | failed | not yet |
-| B33 | A bigger paycheck raises the 10% tithing budget by itself | computer | failed | not yet |
+| B32 | When Ann adds something on her phone it says Ann, not Will | computer and phone | failed | works |
+| B33 | A bigger paycheck raises the 10% tithing budget by itself | computer | failed | works |
 | B34 | The Import page fits a phone screen | phone | failed | works |
+| B35 | Internet goes up next month: set it now, this month stays as it is | computer | new | works |
+| B36 | Internet was typed in wrong from the start: fix it in every month | computer | new | works |
+| B37 | A purchase belongs in last month: change its date, and the app says where it went | computer and phone | new | works |
+| B38 | Setting up banks, a goal and accounts on a phone: every field can be read and typed in | phone | new | works |
+| B39 | Restoring a backup saves what was there first, so there is a way back | computer | new | works |
 
 ## Tasks
 
@@ -156,6 +162,6 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | A9 | One of us in Budget and the other in Tasks at the same moment | computer and phone | works | works |
 | A10 | Help explains every section, and searching it finds the answer | computer and phone | failed | works |
 | A11 | On a phone the tab you are on is always in view | phone | failed | works |
-| A12 | Reload while looking at an earlier month and stay on that month | computer and phone | failed | not yet |
+| A12 | Reload while looking at an earlier month and stay on that month | computer and phone | failed | works |
 | A13 | Browser tabs and bookmarks say which page they are | computer | failed | works |
 | A14 | Will sees himself signed in and Ann sees herself | computer | works | works |

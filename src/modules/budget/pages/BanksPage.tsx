@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useBudget } from '../lib/store'
-import { balancesAt, currentMonth, goalExpected, goalMonthly, prevMonth, reconcile } from '../lib/calc'
+import { at, balancesAt, currentMonth, goalExpected, goalMonthly, prevMonth, reconcile } from '../lib/calc'
 import { money, money0, monthLabel } from '../lib/format'
 import { Card, Signed, Stat } from '../components/ui'
 import { BarList, type BarItem } from '../components/BarList'
@@ -17,8 +17,9 @@ export function BanksPage() {
   const lastClose = [...data.closes].sort((a, b) => b.month.localeCompare(a.month))[0]
   const rec = useMemo(() => (lastClose ? reconcile(data, lastClose) : null), [data, lastClose])
 
-  const banks = data.categories.filter((c) => c.kind === 'bank' && !c.archived)
-  const goals = data.categories.filter((c) => c.kind === 'goal' && !c.archived)
+  const current = data.categories.map((c) => at(c, asOf)).filter((c) => !c.archived)
+  const banks = current.filter((c) => c.kind === 'bank')
+  const goals = current.filter((c) => c.kind === 'goal')
   const balance = (id: string) => bal.get(id) ?? 0
   const banksTotal = round2(banks.reduce((s, c) => s + balance(c.id), 0))
   const goalsTotal = round2(goals.reduce((s, c) => s + balance(c.id), 0))
@@ -57,7 +58,7 @@ export function BanksPage() {
     ]
     if (!done && g.startMonth && g.endMonth) details.push(['Should have by now', money(expected)])
     if (g.endMonth) details.push([pastDue ? 'Was due' : 'Due', monthLabel(g.endMonth)])
-    if (g.startMonth && g.endMonth) details.push(['Adds each month', money(goalMonthly(g))])
+    if (g.startMonth && g.endMonth) details.push(['Adds each month', money(goalMonthly(g, asOf < g.startMonth ? g.startMonth : asOf))])
     return {
       id: g.id,
       name: g.name,

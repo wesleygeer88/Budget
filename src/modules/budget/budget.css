@@ -48,6 +48,8 @@
 .txn-list li > input[type=checkbox] { grid-area: chk; }
 .txn-list .t-date { grid-area: date; color: var(--muted); font-size: 12px; }
 .txn-list .t-desc { grid-area: desc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.txn-list button.t-desc { display: block; padding: 4px 0; border: none; background: none; font: inherit; text-align: left; border-radius: 4px; }
+.txn-list button.t-desc:hover { text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
 .txn-list .t-amt { grid-area: amt; text-align: right; font-variant-numeric: tabular-nums; }
 .txn-list select:not(.kind) { grid-area: cat; }
 .txn-list select.kind { grid-area: kind; font-size: 12px; padding: 2px; }
@@ -68,12 +70,34 @@ table.edit input { width: 100%; font-size: 14px; padding: 6px; }
 table.edit input[type=checkbox], table.edit input[type=radio] { width: auto; }
 table.edit .num-input { max-width: 100px; text-align: right; }
 table.edit td { border-top: none; padding: 3px; vertical-align: middle; }
+/* Phones: a savings bank, goal or account has more fields than fit side by side, so each one becomes a small block. */
+@media (max-width: 719px) {
+  table.blocks, table.blocks tbody { display: block; }
+  table.blocks thead { display: none; }
+  table.blocks tr { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; padding: 12px 0; border-top: 1px solid var(--border); }
+  table.blocks tr:first-child { border-top: none; padding-top: 4px; }
+  table.blocks.goal tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  table.blocks.account tr { grid-template-columns: minmax(0, 1fr); }
+  table.blocks td { display: block; padding: 0; min-width: 0; }
+  table.blocks td:first-child { grid-column: 1 / -1; padding-right: 40px; }
+  table.blocks td:last-child { position: absolute; top: 12px; right: 0; }
+  table.blocks tr:first-child td:last-child { top: 4px; }
+  table.blocks.goal td:nth-child(n + 3) { order: 1; } /* the starting balance goes beside the target */
+  table.blocks.goal td:nth-child(5) { order: 0; }
+  table.blocks td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: 12px; color: var(--muted); }
+  table.blocks td.center { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 8px; min-height: 32px; }
+  table.blocks td.center::before { margin: 0; font-size: 14px; }
+  table.blocks td.num { text-align: left; }
+  table.blocks .num-input { max-width: none; text-align: left; }
+  table.blocks select { width: 100%; }
+}
 table.history { font-size: 13px; }
 table.history td:first-child { position: sticky; left: 0; background: var(--surface); white-space: nowrap; }
 table.history tr.group td { font-weight: 600; color: var(--muted); padding-top: 12px; }
 table.history tr.em td { font-weight: 600; }
 
-.sheet .big-amount { font-size: 32px; text-align: center; font-weight: 600; }
+/* Bigger than the 16px every field has on phones. */
+.sheet input.big-amount { font-size: 32px !important; text-align: center; font-weight: 600; }
 
 
 @media (min-width: 900px) {
@@ -173,3 +197,11 @@ td.log-cell { position: relative; }
   .log-btn { position: absolute; top: 50%; left: max(4px, calc((100% - 170px) / 2)); transform: translateY(-50%); margin: 0; padding: 1px 9px; }
   .log-form { top: 50%; transform: translateY(-50%); left: max(4px, calc((100% - 170px) / 2)); }
 }
+
+/* ---------- a closed month, and which month Setup changes count from ---------- */
+.closed-note { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--chip); font-size: 14px; }
+.counts-from { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 10px 14px; border-radius: 10px; background: var(--chip); font-size: 14px; }
+.counts-from select { font-size: 14px; padding: 5px 8px; }
+.counts-from .hint { margin: 0; }
+.fold { margin-top: 10px; font-size: 14px; }
+.fold summary { cursor: pointer; color: var(--muted); }

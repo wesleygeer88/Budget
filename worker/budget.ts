@@ -1,6 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 import { bad, DATE, ID, json, MONTH, notFound, now, readJson, type Json, type ModuleApi } from './http'
-import { commit as commitTo, versionOf } from './db'
+import { bump, commit as commitTo, versionOf } from './db'
 import { readReceipt } from './receiptAi'
 
 /**
@@ -63,6 +63,48 @@ interface CategoryRow {
   target_cents: number | null
   start_month: string | null
   end_month: string | null
+  /** What counted in earlier months, as JSON (see DATED). */
+  past: string
+}
+
+/** The numbers that can differ from month to month (Category.past in the app): app name, column, and how it's stored. */
+const DATED = [
+  ['archived', 'archived', 'flag'],
+  ['amount', 'amount_cents', 'money'],
+  ['percentOfIncome', 'percent_of_income', 'num'],
+  ['sharePct', 'share_pct', 'num'],
+  ['isDefault', 'is_default', 'flag'],
+  ['target', 'target_cents', 'money'],
+  ['startMonth', 'start_month', 'month'],
+  ['endMonth', 'end_month', 'month'],
+] as const
+const MAX_PAST = 200
+
+function pastOut(rows: Json[]): Json[] {
+  return rows.map((r) => {
+    const p: Json = { until: r.until }
+    for (const [name, col, type] of DATED) if (r[col] != null) p[name] = type === 'money' ? fromCents(r[col]) : type === 'flag' ? !!r[col] : r[col]
+    return p
+  })
+}
+
+function pastIn(v: unknown): Json[] | Problem {
+  if (v == null) return []
+  if (!Array.isArray(v) || v.length > MAX_PAST) return no('past must be a list')
+  const out: Json[] = []
+  for (const p of v as Json[]) {
+    if (!p || typeof p !== 'object' || typeof p.until !== 'string' || !MONTH.test(p.until)) return no('past needs a month')
+    const row: Json = { until: p.until }
+    for (const [name, col, type] of DATED) {
+      if (p[name] == null || p[name] === '') continue
+      const x = type === 'money' ? money(p[name], name) : type === 'num' ? num(p[name], name) : type === 'flag' ? (p[name] ? 1 : null) : p[name]
+      if (isProblem(x)) return x
+      if (type === 'month' && (typeof x !== 'string' || !MONTH.test(x))) return no(`${name} must be YYYY-MM`)
+      if (x != null) row[col] = x
+    }
+    out.push(row)
+  }
+  return out.sort((a, b) => ((a.until as string) < (b.until as string) ? -1 : 1))
 }
 
 function categoryOut(r: CategoryRow): Json {
@@ -77,13 +119,15 @@ function categoryOut(r: CategoryRow): Json {
   if (r.target_cents != null) c.target = fromCents(r.target_cents)
   if (r.start_month) c.startMonth = r.start_month
   if (r.end_month) c.endMonth = r.end_month
+  const past = JSON.parse(r.past) as Json[]
+  if (past.length) c.past = pastOut(past)
   return c
 }
 
 /** A category from the app, checked. Returns the column values in CATEGORY_COLS order. */
 const CATEGORY_COLS = [
   'id', 'name', 'kind', 'position', 'archived', 'amount_cents', 'percent_of_income', 'share_pct', 'is_default', 'needs_cash',
-  'cap_cents', 'opening_balance_cents', 'target_cents', 'start_month', 'end_month',
+  'cap_cents', 'opening_balance_cents', 'target_cents', 'start_month', 'end_month', 'past',
 ] as const
 function categoryIn(c: Json, position: number): unknown[] | Problem {
   if (typeof c.id !== 'string' || !ID.test(c.id)) return no('category id is not valid')
@@ -107,6 +151,9 @@ function categoryIn(c: Json, position: number): unknown[] | Problem {
     if (v != null && v !== '' && (typeof v !== 'string' || !MONTH.test(v))) return no(`${k} must be YYYY-MM`)
     vals.push(v || null)
   }
+  const past = pastIn(c.past)
+  if (isProblem(past)) return past
+  vals.push(JSON.stringify(past))
   return vals
 }
 
@@ -232,6 +279,23 @@ function closeStatements(db: D1Database, c: Json, accounts: Set<string>, who: st
 
 const commit = (db: D1Database, stmts: D1PreparedStatement[], extra: Json = {}) => commitTo(db, 'budget_version', stmts, extra)
 
+/** Save categories from Setup, in one go. A new one goes to the end of the list; a known one keeps its place. */
+async function saveCategories(db: D1Database, list: Json[], who: string | null): Promise<Response> {
+  const known = await db.prepare('SELECT id, position FROM budget_categories').all<{ id: string; position: number }>()
+  const at = new Map(known.results.map((r) => [r.id, r.position]))
+  let next = Math.max(-1, ...at.values()) + 1
+  const stmts: D1PreparedStatement[] = []
+  for (const c of list) {
+    const v = categoryIn(c, at.get(c.id as string) ?? next++)
+    if (isProblem(v)) return bad(v.msg)
+    stmts.push(categoryUpsert(db, v, who))
+    // Only one bank gets the leftovers.
+    if (c.isDefault) stmts.push(db.prepare('UPDATE budget_categories SET is_default = 0 WHERE id != ?1 AND is_default = 1').bind(c.id))
+  }
+  if (!stmts.length) return bad('Nothing to change')
+  return commit(db, stmts)
+}
+
 async function idSet(db: D1Database, table: 'budget_categories' | 'budget_accounts'): Promise<Set<string>> {
   const r = await db.prepare(`SELECT id FROM ${table}`).all<{ id: string }>()
   return new Set(r.results.map((x) => x.id))
@@ -239,8 +303,8 @@ async function idSet(db: D1Database, table: 'budget_categories' | 'budget_accoun
 
 // ---------- reads ----------
 
-async function loadBooks(db: D1Database) {
-  const [ver, settings, members, cats, accts, rules, closes, balances, totals, legacy] = await db.batch([
+async function loadBooks(db: D1Database, who: string | null = null) {
+  const [ver, settings, members, cats, accts, rules, closes, balances, totals, legacy, me] = await db.batch([
     db.prepare('SELECT v FROM budget_version WHERE id = 1'),
     db.prepare('SELECT start_month FROM budget_settings WHERE id = 1'),
     db.prepare('SELECT name FROM budget_members ORDER BY position, name'),
@@ -251,9 +315,10 @@ async function loadBooks(db: D1Database) {
     db.prepare('SELECT month, account_id, balance_cents FROM budget_close_balances'),
     db.prepare(
       `SELECT month, kind, category_id, SUM(amount_cents) AS cents, COUNT(*) AS n FROM budget_txns
-       GROUP BY month, kind, category_id ORDER BY month`,
+       WHERE deleted_at IS NULL GROUP BY month, kind, category_id ORDER BY month`,
     ),
-    db.prepare(`SELECT DISTINCT CAST(substr(month, 1, 4) AS INTEGER) AS y FROM budget_txns WHERE source = 'legacy' ORDER BY y`),
+    db.prepare(`SELECT DISTINCT CAST(substr(month, 1, 4) AS INTEGER) AS y FROM budget_txns WHERE source = 'legacy' AND deleted_at IS NULL ORDER BY y`),
+    db.prepare('SELECT name FROM app_people WHERE email = ?1').bind(who),
   ])
   const s = settings.results[0] as { start_month: string } | undefined
   const bal = new Map<string, Record<string, number>>()
@@ -293,12 +358,14 @@ async function loadBooks(db: D1Database) {
       count: t.n,
     })),
     legacyYears: (legacy.results as { y: number }[]).map((r) => r.y),
+    /** Who is looking, to fill in "who" on what they add. */
+    me: who ? { email: who, name: (me.results[0] as { name: string } | undefined)?.name ?? '' } : null,
   }
 }
 
 async function loadTxns(db: D1Database, from: string, to: string): Promise<Json[]> {
   const r = await db
-    .prepare('SELECT * FROM budget_txns WHERE date >= ?1 AND date <= ?2 ORDER BY date, created_at, id')
+    .prepare('SELECT * FROM budget_txns WHERE deleted_at IS NULL AND date >= ?1 AND date <= ?2 ORDER BY date, created_at, id')
     .bind(from, to)
     .all<TxnRow>()
   return r.results.map(txnOut)
@@ -358,6 +425,38 @@ function replaceAll(db: D1Database, data: Json, who: string | null): D1PreparedS
   return stmts
 }
 
+/**
+ * House remembers which purchase something came from, what a project cost, and which category a company is paid from.
+ * Replacing the budget would drop those links, so put back the ones whose other end is in the new budget too.
+ */
+async function relinkHouse(db: D1Database): Promise<D1PreparedStatement[]> {
+  const [items, jobs, providers] = await db.batch([
+    db.prepare('SELECT id, budget_txn_id AS link FROM house_items WHERE budget_txn_id IS NOT NULL'),
+    db.prepare('SELECT * FROM house_job_txns'),
+    db.prepare('SELECT id, budget_category_id AS link FROM house_providers WHERE budget_category_id IS NOT NULL'),
+  ])
+  const all = (rows: unknown[]) => JSON.stringify(rows)
+  const link = (table: string, column: string, target: string, rows: unknown[]) =>
+    db
+      .prepare(
+        `UPDATE ${table} SET ${column} = r.link
+         FROM (SELECT json_extract(value, '$.id') AS id, json_extract(value, '$.link') AS link FROM json_each(?1)) AS r
+         WHERE ${table}.id = r.id AND r.link IN (SELECT id FROM ${target})`,
+      )
+      .bind(all(rows))
+  return [
+    link('house_items', 'budget_txn_id', 'budget_txns', items.results),
+    link('house_providers', 'budget_category_id', 'budget_categories', providers.results),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO house_job_txns (job_id, txn_id)
+         SELECT json_extract(value, '$.job_id'), json_extract(value, '$.txn_id') FROM json_each(?1)
+         WHERE json_extract(value, '$.txn_id') IN (SELECT id FROM budget_txns)`,
+      )
+      .bind(all(jobs.results)),
+  ]
+}
+
 // ---------- router ----------
 
 export const budgetApi: ModuleApi = async (req, db, who, path, env) => {
@@ -371,7 +470,7 @@ export const budgetApi: ModuleApi = async (req, db, who, path, env) => {
     return readReceipt(body, db, env?.ANTHROPIC_API_KEY)
   }
 
-  if (path === '' && method === 'GET') return json(await loadBooks(db))
+  if (path === '' && method === 'GET') return json(await loadBooks(db, who))
 
   if (path === '/version' && method === 'GET') return json({ version: await versionOf(db, 'budget_version') })
 
@@ -405,19 +504,33 @@ export const budgetApi: ModuleApi = async (req, db, who, path, env) => {
     return commit(db, [...bulk(db, TXN_INSERT, rows, 10, who), ...bulk(db, RULE_UPSERT, rules, 3)])
   }
 
-  if (path === '/txns/delete' && method === 'POST') {
+  // Delete transactions, or bring deleted ones back. What House links to them is still linked when they come back.
+  if ((path === '/txns/delete' || path === '/txns/restore') && method === 'POST') {
     const body = await readJson(req, 2_000_000)
     if (body instanceof Response) return body
     const ids = (Array.isArray(body.ids) ? body.ids : []).filter((i): i is string => typeof i === 'string' && ID.test(i))
     if (!ids.length) return bad('ids is required')
-    return commit(db, bulk(db, (cols) => `DELETE FROM budget_txns WHERE id IN (SELECT ${cols} FROM json_each(?1))`, ids.map((i) => [i]), 1))
+    const deleting = path === '/txns/delete'
+    return commit(
+      db,
+      bulk(
+        db,
+        (cols) =>
+          `UPDATE budget_txns SET deleted_at = ?2, updated_by = ?3
+           WHERE id IN (SELECT ${cols} FROM json_each(?1)) AND deleted_at IS ${deleting ? '' : 'NOT '}NULL`,
+        ids.map((i) => [i]),
+        1,
+        deleting ? now() : null,
+        who,
+      ),
+    )
   }
 
   const txn = path.match(/^\/txns\/([A-Za-z0-9_-]{1,64})$/)
   if (txn && method === 'PATCH') {
     const body = await readJson(req)
     if (body instanceof Response) return body
-    const cur = await db.prepare('SELECT * FROM budget_txns WHERE id = ?1').bind(txn[1]).first<TxnRow>()
+    const cur = await db.prepare('SELECT * FROM budget_txns WHERE id = ?1 AND deleted_at IS NULL').bind(txn[1]).first<TxnRow>()
     if (!cur) return notFound()
     const cats = await idSet(db, 'budget_categories')
     const patch = (body.patch && typeof body.patch === 'object' ? body.patch : {}) as Json
@@ -435,20 +548,17 @@ export const budgetApi: ModuleApi = async (req, db, who, path, env) => {
     ])
   }
 
+  if (path === '/categories' && method === 'PUT') {
+    const body = await readJson(req)
+    if (body instanceof Response) return body
+    return saveCategories(db, Array.isArray(body.categories) ? (body.categories as Json[]) : [], who)
+  }
+
   const cat = path.match(/^\/categories\/([A-Za-z0-9_-]{1,64})$/)
   if (cat && method === 'PUT') {
     const body = await readJson(req)
     if (body instanceof Response) return body
-    const pos = await db
-      .prepare('SELECT COALESCE((SELECT position FROM budget_categories WHERE id = ?1), (SELECT COALESCE(MAX(position), -1) + 1 FROM budget_categories)) AS p')
-      .bind(cat[1])
-      .first<{ p: number }>()
-    const v = categoryIn({ ...body, id: cat[1] }, pos?.p ?? 0)
-    if (isProblem(v)) return bad(v.msg)
-    const stmts = [categoryUpsert(db, v, who)]
-    // Only one default bank.
-    if (body.isDefault) stmts.push(db.prepare('UPDATE budget_categories SET is_default = 0 WHERE id != ?1 AND is_default = 1').bind(cat[1]))
-    return commit(db, stmts)
+    return saveCategories(db, [{ ...body, id: cat[1] }], who)
   }
 
   const acct = path.match(/^\/accounts\/([A-Za-z0-9_-]{1,64})$/)
@@ -553,7 +663,7 @@ export const budgetApi: ModuleApi = async (req, db, who, path, env) => {
   // Everything in one file (the backup format).
   if (path === '/export' && method === 'GET') {
     const b = await loadBooks(db)
-    const all = await db.prepare('SELECT * FROM budget_txns ORDER BY date, created_at, id').all<TxnRow>()
+    const all = await db.prepare('SELECT * FROM budget_txns WHERE deleted_at IS NULL ORDER BY date, created_at, id').all<TxnRow>()
     return json({
       version: 1,
       settings: b.settings,
@@ -577,7 +687,7 @@ export const budgetApi: ModuleApi = async (req, db, who, path, env) => {
     if (data.version !== 1) return bad('Not a budget backup')
     const stmts = replaceAll(db, data, who)
     if (isProblem(stmts)) return bad(stmts.msg)
-    return commit(db, stmts)
+    return commit(db, [...stmts, ...(await relinkHouse(db)), bump(db, 'house_version')])
   }
 
   // The old one-document-per-month storage is gone; refuse writes from browsers still running the old app.

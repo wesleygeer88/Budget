@@ -1,4 +1,4 @@
-import type { Category, Ledger, MonthClose, MonthKey, MonthTotal, Txn } from './model'
+import type { Category, Ledger, MonthClose, MonthKey, MonthlyValues, MonthTotal, PastValues, Txn } from './model'
 
 /** What the budget math needs: settings, categories, accounts and the monthly totals. */
 export type Books = Pick<Ledger, 'settings' | 'categories' | 'accounts' | 'totals'>
@@ -33,6 +33,44 @@ export function currentMonth(now = new Date()): MonthKey {
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100
+
+// ---------- setup, month by month ----------
+
+const MONTHLY = ['archived', 'amount', 'percentOfIncome', 'sharePct', 'isDefault', 'target', 'startMonth', 'endMonth'] as const satisfies readonly (keyof MonthlyValues)[]
+/** Just the values that can differ from month to month, all of them present. */
+const monthly = (v: MonthlyValues) => Object.fromEntries(MONTHLY.map((k) => [k, v[k] || (v[k] === 0 ? 0 : undefined)])) as MonthlyValues
+
+/** A category the way it was set up in a month. */
+export function at(c: Category, m: MonthKey): Category {
+  const p = c.past?.find((x) => m < x.until)
+  return p ? { ...c, ...monthly(p) } : c
+}
+
+/**
+ * Change a category. Amounts, shares, goals and removing count from the month `from`, and earlier months keep what
+ * they had; without `from` the change counts for every month. Names and the like are the same in every month.
+ */
+export function changeCategory(c: Category, patch: Partial<Category>, from?: MonthKey): Category {
+  const next = { ...c, ...patch }
+  const dated = Object.fromEntries(MONTHLY.filter((k) => k in patch).map((k) => [k, patch[k]])) as MonthlyValues
+  if (!Object.keys(dated).length) return next
+  let past = [...(c.past ?? [])]
+  if (from && !past.some((p) => p.until === from)) past.push({ until: from, ...monthly(at(c, prevMonth(from))) })
+  past.sort((a, b) => a.until.localeCompare(b.until))
+  past = past.map((p) => (!from || p.until > from ? { ...p, ...dated } : p))
+  return { ...next, past: tidy(past, next) }
+}
+
+/** A new category; with `from`, months before it don't have it. */
+export const newCategory = (c: Category, from?: MonthKey): Category => (from ? { ...c, past: [{ until: from, archived: true }] } : c)
+
+/** Leave out what is the same as what comes after it. */
+function tidy(past: PastValues[], now: MonthlyValues): PastValues[] | undefined {
+  const same = (a: MonthlyValues, b: MonthlyValues) => MONTHLY.every((k) => (a[k] || (a[k] === 0 ? 0 : undefined)) === (b[k] || (b[k] === 0 ? 0 : undefined)))
+  const out: PastValues[] = []
+  for (const p of [...past].reverse()) if (!same(p, out[0] ?? now)) out.unshift(p)
+  return out.length ? out : undefined
+}
 
 // ---------- per-month budget ----------
 
@@ -95,10 +133,10 @@ export function totalsFromTxns(txns: Txn[]): MonthTotal[] {
 }
 
 /**
- * Monthly totals with some new transactions counted in. The app uses this to show a new entry in the
- * figures at once; the server's totals replace it when they arrive. Doesn't change `totals`.
+ * Monthly totals with some transactions counted in, or taken out again with `sign` -1. The app uses this to show a
+ * change in the figures at once; the server's totals replace it when they arrive. Doesn't change `totals`.
  */
-export function addToTotals(totals: MonthTotal[], txns: Txn[]): MonthTotal[] {
+export function addToTotals(totals: MonthTotal[], txns: Txn[], sign: 1 | -1 = 1): MonthTotal[] {
   if (!txns.length) return totals
   const key = (month: MonthKey, kind: Txn['kind'], categoryId?: string) => `${month}|${kind}|${categoryId ?? ''}`
   const next = [...totals]
@@ -109,12 +147,12 @@ export function addToTotals(totals: MonthTotal[], txns: Txn[]): MonthTotal[] {
     const i = at.get(k)
     if (i === undefined) {
       at.set(k, next.length)
-      next.push({ month, kind: t.kind, ...(t.categoryId ? { categoryId: t.categoryId } : {}), total: round2(t.amount), count: 1 })
+      next.push({ month, kind: t.kind, ...(t.categoryId ? { categoryId: t.categoryId } : {}), total: round2(sign * t.amount), count: sign })
     } else {
-      next[i] = { ...next[i], total: round2(next[i].total + t.amount), count: next[i].count + 1 }
+      next[i] = { ...next[i], total: round2(next[i].total + sign * t.amount), count: next[i].count + sign }
     }
   }
-  return next
+  return next.filter((r) => r.count !== 0)
 }
 
 interface MonthIndex {
@@ -151,19 +189,38 @@ export function activeMonths(totals: MonthTotal[]): MonthKey[] {
   return [...byMonth(totals).keys()].sort()
 }
 
-export function goalMonthly(g: Category): number {
-  if (!g.startMonth || !g.endMonth || !g.target) return 0
-  const n = monthCount(g.startMonth, g.endMonth)
-  if (n === 0) return 0
-  return round2(Math.max(0, g.target - (g.openingBalance ?? 0)) / n)
+/**
+ * What a goal is planned to get, stretch by stretch. When its target or dates were changed along the way, what's still
+ * missing then is spread over the months left.
+ */
+function* goalPlan(g: Category): Generator<{ from: MonthKey; to: MonthKey; perMonth: number }> {
+  let saved = g.openingBalance ?? 0
+  let since = ''
+  for (const p of [...(g.past ?? []), { ...g, until: '9999-12' }]) {
+    const { startMonth, endMonth, target } = p
+    if (!p.archived && startMonth && endMonth && target) {
+      const from = startMonth > since ? startMonth : since
+      const left = monthCount(from, endMonth)
+      const to = endMonth < prevMonth(p.until) ? endMonth : prevMonth(p.until)
+      if (left > 0 && to >= from) {
+        const perMonth = round2(Math.max(0, target - saved) / left)
+        yield { from, to, perMonth }
+        saved += perMonth * monthCount(from, to)
+      }
+    }
+    since = p.until
+  }
 }
 
-function goalActive(g: Category, m: MonthKey) {
-  return !!g.startMonth && !!g.endMonth && m >= g.startMonth && m <= g.endMonth
+/** What a goal gets in a month. */
+export function goalMonthly(g: Category, m: MonthKey): number {
+  for (const p of goalPlan(g)) if (m >= p.from && m <= p.to) return p.perMonth
+  return 0
 }
 
-const active = (data: Books, kind: Category['kind']) =>
-  data.categories.filter((c) => c.kind === kind && !c.archived)
+/** Categories of a kind in a month: the ones set up then, and removed ones that still had spending. */
+const inMonth = (data: Books, kind: Category['kind'], m: MonthKey, spent: MonthIndex['expense']) =>
+  data.categories.map((c) => at(c, m)).filter((c) => c.kind === kind && (!c.archived || spent.has(c.id)))
 
 export function monthSummary(data: Books, m: MonthKey): MonthSummary {
   const idx = byMonth(data.totals)
@@ -172,23 +229,24 @@ export function monthSummary(data: Books, m: MonthKey): MonthSummary {
   const incomeReceived = thisMonth.income
   const sumBy = (categoryId: string) => thisMonth.expense.get(categoryId)?.total ?? 0
 
-  const fixed: LineResult[] = active(data, 'fixed').map((c) => {
-    const budget = c.amount ?? 0
+  const of = (kind: Category['kind']) => inMonth(data, kind, m, thisMonth.expense)
+
+  const fixed: LineResult[] = of('fixed').map((c) => {
+    const budget = c.archived ? 0 : (c.amount ?? 0)
     const hasTxns = (thisMonth.expense.get(c.id)?.count ?? 0) > 0
     // A fixed bill with no matching transaction is assumed paid as forecast.
     const actual = hasTxns ? sumBy(c.id) : budget
     return { category: c, budget, actual, net: round2(budget - actual) }
   })
 
-  const semi: LineResult[] = active(data, 'semi').map((c) => {
-    const budget =
-      c.percentOfIncome != null ? round2((income * c.percentOfIncome) / 100) : (c.amount ?? 0)
+  const semi: LineResult[] = of('semi').map((c) => {
+    const budget = c.archived ? 0 : c.percentOfIncome != null ? round2((income * c.percentOfIncome) / 100) : (c.amount ?? 0)
     const actual = sumBy(c.id)
     return { category: c, budget, actual, net: round2(budget - actual) }
   })
 
-  const goals: GoalResult[] = active(data, 'goal').map((c) => {
-    const monthly = goalActive(c, m) ? goalMonthly(c) : 0
+  const goals: GoalResult[] = of('goal').map((c) => {
+    const monthly = goalMonthly(c, m)
     const spent = sumBy(c.id)
     return { category: c, monthly, spent, change: round2(monthly - spent) }
   })
@@ -199,11 +257,12 @@ export function monthSummary(data: Books, m: MonthKey): MonthSummary {
   const leftover = round2(income - fixedTotal - semiTotal - goalsTotal)
   const budgetNet = round2([...fixed, ...semi].reduce((s, l) => s + l.net, 0))
 
-  const bankCats = active(data, 'bank')
-  const defaultBank = bankCats.find((b) => b.isDefault) ?? bankCats[0]
+  const bankCats = of('bank')
+  const open = bankCats.filter((b) => !b.archived)
+  const defaultBank = open.find((b) => b.isDefault) ?? open[0]
   const allocations = new Map<string, number>()
   if (leftover > 0) {
-    for (const b of bankCats) allocations.set(b.id, round2((leftover * (b.sharePct ?? 0)) / 100))
+    for (const b of open) allocations.set(b.id, round2((leftover * (b.sharePct ?? 0)) / 100))
   }
   const allocated = [...allocations.values()].reduce((s, v) => s + v, 0)
   if (defaultBank) {
@@ -261,10 +320,9 @@ export function balancesAt(data: Books, m: MonthKey): Map<string, number> {
 
 /** Where a goal should be by month m if saved on schedule. */
 export function goalExpected(g: Category, m: MonthKey): number {
-  if (!g.startMonth || !g.endMonth) return g.openingBalance ?? 0
-  const end = m < g.endMonth ? m : g.endMonth
-  const elapsed = m < g.startMonth ? 0 : monthCount(g.startMonth, end)
-  return round2((g.openingBalance ?? 0) + goalMonthly(g) * elapsed)
+  let saved = g.openingBalance ?? 0
+  for (const p of goalPlan(g)) saved += p.perMonth * monthCount(p.from, p.to < m ? p.to : m)
+  return round2(saved)
 }
 
 // ---------- month-end check ----------
@@ -298,7 +356,7 @@ export function reconcile(data: Books, close: Pick<MonthClose, 'month' | 'balanc
   }
   const bal = balancesAt(data, m)
   const byBank = data.categories
-    .filter((c) => (c.kind === 'bank' || c.kind === 'goal') && !c.archived)
+    .filter((c) => (c.kind === 'bank' || c.kind === 'goal') && !at(c, m).archived)
     .map((c) => ({ category: c, balance: bal.get(c.id) ?? 0 }))
   const cashPromised = round2(
     byBank.filter((b) => b.category.needsCash).reduce((s, b) => s + Math.max(0, b.balance), 0),

@@ -28,10 +28,14 @@ export interface BudgetStore {
   /** Transactions in a date range (inclusive), straight from the server. */
   fetchTxns(from: string, to: string): Promise<Txn[]>
   addTxns(txns: Txn[], rules?: Rule[]): void
-  deleteTxns(ids: string[]): void
+  /** Change a transaction; `rules` when a category was learned with it. */
+  editTxn(before: Txn, after: Txn, rules?: Rule[]): void
+  /** Deleting shows a message with Undo. */
+  deleteTxns(txns: Txn[]): void
   /** Set a transaction's category and remember it for similar descriptions. */
-  categorize(id: string, categoryId: string): void
-  upsertCategory(c: Category): void
+  categorize(t: Txn, categoryId: string): void
+  /** Save new or changed categories together (a new default bank changes two). */
+  saveCategories(list: Category[]): void
   saveAccount(a: Account): void
   saveSettings(patch: Partial<BudgetSettings>): void
   saveClose(c: MonthClose): void
@@ -61,6 +65,7 @@ const EMPTY: Books = {
   rules: [],
   totals: [],
   legacyYears: [],
+  me: null,
 }
 
 /** Rules in `next` that are new or changed compared to `prev`. */
@@ -74,6 +79,8 @@ const sortTxns = (l: Txn[]) => [...l].sort((a, b) => a.date.localeCompare(b.date
 export function BudgetProvider({ children }: { children: ReactNode }) {
   const [months, setMonths] = useState<Record<MonthKey, Txn[]>>({})
   const watched = useRef(new Map<MonthKey, number>())
+  /** Categories changed in Setup and not sent yet. */
+  const changed = useRef(new Map<string, Category>())
   const timers = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; go: () => void; release: () => void }>())
   const toast = useToast()
 
@@ -121,8 +128,19 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const store = useMemo<BudgetStore>(() => {
-    const editMonths = (fn: (l: Txn[], m: MonthKey) => Txn[]) =>
-      setMonths((all) => Object.fromEntries(Object.entries(all).map(([m, l]) => [m, fn(l, m)])))
+    /** Take transactions out and put others in: in the loaded months and in the figures, before the server answers. */
+    const change = (out: Txn[], into: Txn[]) => {
+      const gone = new Set(out.map((t) => t.id))
+      setMonths((all) =>
+        Object.fromEntries(
+          Object.entries(all).map(([m, l]) => {
+            const add = into.filter((t) => monthOf(t.date) === m)
+            return [m, add.length || l.some((t) => gone.has(t.id)) ? sortTxns([...l.filter((t) => !gone.has(t.id)), ...add]) : l]
+          }),
+        ),
+      )
+      setData((d) => ({ ...d, totals: addToTotals(addToTotals(d.totals, out, -1), into) }))
+    }
     const setRules = (rules: Rule[]) => setData((d) => ({ ...d, rules }))
     // Totals change with these, so load the books again once they're saved.
     const andTotals = { reload: true }
@@ -145,38 +163,46 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
       },
       fetchTxns: async (from, to) => (await call<{ txns: Txn[] }>('GET', `/txns?from=${from}&to=${to}`)).txns,
       addTxns: (txns, rules) => {
-        editMonths((l, m) => {
-          const add = txns.filter((t) => monthOf(t.date) === m)
-          return add.length ? sortTxns([...l, ...add]) : l
-        })
-        // Count them into the figures right away; the server's totals replace these once it answers.
-        setData((d) => ({ ...d, totals: addToTotals(d.totals, txns) }))
+        change([], txns)
         const newRules = rules ? changedRules(data.rules, rules) : []
         if (rules) setRules(rules)
         send('POST', '/txns', { txns, rules: newRules }, andTotals)
       },
-      deleteTxns: (ids) => {
-        const s = new Set(ids)
-        editMonths((l) => (l.some((t) => s.has(t.id)) ? l.filter((t) => !s.has(t.id)) : l))
+      editTxn: (before, after, rules) => {
+        change([before], [after])
+        const newRules = rules ? changedRules(data.rules, rules) : []
+        if (rules) setRules(rules)
+        const { date, amount, description, kind, categoryId = null, who = null } = after
+        send('PATCH', `/txns/${before.id}`, { patch: { date, amount, description, kind, categoryId, who }, rules: newRules }, andTotals)
+      },
+      deleteTxns: (txns) => {
+        const ids = txns.map((t) => t.id)
+        change(txns, [])
         send('POST', '/txns/delete', { ids }, andTotals)
+        const undo = () => {
+          change([], txns)
+          send('POST', '/txns/restore', { ids }, andTotals)
+        }
+        toast(txns.length === 1 ? `“${txns[0].description}” deleted` : `${txns.length} transactions deleted`, { action: { label: 'Undo', run: undo } })
       },
-      categorize: (id, categoryId) => {
-        const t = Object.values(months)
-          .flat()
-          .find((x) => x.id === id)
-        editMonths((l) => (l.some((x) => x.id === id) ? l.map((x) => (x.id === id ? { ...x, categoryId } : x)) : l))
-        const rules = t ? learnRule(data.rules, t.description, categoryId, t.kind) : data.rules
+      categorize: (t, categoryId) => {
+        change([t], [{ ...t, categoryId }])
+        const rules = learnRule(data.rules, t.description, categoryId, t.kind)
         setRules(rules)
-        send('PATCH', `/txns/${id}`, { patch: { categoryId }, rules: changedRules(data.rules, rules) }, andTotals)
+        send('PATCH', `/txns/${t.id}`, { patch: { categoryId }, rules: changedRules(data.rules, rules) }, andTotals)
       },
-      upsertCategory: (c) => {
+      saveCategories: (list) => {
+        const next = new Map(list.map((c) => [c.id, c]))
         setData((d) => {
-          const exists = d.categories.some((x) => x.id === c.id)
-          let categories = exists ? d.categories.map((x) => (x.id === c.id ? c : x)) : [...d.categories, c]
-          if (c.isDefault) categories = categories.map((x) => (x.id === c.id ? x : { ...x, isDefault: false }))
-          return { ...d, categories }
+          const known = new Set(d.categories.map((c) => c.id))
+          return { ...d, categories: [...d.categories.map((c) => next.get(c.id) ?? c), ...list.filter((c) => !known.has(c.id))] }
         })
-        later(`cat:${c.id}`, () => send('PUT', `/categories/${c.id}`, c, andTotals))
+        for (const c of list) changed.current.set(c.id, c)
+        later('categories', () => {
+          const categories = [...changed.current.values()]
+          changed.current.clear()
+          send('PUT', '/categories', { categories }, andTotals)
+        })
       },
       saveAccount: (a) => {
         setData((d) => {

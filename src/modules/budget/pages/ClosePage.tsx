@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useBudget } from '../lib/store'
-import { currentMonth, monthSummary, nextMonth, prevMonth, reconcile } from '../lib/calc'
+import { useMonth } from '../lib/useMonth'
+import { parseAmount } from '../lib/utilities'
+import { balancesAt, currentMonth, monthSummary, nextMonth, prevMonth, reconcile } from '../lib/calc'
 import { money, monthLabel } from '../lib/format'
 import { Card, Signed, Stat } from '../components/ui'
 import type { MonthClose } from '../lib/model'
@@ -8,11 +10,11 @@ import type { MonthClose } from '../lib/model'
 /** Month-end: see how each bank grew or shrank, enter real account balances, check short/over. */
 export function ClosePage() {
   const { data, saveClose } = useBudget()
-  const defaultMonth = (() => {
+  const [usual] = useState(() => {
     const last = prevMonth(currentMonth())
     return last < data.settings.startMonth ? data.settings.startMonth : last
-  })()
-  const [month, setMonth] = useState(defaultMonth)
+  })
+  const [month, setMonth] = useMonth(usual)
   const existing = data.closes.find((c) => c.month === month)
   const previous = [...data.closes].filter((c) => c.month < month).sort((a, b) => b.month.localeCompare(a.month))[0]
   const [balances, setBalances] = useState<Record<string, string>>({})
@@ -24,10 +26,11 @@ export function ClosePage() {
   const draft: MonthClose = {
     month,
     closedAt: new Date().toISOString(),
-    balances: Object.fromEntries(data.accounts.map((a) => [a.id, Number(seeded(a.id)) || 0])),
-    cardsOwed: Number(cards) || 0,
+    balances: Object.fromEntries(data.accounts.map((a) => [a.id, parseAmount(seeded(a.id)) ?? 0])),
+    cardsOwed: parseAmount(cards) ?? 0,
   }
   const s = useMemo(() => monthSummary(data, month), [data, month])
+  const balance = useMemo(() => balancesAt(data, month), [data, month])
   const rec = reconcile(data, draft)
 
   const switchMonth = (m: string) => {
@@ -69,7 +72,7 @@ export function ClosePage() {
                   <td className="num">
                     <Signed value={change} />
                   </td>
-                  <td className="num">{money(rec.byBank.find((b) => b.category.id === c.id)?.balance ?? 0)}</td>
+                  <td className="num">{money(balance.get(c.id) ?? 0)}</td>
                 </tr>
               ),
             )}

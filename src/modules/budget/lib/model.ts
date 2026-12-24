@@ -5,10 +5,28 @@ export type ISODate = string
 
 export type CategoryKind = 'fixed' | 'semi' | 'bank' | 'goal' | 'income'
 
+/** The numbers of a category that can differ from month to month. */
+export interface MonthlyValues {
+  archived?: boolean
+  amount?: number
+  percentOfIncome?: number
+  sharePct?: number
+  isDefault?: boolean
+  target?: number
+  startMonth?: MonthKey
+  endMonth?: MonthKey
+}
+
+/** What a category had before a change in Setup: counts for the months before `until`. */
+export interface PastValues extends MonthlyValues {
+  until: MonthKey
+}
+
 export interface Category {
   id: string
   name: string
   kind: CategoryKind
+  /** Removed in Setup. */
   archived?: boolean
   /** fixed: monthly amount. semi: monthly budget (ignored when percentOfIncome is set). */
   amount?: number
@@ -28,6 +46,8 @@ export interface Category {
   target?: number
   startMonth?: MonthKey
   endMonth?: MonthKey
+  /** What counted in earlier months, oldest first. The values above are the newest. See `at` in calc.ts. */
+  past?: PastValues[]
 }
 
 export type TxnKind = 'expense' | 'income'
@@ -113,4 +133,6 @@ export interface Ledger {
   totals: MonthTotal[]
   /** Years that have rows imported from an old budget sheet. */
   legacyYears: number[]
+  /** Who is signed in (null when the sign-in is off, as on a developer's computer). */
+  me: { email: string; name: string } | null
 }

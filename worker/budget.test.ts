@@ -1,14 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { budgetApi } from './budget'
+import { houseApi } from './house'
 import { caller, testDb } from './testDb'
 
 let close: () => Promise<void>
 let call: ReturnType<typeof caller>
+let house: ReturnType<typeof caller>
 
 beforeAll(async () => {
   const t = await testDb()
   close = t.close
   call = caller(budgetApi, t.db)
+  house = caller(houseApi, t.db)
 })
 afterAll(() => close())
 
@@ -55,6 +58,56 @@ describe('budget api', () => {
     await call('POST', '/txns/delete', { ids: ['t2'] })
     expect(await month('2027-02')).toEqual([])
     expect((await call('PATCH', '/txns/t2', { patch: { amount: 1 } })).status).toBe(404)
+  })
+
+  it('a deleted transaction is out of every figure, and comes back as it was', async () => {
+    const t = { id: 't3', date: '2027-03-01', amount: 80, description: 'Shoes', kind: 'expense', categoryId: 'gro', source: 'manual', who: 'Ann' }
+    await call('POST', '/txns', { txns: [t] })
+    const march = async () => ((await call('GET', '')).body as unknown as { totals: { month: string }[] }).totals.filter((x) => x.month === '2027-03')
+    const counted = await march()
+    await call('POST', '/txns/delete', { ids: ['t3'] })
+    expect([await month('2027-03'), await march()]).toEqual([[], []])
+    expect(((await call('GET', '/export')).body as unknown as typeof setup).txns.map((x) => x.id)).not.toContain('t3')
+    for (let i = 0; i < 2; i++) expect((await call('POST', '/txns/restore', { ids: ['t3'] })).status).toBe(200)
+    expect([await month('2027-03'), await march()]).toEqual([[t], counted])
+    await call('POST', '/txns/delete', { ids: ['t3'] })
+  })
+
+  it('keeps what a category had in earlier months, to the cent', async () => {
+    const gro = { ...setup.categories[0], amount: 650.55, past: [{ until: '2027-02', archived: true }, { until: '2027-06', amount: 600.1, sharePct: 12.5, isDefault: true, startMonth: '2027-01' }] }
+    expect((await call('PUT', '/categories', { categories: [gro] })).status).toBe(200)
+    const cats = async () => ((await call('GET', '')).body as unknown as { categories: { id: string }[] }).categories
+    expect((await cats())[0]).toEqual({ ...gro, archived: false })
+    expect((await call('PUT', '/categories', { categories: [{ ...gro, past: [{ until: 'spring', amount: 1 }] }] })).status).toBe(400)
+    expect((await call('PUT', '/categories', { categories: [{ ...gro, past: [{ until: '2027-02', amount: 'lots' }] }] })).status).toBe(400)
+    // Without `past` (an old browser), nothing is left of it.
+    await call('PUT', '/categories/gro', setup.categories[0])
+    expect((await cats())[0]).toEqual({ ...setup.categories[0], archived: false })
+  })
+
+  it('saves several categories at once: all or none, new ones last, one default bank', async () => {
+    const [, gen] = setup.categories
+    const fun = { id: 'fun', name: 'Fun', kind: 'bank', isDefault: true }
+    expect((await call('PUT', '/categories', { categories: [{ ...gen, name: 'Changed' }, { id: 'bad', name: '', kind: 'bank' }] })).status).toBe(400)
+    expect((await call('PUT', '/categories', { categories: [{ ...gen, isDefault: false }, fun] })).status).toBe(200)
+    const cats = ((await call('GET', '')).body as unknown as { categories: { name: string; isDefault?: boolean }[] }).categories
+    expect(cats.map((c) => [c.name, !!c.isDefault])).toEqual([['Groceries', false], ['General', false], ['Paycheck', false], ['Fun', true]])
+    expect((await call('PUT', '/categories', { categories: [] })).status).toBe(400)
+  })
+
+  it('says who is signed in', async () => {
+    expect((await call('GET', '')).body.me).toEqual({ email: 'will@example.com', name: '' })
+  })
+
+  it('restoring a backup keeps what House linked to purchases that are in it', async () => {
+    await house('POST', '/items', { id: 'mixer', name: 'Mixer', budget_txn_id: 't1' })
+    await house('POST', '/items', { id: 'lamp', name: 'Lamp', budget_txn_id: 't3' })
+    const version = async () => Number((await house('GET', '/version')).body.version)
+    const before = await version()
+    expect((await call('POST', '/restore', { data: setup })).status).toBe(200)
+    const items = ((await house('GET', '')).body as unknown as { items: { id: string; budget_txn_id: string | null }[] }).items
+    expect(Object.fromEntries(items.map((i) => [i.id, i.budget_txn_id]))).toEqual({ mixer: 't1', lamp: null })
+    expect(await version()).toBeGreaterThan(before)
   })
 
   it('refuses what it cannot store', async () => {

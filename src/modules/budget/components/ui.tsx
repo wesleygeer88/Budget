@@ -20,21 +20,25 @@ export function CategorySelect({
   kind = 'expense',
   allowEmpty = true,
   className,
+  label = 'Category',
 }: {
   value?: string
   onChange: (id: string) => void
   kind?: TxnKind
   allowEmpty?: boolean
   className?: string
+  label?: string
 }) {
   const { data } = useBudget()
   const kinds: CategoryKind[] = kind === 'income' ? ['income'] : EXPENSE_KINDS
   const groups = kinds.map((k) => ({
     k,
-    cats: data.categories.filter((c) => c.kind === k && !c.archived).sort((a, b) => a.name.localeCompare(b.name)),
+    // A removed category is only offered where it's already used.
+    cats: data.categories.filter((c) => c.kind === k && (!c.archived || c.id === value)).sort((a, b) => a.name.localeCompare(b.name)),
   }))
   return (
     <select
+      aria-label={label}
       className={`${className ?? ''} ${!value ? 'needs' : ''}`}
       value={value ?? ''}
       onChange={(e) => onChange(e.target.value)}
@@ -45,6 +49,7 @@ export function CategorySelect({
           {g.cats.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
+              {c.archived ? ' (removed)' : ''}
             </option>
           ))}
         </optgroup>
