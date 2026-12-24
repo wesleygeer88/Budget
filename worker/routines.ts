@@ -27,6 +27,7 @@ const ROUTINE: Spec = {
   remind_before: { type: 'int', min: 0, max: 720 },
   auto_next: { type: 'bool' },
   owner: { type: 'email' },
+  either: { type: 'bool' },
   archived: { type: 'bool' },
 }
 const STEP: Spec = {
@@ -37,7 +38,7 @@ const STEP: Spec = {
   position: { type: 'num' },
 }
 /** Columns that are NOT NULL with a default: an empty value means "back to the default". */
-const DEFAULTS: Json = { emoji: '', color: 'green', cue: '', notes: '', days_mask: 0, remind: 1, remind_before: 0, auto_next: 0, archived: 0, duration_sec: 300, position: 0 }
+const DEFAULTS: Json = { emoji: '', color: 'green', cue: '', notes: '', days_mask: 0, remind: 1, remind_before: 0, auto_next: 0, either: 0, archived: 0, duration_sec: 300, position: 0 }
 
 /** Keep only known fields, checked and converted to what SQLite stores. */
 export function clean(body: Json, spec: Spec, creating: boolean): Json | string {
@@ -84,7 +85,7 @@ export function clean(body: Json, spec: Spec, creating: boolean): Json | string 
 
 const commit = (db: D1Database, stmts: D1PreparedStatement[], extra: Json = {}) => commitTo(db, 'routines_version', stmts, extra)
 
-const bools = (r: Json) => ({ ...r, remind: !!r.remind, auto_next: !!r.auto_next, archived: !!r.archived })
+const bools = (r: Json) => ({ ...r, remind: !!r.remind, auto_next: !!r.auto_next, either: !!r.either, archived: !!r.archived })
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString()
 /** How long a deleted routine is listed under Recently deleted. */

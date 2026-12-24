@@ -7,7 +7,7 @@ import { reminderWords, stillOn } from '../lib/reminders'
 import { descendants, useTasks } from '../lib/store'
 import { BellIcon, CheckCircle, DeadlineChip, DueChip, DuePanel, Dot, Flag, Initials, CalendarIcon } from './bits'
 import { draggingId, setDragging, useDropTarget, type DropTarget } from '../../../core/drag'
-import { Rich } from './Rich'
+import { Rich } from '../../../core/Rich'
 import { TaskMenu } from './TaskMenu'
 
 /** The tasks on the page, top to bottom, as they show. */

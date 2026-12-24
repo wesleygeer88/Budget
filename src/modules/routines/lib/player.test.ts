@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Routine, Step } from './model'
-import { addTime, aheadBy, backStep, catchUp, completeStep, doLater, follow, isFinished, jumpTo, pause, resume, runPayload, skipStep, startPlay, stepClock, stepRemaining } from './player'
+import { addTime, aheadBy, backStep, byHandPayload, catchUp, completeStep, doLater, follow, isFinished, jumpTo, pause, resume, runOf, runPayload, skipStep, startPlay, stepClock, stepRemaining } from './player'
 
 const routine = { id: 'r1', name: 'Morning', emoji: '☀️' } as Routine
 const step = (id: string, min: number): Step => ({ id, routine_id: 'r1', name: id, emoji: '', duration_sec: min * 60, notes: '', position: 0 })
@@ -187,5 +187,19 @@ describe('changing a routine while it plays', () => {
   it('playing one step only stays one step', () => {
     const p = startPlay(routine, steps, 0, 'stretch')
     expect(names(follow(p, routine, steps, s(5)))).toEqual(['stretch'])
+  })
+})
+
+describe('what a run counts for', () => {
+  it('one step of several is not the whole routine; the only step is', () => {
+    const played = (list: Step[]) => runPayload(completeStep(startPlay(routine, list, 0, 'stretch'), s(60)), s(60))
+    expect(played(steps)).toMatchObject({ status: 'partial', steps: [{ outcome: 'done', actual_sec: 60 }] })
+    expect(played([steps[1]]).status).toBe('done')
+  })
+  it('done by hand has all steps done, without times or links to the averages', () => {
+    const run = byHandPayload(routine, steps, '2027-01-04', new Date('2027-01-04T21:30:00Z'))
+    expect(run).toMatchObject({ status: 'done', local_date: '2027-01-04', started_at: run.finished_at })
+    expect(run.steps.every((x) => x.step_id === null && x.outcome === 'done' && !x.actual_sec)).toBe(true)
+    expect(runOf(run, 'will@example.com')).toMatchObject({ run_by: 'will@example.com', steps_done: 3, steps_total: 3, actual_sec: 0, planned_sec: 960 })
   })
 })

@@ -23,7 +23,7 @@ tests, Help, What's new and notes; merge when both checks are green.
 - [x] Second round of situations: 58 more, and the bugs they found
 - [x] Budget: suggestions, already added, what's left, taking back an import, one category for a whole store
 - [x] Tasks: suggestions for # / @ +, dates typed in an open task's name, sub-tasks from the menu, who did what
-- [ ] The other missing features the second round found (`e2e/situations/not-yet.ts`)
+- [x] Routines: Mark as done, who already did it, one of us is enough, links in notes
 - [ ] Morning summary for W: what's new, what was fixed, how the situations went, what needs W
 
 ## Choices made (nobody to ask at night)
@@ -74,6 +74,8 @@ tests, Help, What's new and notes; merge when both checks are green.
 - The next step never starts by itself unless you turn that on, per routine. Then a step that runs out counts as done with exactly its time.
 - A day off is one person's: a routine you share goes on for the other. It keeps the streak but doesn't add to it.
 - Steps without a set time have no plan, so they never count as behind.
+- A routine for everyone is still each their own, as before; "one of us is enough" is a choice per routine.
+- Marked as done counts for streaks, not for how long steps take. One step played on its own isn't the routine done.
 - Changing a routine while it's being played changes the run too; the step being done stays, even when it's deleted.
 - Any step can be picked from the list while playing; the ones skipped over come right after it.
 - Starting another routine while one runs asks first, and what was done so far goes into the history.

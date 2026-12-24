@@ -12,8 +12,22 @@ export const scheduledOn = (r: Routine, date: string) => !r.archived && hasDay(r
 /** The day it was made, on this person's calendar. */
 export const madeOn = (r: Routine) => localDate(new Date(r.created_at))
 
-/** Runs that count for a person (everyone's when `who` is null). */
-export const runsFor = (runs: Run[], who: string | null) => (who ? runs.filter((r) => r.run_by === who) : runs)
+/** Runs a person did (everyone's when `who` is null). */
+export const runsBy = (runs: Run[], who: string | null) => (who ? runs.filter((r) => r.run_by === who) : runs)
+
+/** Runs that count for a person: what they did, and of the routines where one of us is enough also what the other did. */
+export function runsFor(runs: Run[], who: string | null, routines: Routine[]): Run[] {
+  if (!who) return runs
+  const either = new Set(routines.filter((r) => r.either && !r.owner).map((r) => r.id))
+  return runs.filter((x) => x.run_by === who || (x.routine_id !== null && either.has(x.routine_id)))
+}
+
+/** Marked as done instead of played: it says nothing about how long it took, or at what time. */
+export const byHand = (run: Run) => !run.actual_sec && run.started_at === run.finished_at
+
+/** When someone else already finished it that day. */
+export const doneByOther = (runs: Run[], r: Routine, me: string | null, date: string): Run | undefined =>
+  r.owner ? undefined : runs.find((x) => x.routine_id === r.id && x.local_date === date && x.status === 'done' && x.run_by !== me)
 
 /** Local dates on which this routine was finished. */
 export function doneDates(runs: Run[], routineId: string): Set<string> {

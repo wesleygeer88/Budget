@@ -1,4 +1,4 @@
-import type { Outcome, Routine, RunStep, Step } from './model'
+import type { Outcome, Routine, Run, RunStep, Step } from './model'
 import { localDate } from './time'
 
 /**
@@ -39,7 +39,7 @@ export interface PlayState {
   runPausedMs: number
   /** Set when steps follow each other by themselves: since when. A step that was already over time then waits for Done. */
   autoFrom?: number | null
-  /** Playing one step of the routine, not all of it. */
+  /** Playing one step of a routine that has more: that isn't the routine done. */
   only?: boolean
 }
 
@@ -73,7 +73,7 @@ export function startPlay(routine: Routine, steps: Step[], now: number, onlyStep
     pausedMs: 0,
     runPausedMs: 0,
     autoFrom: routine.auto_next ? now : null,
-    only: !!onlyStepId,
+    only: !!onlyStepId && steps.length > 1,
   }
 }
 
@@ -240,12 +240,43 @@ export function backStep(p: PlayState, now: number): PlayState {
   return { ...unpaused(p, now), queue: [back, ...queue], results: p.results.slice(0, -1), stepStartedAt: now, pausedMs: 0, pausedAt: null }
 }
 
+/** What the server stores of a run. */
+export type RunPayload = Pick<Run, 'id' | 'routine_id' | 'routine_name' | 'routine_emoji' | 'local_date' | 'started_at' | 'finished_at' | 'status'> & { steps: RunStep[] }
+
+/** A finished run without times, for a routine that was done without playing it. Its steps don't count in the averages. */
+export function byHandPayload(r: Routine, steps: Step[], date: string, at: Date): RunPayload {
+  return {
+    id: crypto.randomUUID(),
+    routine_id: r.id,
+    routine_name: r.name,
+    routine_emoji: r.emoji,
+    local_date: date,
+    started_at: at.toISOString(),
+    finished_at: at.toISOString(),
+    status: 'done',
+    steps: steps.map((s) => ({ id: crypto.randomUUID(), step_id: null, name: s.name, emoji: s.emoji, planned_sec: s.duration_sec, actual_sec: 0, outcome: 'done', postponed: false })),
+  }
+}
+
+/** The run as it shows in the lists, before the server has it. */
+export function runOf({ steps, ...run }: RunPayload, run_by: string | null): Run {
+  return {
+    ...run,
+    run_by,
+    planned_sec: steps.reduce((a, s) => a + s.planned_sec, 0),
+    actual_sec: steps.reduce((a, s) => a + (s.outcome === 'not_reached' ? 0 : s.actual_sec), 0),
+    steps_done: steps.filter((s) => s.outcome === 'done').length,
+    steps_skipped: steps.filter((s) => s.outcome === 'skipped').length,
+    steps_total: steps.length,
+  }
+}
+
 /** The run as the server stores it. Steps not reached when stopping early are kept as not_reached. */
-export function runPayload(p: PlayState, now: number) {
+export function runPayload(p: PlayState, now: number): RunPayload {
   const finished = isFinished(p)
   const steps: RunStep[] = [
     ...p.results.map(({ notes: _notes, base_sec: _base, ...r }) => r),
-    ...p.queue.map((s, i) => ({
+    ...p.queue.map((s, i): RunStep => ({
       id: s.key,
       step_id: s.step_id,
       name: s.name,
@@ -253,7 +284,7 @@ export function runPayload(p: PlayState, now: number) {
       planned_sec: s.planned_sec,
       // The current step's time so far counts as spent, but it isn't done.
       actual_sec: i === 0 ? Math.round(stepElapsed(p, now) / 1000) : Math.round(s.carried_ms / 1000),
-      outcome: 'not_reached' as const,
+      outcome: 'not_reached',
       postponed: s.postponed,
     })),
   ]
@@ -266,7 +297,7 @@ export function runPayload(p: PlayState, now: number) {
     started_at: new Date(p.startedAt).toISOString(),
     // The last step may have ended by itself a while ago.
     finished_at: new Date(finished ? p.stepStartedAt : now).toISOString(),
-    status: finished ? ('done' as const) : ('partial' as const),
+    status: finished && !p.only ? 'done' : 'partial',
     steps,
   }
 }

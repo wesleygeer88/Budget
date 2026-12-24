@@ -1,17 +1,21 @@
 import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { draggingId, hasMouse, setDragging, useDropTarget, useTouchDrag, type DropTarget } from '../../../core/drag'
+import { DateInput } from '../../../core/DateInput'
 import { useConfirm } from '../../../core/feedback'
 import { NotFound } from '../../../core/NotFound'
 import { Popover } from '../../../core/Popover'
 import { BreakDialog } from '../components/BreakDialog'
 import { ColorPicker, DaysPicker, EmojiButton, InlineText, colorOf } from '../components/bits'
 import { RunList } from '../components/Runs'
-import { breakNow, breaksOf, completionRate, daysOff, finishTime, runsFor, stepCount, streaks, totalSec } from '../lib/derive'
+import { breakNow, breaksOf, completionRate, daysOff, doneDates, finishTime, runsFor, stepCount, streaks, totalSec } from '../lib/derive'
 import type { Routine, Step } from '../lib/model'
 import { useRoutines } from '../lib/store'
 import { STEP_LIBRARY } from '../lib/templates'
 import { addDays, describeDays, formatTime, humanDuration, parseDuration, shortDay, shortDuration } from '../lib/time'
+
+/** In the "For" list: everyone's, and done as soon as one of us did it. */
+const EITHER = 'either'
 
 export function RoutinePage() {
   const { id } = useParams()
@@ -47,7 +51,7 @@ export function RoutinePage() {
   const fin = finishTime(r, steps)
   // A routine that belongs to someone shows how it's going for them.
   const who = r.owner ?? data.me
-  const runs = runsFor(data.runs, who)
+  const runs = runsFor(data.runs, who, data.routines)
   const off = daysOff(breaksOf(data.breaks, r, who))
   const st = streaks(runs, r, today, off)
   const rate = completionRate(runs, r, addDays(today, -29), today, today, off)
@@ -69,7 +73,10 @@ export function RoutinePage() {
                 {fin && steps.length > 0 && <> – {formatTime(fin)}</>}
               </span>
             )}
-            <span>{nameOf(r.owner)}</span>
+            <span>
+              {nameOf(r.owner)}
+              {!r.owner && r.either && ', one is enough'}
+            </span>
             {r.archived && <span className="rt-tag">Archived</span>}
           </div>
         </div>
@@ -92,6 +99,7 @@ export function RoutinePage() {
         >
           Duplicate
         </button>
+        {mine(r) && <MarkDone r={r} />}
         {mine(r) && (
           <button type="button" className="small" onClick={() => setBreaking(true)}>
             Take a break
@@ -155,8 +163,12 @@ export function RoutinePage() {
           <div className="rt-field-row">
             <label className="rt-field">
               <span>For</span>
-              <select value={r.owner ?? ''} onChange={(e) => updateRoutine(r.id, { owner: e.target.value || null })}>
-                <option value="">Everyone</option>
+              <select
+                value={r.owner ?? (r.either ? EITHER : '')}
+                onChange={(e) => updateRoutine(r.id, { owner: e.target.value === EITHER ? null : e.target.value || null, either: e.target.value === EITHER })}
+              >
+                <option value="">Everyone, each their own</option>
+                <option value={EITHER}>Everyone, one of us is enough</option>
                 {data.people.map((p) => (
                   <option key={p.email} value={p.email}>
                     {p.name}
@@ -204,6 +216,48 @@ export function RoutinePage() {
         </>
       )}
     </div>
+  )
+}
+
+/** Did it without the app, today or on an earlier day. */
+function MarkDone({ r }: { r: Routine }) {
+  const { data, today, markDone } = useRoutines()
+  const [day, setDay] = useState('')
+  const done = doneDates(runsFor(data.runs, data.me, data.routines), r.id)
+  return (
+    <Popover button="Mark as done" className="small">
+      {(close) => {
+        const mark = (date: string) => {
+          close()
+          setDay('')
+          markDone(r.id, date)
+        }
+        const choice = (label: string, date: string) => (
+          <button type="button" disabled={done.has(date)} onClick={() => mark(date)}>
+            {label}
+            {done.has(date) && <span className="muted small">already done</span>}
+          </button>
+        )
+        return (
+          <div className="menu">
+            {choice('Today', today)}
+            {choice('Yesterday', addDays(today, -1))}
+            <form
+              className="rt-mark-day"
+              onSubmit={(e) => {
+                e.preventDefault()
+                mark(day)
+              }}
+            >
+              <DateInput aria-label="Another day" value={day} max={today} required onChange={setDay} />
+              <button type="submit" className="small" disabled={!day || day > today || done.has(day)}>
+                Mark
+              </button>
+            </form>
+          </div>
+        )
+      }}
+    </Popover>
   )
 }
 

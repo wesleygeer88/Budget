@@ -27,7 +27,7 @@ export function TodayPage() {
   const [breaking, setBreaking] = useState<Routine | 'all' | null>(null)
   const d = new Date(now)
   const nowMin = d.getHours() * 60 + d.getMinutes()
-  const myRuns = runsFor(data.runs, data.me)
+  const myRuns = runsFor(data.runs, data.me, data.routines)
   const list = data.routines.filter((r) => !r.archived && (everyone || mine(r)))
   const todays = list.filter((r) => scheduledOn(r, today)).sort(byTime)
   const others = list.filter((r) => !scheduledOn(r, today)).sort(byTime)
@@ -144,10 +144,11 @@ function Away() {
 }
 
 function UpNext({ routine: r, state, nowMin, onStart }: { routine: Routine; state: TodayState; nowMin: number; onStart(): void }) {
-  const { stepsOf, data, today } = useRoutines()
+  const { stepsOf, data, today, otherDid } = useRoutines()
   const steps = stepsOf(r.id)
+  const other = otherDid(r)
   const fin = finishTime(r, steps)
-  const st = streaks(runsFor(data.runs, data.me), r, today, daysOff(breaksOf(data.breaks, r, data.me)))
+  const st = streaks(runsFor(data.runs, data.me, data.routines), r, today, daysOff(breaksOf(data.breaks, r, data.me)))
   let when = 'Whenever you are ready'
   if (r.start_time) {
     const diff = minutesOf(r.start_time) - nowMin
@@ -167,6 +168,7 @@ function UpNext({ routine: r, state, nowMin, onStart }: { routine: Routine; stat
           {fin && <> · done by {formatTime(fin)}</>}
           {st.current > 1 && <> · 🔥 {st.current} in a row</>}
         </div>
+        {other && <div className="rt-other small">✓ {other}</div>}
       </div>
       <button type="button" className="primary rt-start" onClick={onStart} disabled={!steps.length}>
         ▶ Start
@@ -176,8 +178,9 @@ function UpNext({ routine: r, state, nowMin, onStart }: { routine: Routine; stat
 }
 
 function RoutineRow({ r, state, away, onBreak }: { r: Routine; state: TodayState; away?: Break; onBreak(): void }) {
-  const { stepsOf, startRoutine, nameOf, mine, today, takeBreak, endBreak } = useRoutines()
+  const { stepsOf, startRoutine, nameOf, mine, today, takeBreak, endBreak, markDone, otherDid, play } = useRoutines()
   const steps = stepsOf(r.id)
+  const other = otherDid(r)
   const skipped = away && away.from_date === away.to_date
   const label = state === 'done' ? '✓ Done' : state === 'off' ? (skipped ? 'Skipped' : 'On a break') : STATE_LABEL[state]
   return (
@@ -191,6 +194,7 @@ function RoutineRow({ r, state, away, onBreak }: { r: Routine; state: TodayState
           {stepCount(steps.length)} · {humanDuration(totalSec(steps))}
           {r.owner && <> · {nameOf(r.owner)}</>}
         </span>
+        {other && <span className="rt-other small">✓ {other}</span>}
       </Link>
       <span className={`rt-state ${state}`}>{label}</span>
       <button type="button" className="small rt-play" onClick={() => startRoutine(r.id)} disabled={!steps.length} title="Start">
@@ -212,6 +216,7 @@ function RoutineRow({ r, state, away, onBreak }: { r: Routine; state: TodayState
             )
             return (
               <div className="menu">
+                {state !== 'done' && play?.routineId !== r.id && item('Mark as done', () => markDone(r.id, today))}
                 {away ? item(skipped ? 'Do it today after all' : 'End the break', () => endBreak([r.id])) : state !== 'done' && item('Skip today', () => takeBreak([r.id], today, today))}
                 {item('Take a break…', onBreak)}
               </div>

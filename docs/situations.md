@@ -1,7 +1,7 @@
 # Real-life situations
 
 Things W and Allie would really do in the app, each one an automatic browser check with made-up data (`e2e/situations/`).
-**262 situations: 259 work now. 186 of them were tried on the app as it was, and 94 of those worked.**
+**265 situations: 265 work now. 186 of them were tried on the app as it was, and 94 of those worked.**
 
 "First time" is how it went on the app as it was when the situation was written ("new" came with the change that made it
 work). "Not yet" is a bug to fix or a feature to build (`e2e/situations/not-yet.ts`); everything marked "works" is checked again on
@@ -211,15 +211,18 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | R30 | A heads-up 10 minutes before the bedtime routine | computer and phone | new | works |
 | R31 | Did this week go better than last week? Stats for 7 days, 28 days or a year | computer and phone | new | works |
 | R32 | A routine that is Ann's shows Ann's streak, whoever looks at it | computer | new | works |
-| R33 | Did the routine without the app: mark it done, and the streak goes on | computer and phone | failed | not yet |
+| R33 | Did the routine without the app: mark it done, and the streak goes on | computer and phone | failed | works |
 | R34 | Coat before shoes: put the steps in another order with a finger | phone | works | works |
 | R35 | Put the pool routine away for the winter, and bring it back | computer and phone | works | works |
 | R36 | Pressed Start on the wrong routine and saved it: delete that run, and Undo | computer and phone | works | works |
 | R37 | Midnight passes with the app open: the routines are ready for the new day | computer and phone | works | works |
-| R38 | Ann already locked up tonight: Will sees that before starting it too | computer and phone | failed | not yet |
+| R38 | Ann already locked up tonight: Will sees that before starting it too | computer and phone | failed | works |
 | R39 | Two more minutes, please: the finish time moves along | computer and phone | works | works |
 | R40 | The phone turned sideways in the middle of a routine: the time and the buttons still fit | phone | failed | works |
-| R41 | A step with a whole recipe in its notes, and a link | computer and phone | failed | not yet |
+| R41 | A step with a whole recipe in its notes, and a link | computer and phone | failed | works |
+| R42 | Did the bedtime routine last night and forgot the app: mark yesterday as done, and the streak stays | computer and phone | new | works |
+| R43 | Locking up takes one of us: Ann did it, so it is done for Will too | computer and phone | new | works |
+| R44 | Only the stretching today: that is not the whole morning done | computer and phone | new | works |
 
 ## House
 

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { RunList } from '../components/Runs'
 import { colorOf } from '../components/bits'
-import { breaksOf, completionRate, daysOff, runsFor, streaks } from '../lib/derive'
+import { breaksOf, byHand, completionRate, daysOff, runsBy, runsFor, streaks } from '../lib/derive'
 import type { Routine, Run } from '../lib/model'
 import { useRoutines } from '../lib/store'
 import { addDays, humanDuration, shortDuration, weekday } from '../lib/time'
@@ -28,8 +28,9 @@ export function StatsPage() {
     setParams(p, { replace: true })
   }
   const span = SPANS.find((x) => String(x.days) === params.get('days')) ?? SPANS[1]
-  const all = runsFor(data.runs, who || null)
-  const runs = all.filter((r) => !routineId || r.routine_id === routineId)
+  /** What counts for the plan and the streaks; the rest is about what this person did. */
+  const all = runsFor(data.runs, who || null, data.routines)
+  const runs = runsBy(data.runs, who || null).filter((r) => !routineId || r.routine_id === routineId)
   const done = runs.filter((r) => r.status === 'done')
   const routines = data.routines.filter((r) => !r.archived)
   const offOf = (r: Routine) => daysOff(breaksOf(data.breaks, r, who || r.owner))
@@ -44,7 +45,7 @@ export function StatsPage() {
   const nowIn = between(from, today)
   // Only a little more than a year is kept in the browser, so 12 months has nothing before it.
   const before = span.days < 365 && done.some((r) => r.local_date < from) ? between(addDays(from, -span.days), addDays(from, -1)) : null
-  const st = routine && streaks(runs, routine, today, offOf(routine))
+  const st = routine && streaks(all, routine, today, offOf(routine))
 
   return (
     <div className="rt-page wide">
@@ -122,7 +123,7 @@ export function StatsPage() {
               {routines.map((r) => {
                 const st = streaks(all, r, today, offOf(r))
                 const rate = completionRate(all, r, from, today, today, offOf(r))
-                const mine = all.filter((x) => x.routine_id === r.id && x.status === 'done' && x.local_date >= from)
+                const mine = all.filter((x) => x.routine_id === r.id && x.status === 'done' && x.local_date >= from && !byHand(x))
                 const avg = mine.length ? mine.reduce((a, x) => a + x.actual_sec, 0) / mine.length : null
                 const planned = stepsOf(r.id).reduce((a, s) => a + s.duration_sec, 0)
                 return (

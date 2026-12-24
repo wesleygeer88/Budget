@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { breaksOf, completionRate, daysOff, lanes, todayState } from './derive'
+import { breaksOf, byHand, completionRate, daysOff, doneByOther, lanes, runsBy, runsFor, todayState } from './derive'
 import type { Break, Routine, Run, Step } from './model'
 
 const at = (...spans: [number, number][]) => lanes(spans, (x) => x).map(({ item, lane, of }) => `${item[0]}-${item[1]} ${lane + 1}/${of}`)
@@ -13,6 +13,34 @@ describe('lanes for the week', () => {
   })
   it('reuses a lane that is free again', () => {
     expect(at([0, 100], [10, 40], [50, 90], [100, 120])).toEqual(['0-100 1/2', '10-40 2/2', '50-90 2/2', '100-120 1/1'])
+  })
+})
+
+describe('whose runs count', () => {
+  const each = { id: 'each', owner: null, either: false } as Routine
+  const either = { id: 'either', owner: null, either: true } as Routine
+  const run = (id: string, routine_id: string | null, run_by: string) => ({ id, routine_id, run_by, status: 'done', local_date: '2027-01-04' }) as Run
+  const runs = [run('1', 'each', 'will'), run('2', 'each', 'ann'), run('3', 'either', 'ann'), run('4', null, 'ann')]
+  const ids = (list: Run[]) => list.map((r) => r.id).join()
+  it("a person's own, and where one is enough the other's too", () => {
+    expect(ids(runsFor(runs, 'will', [each, either]))).toBe('1,3')
+    expect(ids(runsFor(runs, 'ann', [each, either]))).toBe('2,3,4')
+    expect(ids(runsFor(runs, null, [each, either]))).toBe('1,2,3,4')
+    expect(ids(runsBy(runs, 'will'))).toBe('1')
+    // Someone's own routine is only theirs, whatever it was before.
+    expect(ids(runsFor(runs, 'will', [each, { ...either, owner: 'ann' }]))).toBe('1')
+  })
+  it('says when the other one already did it that day', () => {
+    expect(doneByOther(runs, each, 'will', '2027-01-04')?.id).toBe('2')
+    expect(doneByOther(runs, each, 'will', '2027-01-05')).toBeUndefined()
+    expect(doneByOther(runs, either, 'ann', '2027-01-04')).toBeUndefined()
+    expect(doneByOther(runs, { ...each, owner: 'ann' }, 'will', '2027-01-04')).toBeUndefined()
+  })
+  it('knows a run marked as done from one that was played', () => {
+    const at = { started_at: '2027-01-04T21:30:00Z', finished_at: '2027-01-04T21:30:00Z' }
+    expect(byHand({ ...at, actual_sec: 0 } as Run)).toBe(true)
+    expect(byHand({ ...at, actual_sec: 60 } as Run)).toBe(false)
+    expect(byHand({ ...at, finished_at: '2027-01-04T21:30:02Z', actual_sec: 0 } as Run)).toBe(false)
   })
 })
 

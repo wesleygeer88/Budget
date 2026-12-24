@@ -17,6 +17,8 @@ export interface Routine {
   auto_next: boolean
   /** Email of the person it is for, or null for everyone. */
   owner: string | null
+  /** For everyone's: done for all of us as soon as one of us did it. */
+  either: boolean
   archived: boolean
   created_by: string | null
   created_at: string

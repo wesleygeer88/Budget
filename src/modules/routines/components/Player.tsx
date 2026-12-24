@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { Dialog } from '../../../core/Dialog'
 import { dialogOpen, useBack } from '../../../core/dialogKeys'
 import { Popover } from '../../../core/Popover'
+import { Rich } from '../../../core/Rich'
 import { addTime, aheadBy, backStep, catchUp, completeStep, doLater, isFinished, jumpTo, pause, remainingPlanned, resume, skipStep, stepClock, stepElapsed, stepRemaining } from '../lib/player'
 import { chime, say, useSounds, type Sound } from '../lib/sounds'
 import { useNow, useRoutines, type Ended } from '../lib/store'
@@ -270,7 +271,11 @@ function Player({ sounds, onShrink, onStop }: { sounds: ReturnType<typeof useSou
             {cur.name}
             {cur.postponed && <span className="rt-tag">done later</span>}
           </h1>
-          {cur.notes && <p className="rt-step-notes">{cur.notes}</p>}
+          {cur.notes && (
+            <p key={cur.key} className={`rt-step-notes ${cur.notes.length > 200 || cur.notes.includes('\n') ? 'long' : ''}`}>
+              <Rich>{cur.notes}</Rich>
+            </p>
+          )}
 
           <button type="button" className="rt-done" onClick={() => act(completeStep)} title="Done (Space)">
             ✓ Done

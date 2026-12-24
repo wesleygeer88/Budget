@@ -2,9 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useConfirm, useToast } from '../../../core/feedback'
 import { useReminders, type Reminder } from '../../../core/reminders'
 import { useServerCopy } from '../../../core/useServerCopy'
-import { breaksOf, covers, daysOff } from './derive'
+import { breaksOf, covers, daysOff, doneByOther, runsFor } from './derive'
 import type { Break, Routine, RoutinesData, Run, RunStep, Step } from './model'
-import { follow, runPayload, startPlay, type PlayState } from './player'
+import { byHandPayload, follow, runOf, runPayload, startPlay, type PlayState, type RunPayload } from './player'
 import { addDays, hasDay, humanDuration, localDate, minutesOf, shortDay, weekday } from './time'
 
 /**
@@ -32,6 +32,8 @@ interface Store {
   updateStep(id: string, patch: Partial<Step>): void
   deleteStep(id: string): void
   moveStep(id: string, toIndex: number): void
+  /** Did it without playing it: a finished run on that day, without times. Shows a message with Undo. */
+  markDone(id: string, date: string): void
   deleteRun(id: string): void
   /** Days off from some routines for the signed-in person, first and last day included. Shows a message with Undo. */
   takeBreak(ids: string[], from: string, to: string): void
@@ -41,6 +43,8 @@ interface Store {
   cancelBreak(id: string): void
   /** Display name for an email. */
   nameOf(email: string | null): string
+  /** "Ann did it at 8 AM", when someone else finished a routine for everyone today. */
+  otherDid(r: Routine): string | null
   /** The routine being played in this browser, if any. */
   play: PlayState | null
   setPlay(fn: (p: PlayState) => PlayState): void
@@ -117,6 +121,7 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
         remind_before: 0,
         auto_next: false,
         owner: null,
+        either: false,
         archived: false,
         created_by: d.me,
         created_at: at,
@@ -252,6 +257,34 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
   /** Takes away the reminder about a routine. */
   const answer = useRef<(id: string) => void>(() => {})
 
+  const addRun = useCallback(
+    (payload: RunPayload): Run => {
+      const run = runOf(payload, dataRef.current.me)
+      setData((x) => ({ ...x, runs: [run, ...x.runs].sort((a, b) => b.started_at.localeCompare(a.started_at)) }))
+      // Reload afterwards so the time insights include this run.
+      send('POST', '/runs', payload, { reload: true })
+      return run
+    },
+    [dataRef, send, setData],
+  )
+
+  const markDone = useCallback(
+    (id: string, date: string) => {
+      const d = dataRef.current
+      const r = d.routines.find((x) => x.id === id)
+      if (!r) return
+      const today = date === localDate()
+      const run = addRun(byHandPayload(r, d.steps.filter((s) => s.routine_id === id).sort(inOrder), date, today ? new Date() : new Date(`${date}T${r.start_time ?? '12:00'}`)))
+      if (today) answer.current(id)
+      const undo = () => {
+        setData((x) => ({ ...x, runs: x.runs.filter((y) => y.id !== run.id) }))
+        send('DELETE', `/runs/${run.id}`)
+      }
+      toast(`“${r.name}” marked as done${today ? '' : ` for ${shortDay(date)}`}`, { action: { label: 'Undo', run: undo } })
+    },
+    [addRun, dataRef, send, setData, toast],
+  )
+
   /** Breaks on the screen: some go, some come (or come back). */
   const swapBreaks = useCallback((gone: string[], come: Break[]) => {
     const out = new Set([...gone, ...come.map((b) => b.id)])
@@ -335,6 +368,18 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
     [data.people],
   )
 
+  const otherDid = useCallback(
+    (r: Routine) => {
+      const run = doneByOther(data.runs, r, data.me, today)
+      if (!run) return null
+      const at = new Date(run.finished_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+      return `${nameOf(run.run_by).split(' ')[0]} did it at ${at.replace(':00', '')}`
+    },
+    [data.runs, data.me, nameOf, today],
+  )
+  const saysOther = useRef(otherDid)
+  saysOther.current = otherDid
+
   const setPlay = useCallback((fn: (p: PlayState) => PlayState) => setPlayState((p) => (p ? fn(p) : p)), [])
 
   const endPlay = useCallback(
@@ -344,29 +389,9 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
       if (!p || !save) return null
       const payload = runPayload(p, Date.now())
       if (!payload.steps.some((s) => s.outcome !== 'not_reached')) return null
-      const steps = payload.steps
-      const run: Run = {
-        id: payload.id,
-        routine_id: payload.routine_id,
-        routine_name: payload.routine_name,
-        routine_emoji: payload.routine_emoji,
-        run_by: dataRef.current.me,
-        local_date: payload.local_date,
-        started_at: payload.started_at,
-        finished_at: payload.finished_at,
-        status: payload.status,
-        planned_sec: steps.reduce((a, s) => a + s.planned_sec, 0),
-        actual_sec: steps.reduce((a, s) => a + (s.outcome === 'not_reached' ? 0 : s.actual_sec), 0),
-        steps_done: steps.filter((s) => s.outcome === 'done').length,
-        steps_skipped: steps.filter((s) => s.outcome === 'skipped').length,
-        steps_total: steps.length,
-      }
-      setData((x) => ({ ...x, runs: [run, ...x.runs] }))
-      // Reload afterwards so the time insights include this run.
-      send('POST', '/runs', payload, { reload: true })
-      return { run, steps }
+      return { run: addRun(payload), steps: payload.steps }
     },
-    [send],
+    [addRun],
   )
 
   const startRoutine = useCallback(
@@ -415,9 +440,9 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
       if (left > r.remind_before || left < -5) return []
       const date = addDays(localDate(now), nextDay ? 1 : 0)
       if (!hasDay(r.days_mask, weekday(date)) || daysOff(breaksOf(d.breaks, r, d.me))(date)) return []
-      if (d.runs.some((x) => x.routine_id === r.id && x.local_date === date && (!d.me || x.run_by === d.me))) return []
+      if (runsFor(d.runs, d.me, d.routines).some((x) => x.routine_id === r.id && x.local_date === date)) return []
       const text = left > 0 ? `${r.emoji} ${r.name} starts in ${humanDuration(left * 60)}` : `${r.emoji} Time for ${r.name}`
-      return [{ id: r.id, date, text, detail: r.cue || 'Tap to start', action: 'Start', run: () => void startRoutine(r.id) }]
+      return [{ id: r.id, date, text, detail: saysOther.current(r) ?? (r.cue || 'Tap to start'), action: 'Start', run: () => void startRoutine(r.id) }]
     })
   })
   answer.current = answered
@@ -437,18 +462,20 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
       updateStep,
       deleteStep,
       moveStep,
+      markDone,
       deleteRun,
       takeBreak,
       endBreak,
       cancelBreak,
       nameOf,
+      otherDid,
       play,
       setPlay,
       startRoutine,
       endPlay,
       mine,
     }),
-    [status, data, today, stepsOf, addRoutine, updateRoutine, deleteRoutine, restoreRoutine, duplicateRoutine, addStep, updateStep, deleteStep, moveStep, deleteRun, takeBreak, endBreak, cancelBreak, nameOf, play, setPlay, startRoutine, endPlay, mine],
+    [status, data, today, stepsOf, addRoutine, updateRoutine, deleteRoutine, restoreRoutine, duplicateRoutine, addStep, updateStep, deleteStep, moveStep, markDone, deleteRun, takeBreak, endBreak, cancelBreak, nameOf, otherDid, play, setPlay, startRoutine, endPlay, mine],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

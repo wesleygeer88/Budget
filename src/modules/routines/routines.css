@@ -54,6 +54,7 @@ button.rt-start { font-size: 16px; padding: 10px 20px; border-radius: 999px; }
 .rt-state.done { background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good); }
 .rt-state.now { background: var(--rt-due-bg); color: var(--fg); border: 1px solid var(--rt-due); }
 .rt-state.missed { color: var(--bad); }
+.rt-other { color: var(--good); }
 .rt-state.partial { color: var(--warn); }
 .rt-row.state-off .rt-row-name { color: var(--muted); }
 .rt-row.state-off .rt-row-emoji { opacity: 0.6; }
@@ -65,6 +66,8 @@ button.rt-play { border-radius: 999px; min-width: 34px; }
 .rt-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 2px; }
 .rt-meta span + span::before { content: '·'; margin-right: 12px; }
 .rt-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.rt-mark-day { display: flex; gap: 6px; padding: 6px 8px 2px; border-top: 1px solid var(--border); margin-top: 4px; }
+.rt-mark-day input { min-width: 0; flex: 1; }
 .rt-settings { display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; }
 .rt-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .rt-field > span { font-weight: 600; color: var(--muted); font-size: 12px; }
@@ -172,7 +175,10 @@ button.rt-play { border-radius: 999px; min-width: 34px; }
 .rt-progress span.skipped { background: color-mix(in srgb, var(--rt-color) 35%, var(--border)); }
 .rt-progress span.current { background: color-mix(in srgb, var(--rt-color) 55%, var(--border)); }
 .rt-player-body { flex: 1; display: flex; min-height: 0; }
-.rt-stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 20px; overflow-y: auto; }
+.rt-stage { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 20px; overflow-y: auto; }
+/* In the middle, and still all of it within reach when it's taller than the window. */
+.rt-stage > :first-child { margin-top: auto; }
+.rt-stage > :last-child { margin-bottom: auto; }
 .rt-ring { position: relative; width: min(300px, 70vw); aspect-ratio: 1; }
 .rt-ring svg { width: 100%; height: 100%; }
 .rt-ring circle { fill: none; stroke-width: 14; }
@@ -186,7 +192,9 @@ button.rt-play { border-radius: 999px; min-width: 34px; }
 .rt-ring.over .rt-time { color: var(--bad); }
 .rt-time-label { font-size: 13px; color: var(--muted); }
 .rt-step-name { font-size: 28px; margin: 0; text-align: center; }
-.rt-step-notes { max-width: 520px; text-align: center; color: var(--muted); margin: 0; white-space: pre-wrap; }
+.rt-step-notes { max-width: 520px; text-align: center; color: var(--muted); margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A whole recipe scrolls by itself, so Done stays where it is. */
+.rt-step-notes.long { flex: none; width: 100%; max-height: 32vh; overflow-y: auto; text-align: left; padding: 10px 14px; border-radius: 12px; background: var(--chip); color: var(--fg); }
 button.rt-done {
   font-size: 20px; font-weight: 700; padding: 14px 48px; border-radius: 999px; border: none; background: var(--rt-color); color: #fff; margin-top: 6px;
   box-shadow: 0 6px 18px color-mix(in srgb, var(--rt-color) 40%, transparent);
@@ -325,6 +333,14 @@ button.rt-done:active { transform: scale(0.97); }
   .rt-week-corner, .rt-week-label, .rt-week-hours { position: sticky; left: 0; z-index: 3; background: var(--surface); border-right: 1px solid var(--border); }
 }
 
+/* A phone with long notes: a smaller clock, so Done stays on the screen. */
+@media (max-width: 559px) and (min-height: 521px) {
+  .rt-stage:has(.rt-step-notes.long) { gap: 10px; }
+  .rt-stage:has(.rt-step-notes.long) .rt-ring { width: 46vw; }
+  .rt-stage:has(.rt-step-notes.long) .rt-step-emoji { font-size: 30px; }
+  .rt-stage:has(.rt-step-notes.long) .rt-time { font-size: 34px; }
+}
+
 /* A phone held sideways: the time on the left, everything else beside it. */
 @media (max-height: 520px) and (min-width: 560px) {
   .rt-player { padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
@@ -333,6 +349,7 @@ button.rt-done:active { transform: scale(0.97); }
     display: grid; grid-template: 1fr repeat(5, auto) 1fr / auto minmax(0, 420px); align-content: center; justify-content: center; justify-items: start; gap: 8px 28px;
     min-height: calc(100% - 40px); padding: 8px 16px;
   }
+  .rt-stage > :first-child, .rt-stage > :last-child { margin: 0; }
   .rt-ring { grid-area: 1 / 1 / -1; align-self: center; width: min(58vh, 220px); }
   .rt-step-name { grid-area: 2 / 2; }
   .rt-step-notes { grid-area: 3 / 2; }
