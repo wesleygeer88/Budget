@@ -182,7 +182,7 @@ function CategoryEditor({ kind, from }: { kind: CategoryKind; from?: MonthKey })
         </p>
       )}
       <div className="scroll-x">
-        <table className={kind === 'bank' || kind === 'goal' ? `edit stack ${kind}` : 'edit'}>
+        <table className={kind === 'bank' || kind === 'goal' ? `edit blocks ${kind}` : 'edit'}>
           <thead>
             <tr>
               <th>Name</th>
@@ -335,7 +335,7 @@ function AccountsEditor() {
   return (
     <Card title="Accounts" action={<button className="small" onClick={() => saveAccount({ id: newId(), name: 'New account', kind: 'cash' })}>+ Add</button>}>
       <p className="hint">Where money actually sits. You enter their balances at each month-end close.</p>
-      <table className="edit stack account">
+      <table className="edit blocks account">
         <tbody>
           {data.accounts
             .filter((a) => !a.archived)
