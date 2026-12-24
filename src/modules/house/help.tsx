@@ -65,7 +65,7 @@ export const houseHelp: HelpTopic[] = [
     words: 'cost warranty quote contractor budget link',
     body: (
       <p>
-        Log what broke and who fixed it, or plan a project with a budget. Save it, open it again and link the Budget transactions that paid for it to see what it really cost. The list says whether the warranty on the work is still good.
+        Log what broke and who fixed it, or plan a project with a budget. Save it, open it again and link the Budget transactions that paid for it to see what it really cost. The list says whether the warranty on the work is still good. When you delete a contractor or a thing, the repairs it was in still say its name.
       </p>
     ),
   },

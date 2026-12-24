@@ -53,7 +53,7 @@ export const tasksHelp: HelpTopic[] = [
           <li>add “at 7am”, “starting feb 1”, “until june 1” or “for 6 weeks”</li>
         </ul>
         <p>Checking it off moves it to the next date after today, and its sub-tasks open up again for next time. With “every! 3 months” (with a !) the next date counts from the day you check it off, instead of from the day it was due.</p>
-        <p>To move just one, pick another date (Tomorrow, or a day in the calendar): it keeps repeating. Stop repeating, in the same place, ends it.</p>
+        <p>To move just one, pick another date (Tomorrow, or a day in the calendar) or type one: it keeps repeating. Type a new schedule to change how it repeats. Stop repeating, in the same place, ends it.</p>
       </>
     ),
   },

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DateInput } from '../../../core/DateInput'
 import { todayLocal } from '../../tasks/lib/dates'
 import { Empty, Field, ItemSelect, PlaceSelect, Sheet, TxnPicker } from '../components/ui'
 import { STATUSES, type Job, type JobKind, type JobStatus } from '../lib/model'
@@ -19,8 +20,8 @@ export function JobsPage() {
 
   const row = (j: Job) => {
     const cost = spent(j.id)
-    const who = data.contacts.find((c) => c.id === j.contact_id)?.name
-    const what = [data.items.find((i) => i.id === j.item_id)?.name, placePath(data.places, j.place_id)].filter(Boolean).join(' · ')
+    const who = data.contacts.find((c) => c.id === j.contact_id)?.name ?? j.contact_was
+    const what = [data.items.find((i) => i.id === j.item_id)?.name ?? j.item_was, placePath(data.places, j.place_id)].filter(Boolean).join(' · ')
     const date = j.done_on ? onDate(j.done_on) : j.started_on ? `started ${onDate(j.started_on)}` : ''
     return (
       <li key={j.id}>
@@ -108,11 +109,10 @@ function JobSheet({ job, onClose }: { job: Partial<Job>; onClose(): void }) {
     onClose()
   }
   const date = (k: 'started_on' | 'done_on' | 'warranty_until') => (
-    <input
-      type="date"
+    <DateInput
       value={d[k] ?? ''}
       // A finished date means it's done.
-      onChange={(e) => setD({ ...d, [k]: e.target.value || null, ...(k === 'done_on' && e.target.value ? { status: 'done' as const } : {}) })}
+      onChange={(day) => setD({ ...d, [k]: day || null, ...(k === 'done_on' && day ? { status: 'done' as const } : {}) })}
     />
   )
 
@@ -144,14 +144,14 @@ function JobSheet({ job, onClose }: { job: Partial<Job>; onClose(): void }) {
           </select>
         </Field>
         <Field label="Thing">
-          <ItemSelect value={d.item_id ?? null} onChange={(v) => setD({ ...d, item_id: v })} />
+          <ItemSelect value={d.item_id ?? null} onChange={(v) => setD({ ...d, item_id: v })} empty={job.item_was ? `${job.item_was} (deleted)` : undefined} />
         </Field>
         <Field label="Where">
           <PlaceSelect value={d.place_id ?? null} onChange={(v) => setD({ ...d, place_id: v })} empty="Anywhere" />
         </Field>
         <Field label="Who did it">
           <select value={d.contact_id ?? ''} onChange={(e) => setD({ ...d, contact_id: e.target.value || null })}>
-            <option value="">Us / nobody yet</option>
+            <option value="">{job.contact_was ? `${job.contact_was} (deleted)` : 'Us / nobody yet'}</option>
             {data.contacts.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}

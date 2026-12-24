@@ -136,6 +136,8 @@ situation('T10', 'A packing list: three sub-tasks, check two, then finish the wh
   for (const s of ['Chargers', 'Passports', 'Snacks']) await app.task(s, { parent_id: t.id })
   await open(page, 'inbox', 'Inbox')
   await complete(page, 'Chargers')
+  // Two within a third of a second, in the same spot, is a double tap (T74). Nobody is that quick on purpose.
+  await page.waitForTimeout(350)
   await complete(page, 'Passports')
   await expect(row(page, 'Pack for trip')).toContainText('2/3')
   await page.getByRole('listitem').filter({ hasText: 'Pack for trip' }).first().getByRole('button', { name: 'Complete task' }).click()
@@ -993,4 +995,233 @@ situation('T67', 'Five things at nine o’clock: one message, not five', 'both',
   await toast(page).getByRole('button', { name: 'Show' }).click()
   await expect(heading(page, 'Today')).toBeVisible()
   await expect(page.locator('.task-row')).toHaveCount(5)
+})
+
+// ---- the second round ----
+
+const openTask = async (page: Page, name: string) => {
+  await row(page, name).first().click()
+  await expect(detail(page)).toBeVisible()
+}
+const later = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
+/** Press, hold and drag with a finger. */
+async function fingerDrag(page: Page, from: Locator, to: Locator, at = 0.5) {
+  const [a, b] = [(await from.boundingBox())!, (await to.boundingBox())!]
+  const touch = await page.context().newCDPSession(page)
+  const x = Math.round(a.x + 150)
+  const [y0, y1] = [a.y + a.height / 2, b.y + b.height * at]
+  const point = (y: number) => [{ x, y: Math.round(y) }]
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(y0) })
+  await page.waitForTimeout(600)
+  for (let i = 1; i <= 10; i++) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(y0 + ((y1 - y0) * i) / 10) })
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+
+situation('T68', 'Type "#" and pick the project from a list instead of spelling it out', 'both', async ({ page, app, isMobile }) => {
+  const garden = await app.project('Garden')
+  await app.project('Groceries')
+  await app.project('Home')
+  await open(page, 'inbox', 'Inbox')
+  const box = await openQuickAdd(page, isMobile)
+  const name = box.getByLabel('Task name')
+  await name.pressSequentially('Buy mulch #g')
+  const offered = box.getByRole('listbox').getByRole('option')
+  await expect(offered).toHaveCount(2)
+  await offered.filter({ hasText: 'Garden' }).click()
+  await expect(name).toHaveValue('Buy mulch #Garden ')
+  await name.pressSequentially('tomorrow')
+  await box.getByRole('button', { name: 'Add task' }).click()
+  await expect.poll(async () => (await app.tasks()).tasks[0]).toMatchObject({ content: 'Buy mulch', project_id: garden.id, due_date: day(1) })
+})
+
+situation('T69', 'There is no project Camping yet: make it while adding the task', 'both', async ({ page, app, isMobile }) => {
+  await open(page, 'inbox', 'Inbox')
+  const box = await openQuickAdd(page, isMobile)
+  await box.getByLabel('Task name').pressSequentially('Tent stakes #Camping')
+  await box.getByRole('listbox').getByRole('option', { name: /Create.*Camping/ }).click()
+  await box.getByRole('button', { name: 'Add task' }).click()
+  await expect.poll(async () => (await app.tasks()).projects.map((p) => p.name)).toEqual(['Camping'])
+  const { tasks, projects } = await app.tasks()
+  expect(tasks[0]).toMatchObject({ content: 'Tent stakes', project_id: projects[0].id })
+})
+
+situation('T70', 'Painting is part of the kitchen job: make it a sub-task of the one above, and take it out again', 'both', async ({ page, app }) => {
+  const kitchen = await app.task('Kitchen')
+  await app.task('Paint the walls')
+  await open(page, 'inbox', 'Inbox')
+  await openTask(page, 'Paint the walls')
+  await detail(page).getByRole('button', { name: 'More actions' }).click()
+  await detail(page).getByRole('button', { name: 'Make it a sub-task of “Kitchen”' }).click()
+  const parent = async () => (await app.tasks()).tasks.find((t) => t.content === 'Paint the walls')!.parent_id
+  await expect.poll(parent).toBe(kitchen.id)
+  await detail(page).getByRole('button', { name: 'More actions' }).click()
+  await detail(page).getByRole('button', { name: 'Move it out of “Kitchen”' }).click()
+  await expect.poll(parent).toBeNull()
+})
+
+situation('T71', 'Both of us check off the trash at the same moment: it moves one week, not two', 'both', async ({ page, ann, app }) => {
+  const tue = nextWeekday(2)
+  await app.task('Take out trash', { due_date: tue, due_string: 'every tuesday', recurrence: { freq: 'week', interval: 1, weekdays: [2] } })
+  await Promise.all([open(page, 'inbox', 'Inbox'), open(ann, 'inbox', 'Inbox')])
+  await Promise.all([complete(page, 'Take out trash'), complete(ann, 'Take out trash')])
+  const due = async () => (await app.tasks()).tasks[0].due_date
+  await expect.poll(due).toBe(later(tue, 7))
+  // Once both have been saved it's still one week.
+  await page.waitForTimeout(800)
+  expect(await due()).toBe(later(tue, 7))
+  await Promise.all([page, ann].map(async (p) => {
+    await comeBack(p)
+    await expect(toast(p).filter({ hasText: "Couldn't" })).toHaveCount(0)
+  }))
+})
+
+situation('T72', 'Ann deletes the project Will is adding to: the task is not lost', 'both', async ({ page, app }) => {
+  const p = await app.project('Garage sale')
+  await open(page, `projects/${p.id}`, 'Garage sale')
+  await page.getByRole('main').getByRole('button', { name: 'Add task' }).first().click()
+  await page.getByLabel('Task name').fill('Print signs')
+  await app.send('delete', `/tasks/projects/${p.id}`, undefined, ANN)
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await app.tasks()).tasks.map((t) => [t.content, t.project_id])).toEqual([['Print signs', null]])
+  await open(page, 'inbox', 'Inbox')
+  await expect(row(page, 'Print signs')).toBeVisible()
+})
+
+situation('T73', 'Open a task, type "tomorrow 3pm" behind its name, and that is when it is', 'both', async ({ page, app }) => {
+  await app.task('Call the bank')
+  await open(page, 'inbox', 'Inbox')
+  await openTask(page, 'Call the bank')
+  const name = detail(page).getByLabel('Task name')
+  await name.click()
+  await name.press('End')
+  await name.pressSequentially(' tomorrow 3pm')
+  await expect(detail(page).locator('.detected')).toContainText('Tomorrow 3 PM')
+  await name.press('Enter')
+  await expect.poll(async () => (await app.tasks()).tasks[0]).toMatchObject({ content: 'Call the bank', due_date: day(1), due_time: '15:00' })
+  // Words that are really part of the name can stay.
+  await name.click()
+  await name.press('End')
+  await name.pressSequentially(' about friday')
+  await detail(page).getByRole('button', { name: 'Not a date' }).click()
+  await name.press('Enter')
+  await expect.poll(async () => (await app.tasks()).tasks[0]).toMatchObject({ content: 'Call the bank about friday', due_date: day(1) })
+})
+
+situation('T74', 'Checking off groceries fast with a thumb: a double tap never takes the next one too', 'phone', async ({ page, app }) => {
+  for (const n of ['Milk', 'Eggs', 'Bread', 'Butter']) await app.task(n)
+  await open(page, 'inbox', 'Inbox')
+  const at = (await row(page, 'Milk').getByRole('button', { name: 'Complete task' }).boundingBox())!
+  const tap = () => page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2)
+  await tap()
+  await tap()
+  await expect(row(page, 'Milk')).toHaveCount(0)
+  await page.waitForTimeout(800)
+  await expect(page.locator('.task-content')).toHaveText(['Eggs', 'Bread', 'Butter'])
+  // Taking a moment, the next tap does check off the next one.
+  await tap()
+  await expect(page.locator('.task-content')).toHaveText(['Bread', 'Butter'])
+})
+
+situation('T75', 'Three hundred tasks: the list opens, and checking one off is still quick', 'both', async ({ page, app }) => {
+  const names = Array.from({ length: 300 }, (_, i) => `Thing number ${i + 1}`)
+  while (names.length) await Promise.all(names.splice(0, 25).map((n) => app.task(n, { due_date: day() })))
+  await open(page, 'today', 'Today')
+  await expect(page.locator('.task-row')).toHaveCount(300)
+  const began = Date.now()
+  await complete(page, 'Thing number 150')
+  await expect(page.locator('.task-row')).toHaveCount(299)
+  expect(Date.now() - began).toBeLessThan(2500)
+})
+
+situation('T76', 'Midnight passes with the app open: tomorrow is today now', 'both', async ({ page, app }) => {
+  await app.task('Water the tree', { due_date: day(1) })
+  await page.clock.install({ time: new Date(`${day()}T23:58:00`) })
+  await open(page, 'today', 'Today')
+  await expect(row(page, 'Water the tree')).toHaveCount(0)
+  await page.clock.runFor(5 * 60_000)
+  await expect(row(page, 'Water the tree')).toBeVisible()
+  await expect(row(page, 'Water the tree')).toContainText('Today')
+})
+
+situation('T77', 'Delete a label that a saved filter uses: the filter says what is missing', 'computer', async ({ page, app }) => {
+  const [label, filter] = [id('l'), id('f')]
+  await app.send('post', '/tasks/labels', { id: label, name: 'errand' })
+  await app.send('post', '/tasks/filters', { id: filter, name: 'Out and about', query: '@errand & today' })
+  await app.task('Post office', { due_date: day(), labels: [label] })
+  await open(page, `filters/${filter}`, 'Out and about')
+  await expect(row(page, 'Post office')).toBeVisible()
+  await app.send('delete', `/tasks/labels/${label}`, undefined, ANN)
+  await comeBack(page)
+  await expect(page.getByRole('main')).toContainText(/no label.*errand/i)
+})
+
+situation('T78', 'On the phone, drag a task into another section with a finger', 'phone', async ({ page, app }) => {
+  const p = await app.project('Move house')
+  const [before, after] = [id('s'), id('s')]
+  await app.send('post', '/tasks/sections', { id: before, project_id: p.id, name: 'Before', position: 1 })
+  await app.send('post', '/tasks/sections', { id: after, project_id: p.id, name: 'After', position: 2 })
+  await app.task('Rent a truck', { project_id: p.id, section_id: before })
+  await app.task('Change the locks', { project_id: p.id, section_id: before })
+  await open(page, `projects/${p.id}`, 'Move house')
+  await fingerDrag(page, row(page, 'Change the locks'), page.getByRole('region', { name: 'After' }))
+  await expect.poll(async () => (await app.tasks()).tasks.find((t) => t.content === 'Change the locks')!.section_id).toBe(after)
+})
+
+situation('T79', 'Send Ann a link to a task: it opens on hers, and says so when it has been deleted', 'both', async ({ ann, app }) => {
+  const t = await app.task('Pick a paint color')
+  await ann.goto(`/tasks/task/${t.id}`)
+  await expect(detail(ann).getByLabel('Task name')).toHaveValue('Pick a paint color')
+  await app.send('delete', `/tasks/items/${t.id}`)
+  await ann.goto(`/tasks/task/${t.id}`)
+  await expect(ann.getByRole('main').or(ann.getByRole('status')).first()).toBeVisible()
+  await expect(ann.locator('body')).toContainText(/deleted|isn.t there|not found/i)
+})
+
+situation('T80', 'Antibiotics every day at 8am for 10 days: after the tenth they stop by themselves', 'both', async ({ page, app, isMobile }) => {
+  await open(page, 'today', 'Today')
+  await quickAdd(page, 'Antibiotics every day at 8am for 10 days', isMobile)
+  await expect.poll(async () => (await app.tasks()).tasks.length).toBe(1)
+  const t = (await app.tasks()).tasks[0] as { id: string; content: string; due_time: string; due_date: string; recurrence: { until: string } }
+  expect(t).toMatchObject({ content: 'Antibiotics', due_time: '08:00' })
+  expect(later(t.due_date, 9)).toBe(t.recurrence.until)
+  // On the last day, checking it off finishes it.
+  await app.send('patch', `/tasks/items/${t.id}`, { due_date: t.recurrence.until })
+  await open(page, 'inbox', 'Inbox')
+  await complete(page, 'Antibiotics')
+  await expect(row(page, 'Antibiotics')).toHaveCount(0)
+  await expect.poll(async () => !!(await app.tasks()).tasks[0].completed_at).toBe(true)
+})
+
+situation('T81', 'Write five steps one after another, just Enter in between', 'both', async ({ page, app }) => {
+  await app.task('Birthday party')
+  await open(page, 'inbox', 'Inbox')
+  await openTask(page, 'Birthday party')
+  await detail(page).getByRole('button', { name: 'Add sub-task' }).click()
+  const steps = ['Cake', 'Balloons', 'Candles', 'Invite everyone', 'Clean up']
+  for (const s of steps) {
+    await page.keyboard.type(s)
+    await page.keyboard.press('Enter')
+  }
+  await expect(detail(page).locator('.subtasks .task-content')).toHaveText(steps)
+  await expect.poll(async () => (await app.tasks()).tasks.filter((t) => t.parent_id).length).toBe(5)
+})
+
+situation('T82', 'What did Ann get done this week? See only hers in Completed', 'both', async ({ page, app }) => {
+  await app.people()
+  app.done([0, 1], 2, { by: ANN })
+  app.done([0], 3, { by: WILL })
+  await open(page, 'completed', 'Completed')
+  await expect(page.locator('.done-row')).toHaveCount(7)
+  await page.getByLabel('Who').selectOption('Ann')
+  await expect(page.locator('.done-row')).toHaveCount(4)
+})
+
+situation('T83', 'It rains: put mowing off a week from the phone without opening it', 'both', async ({ page, app }) => {
+  await app.task('Mow the lawn', { due_date: day(), due_string: 'every 2 weeks', recurrence: { freq: 'week', interval: 2 } })
+  await open(page, 'today', 'Today')
+  await row(page, 'Mow the lawn').getByRole('button', { name: 'Set date' }).click()
+  await page.getByPlaceholder(/Type a date/).fill('in 1 week')
+  await page.keyboard.press('Enter')
+  await expect(row(page, 'Mow the lawn')).toHaveCount(0)
+  await expect.poll(async () => (await app.tasks()).tasks[0]).toMatchObject({ due_date: day(7), due_string: 'every 2 weeks' })
 })

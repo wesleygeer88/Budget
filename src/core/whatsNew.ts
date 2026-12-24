@@ -15,6 +15,34 @@ export interface Change {
 export const whatsNew: Change[] = [
   {
     date: '2026-12-24',
+    section: 'Budget',
+    title: 'Getting started, and a month that costs more than it has',
+    text: 'A new budget says at the top of Month what to do first: amounts in Setup, last month’s pay, and your first purchase. When the bills, everyday budget and goals come to more than the income, Month says by how much and which bank it comes out of.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Routines',
+    title: 'The player on a phone held sideways',
+    text: 'The time is on the left, with the step, Done and the other buttons next to it, so nothing falls off the screen.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'The whole app',
+    title: 'Printing, and a bar when there’s a new version',
+    text: 'Printing a page leaves out the menus and buttons; tasks keep a circle to tick. When the app was updated while you had it open, a bar at the top says so, with Reload.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'The whole app',
+    title: 'Small mistakes that did damage',
+    text: 'Fixed: tapping a task’s circle twice checked off the next task too. Typing a date for a repeating task stopped it repeating. A task added to a project the other person just deleted was lost; it’s in the Inbox now. A date could be saved with a year that was only half typed. When the server has a hiccup, a change is tried again instead of being taken back. An old repair keeps the name of a contractor or thing you deleted.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
     section: 'Tasks',
     title: 'Reminders for tasks',
     text: 'A task with a time now reminds you when it’s time, while the app is open. Under Reminders in a task you can add others, like 30 min before or Saturday at 9, or type !30m when adding it. “Change for all” sets how long before, or turns it off.',

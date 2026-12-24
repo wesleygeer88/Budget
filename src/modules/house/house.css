@@ -117,3 +117,4 @@ button.link.hs-open { text-align: left; color: inherit; }
 /* The app's base button style centers content; lists and the tree read left to right. */
 .hs-row-btn, .hs-tree-row { justify-content: flex-start; }
 .hs-tree-name { display: block; }
+@media print { .hs-tree { display: none; } .hs-split { display: block; } }

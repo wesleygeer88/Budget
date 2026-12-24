@@ -62,7 +62,9 @@ Where things are and what the house needs.
 - Data: the `house_*` tables in `migrations/0005_house.sql`; the API is `worker/house.ts`, the assistant `worker/houseAi.ts`.
 
 ## With no signal
-Changes stay on the device and go out by themselves once the server can be reached (`src/core/useServerCopy.ts`). A bar at the top says when the server can't be reached or the sign-in has run out.
+Changes stay on the device and go out by themselves once the server can be reached (`src/core/useServerCopy.ts`). A bar at the top says when the server can't be reached or the sign-in has run out. When the server answers with an error of its own (a hiccup), the same change is sent again up to three times before it's taken back.
+
+The same bar says when the app was updated while it was open: the page looks at the start page now and then, and an updated app has another script in it (`src/core/newVersion.ts`).
 
 ## On our phones
 The app installs like a normal app (no app store). Open the app's address and sign in, then:

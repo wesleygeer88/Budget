@@ -26,6 +26,9 @@ export function localDate(d = new Date()): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
+/** A date in a year that can be meant, not one still being typed ("0027-01-05"). */
+export const sensibleDay = (date: string) => /^(19[5-9]|20\d)\d-/.test(date)
+
 export function addDays(date: string, n: number): string {
   const [y, m, d] = date.split('-').map(Number)
   return localDate(new Date(y, m - 1, d + n))

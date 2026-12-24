@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DateInput } from '../../../core/DateInput'
 import { Dialog } from '../../../core/Dialog'
 import type { Txn, TxnKind } from '../lib/model'
 import { useBudget } from '../lib/store'
@@ -14,18 +15,20 @@ import { CategorySelect } from './ui'
 /** Add a transaction, or change one (`txn`); either can be split over categories. A sheet from the bottom on phones. */
 export function TxnDialog({
   txn,
+  defaultKind = 'expense',
   defaultDate,
   onClose,
   onSaved,
 }: {
   txn?: Txn
+  defaultKind?: TxnKind
   defaultDate?: string
   onClose: () => void
   /** Called with what was saved, before closing. */
   onSaved?: (t: Txn) => void
 }) {
   const { data, addTxns, editTxn, deleteTxns } = useBudget()
-  const [kind, setKind] = useState<TxnKind>(txn?.kind ?? 'expense')
+  const [kind, setKind] = useState<TxnKind>(txn?.kind ?? defaultKind)
   const [amount, setAmount] = useState(txn ? typedAmount(txn.amount) : '')
   const [description, setDescription] = useState(txn?.description ?? '')
   const [categoryId, setCategoryId] = useState(txn?.categoryId ?? '')
@@ -138,7 +141,7 @@ export function TxnDialog({
         </div>
       )}
       <div className="row2">
-        <input type="date" aria-label="Date" value={date} onChange={(e) => edit(setDate)(e.target.value)} />
+        <DateInput aria-label="Date" value={date} onChange={edit(setDate)} />
         {names.length > 0 && (
           <select aria-label="Who" value={who} onChange={(e) => edit(setWho)(e.target.value)}>
             {txn && <option value="">No name</option>}

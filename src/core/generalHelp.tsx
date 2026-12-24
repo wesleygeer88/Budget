@@ -68,4 +68,24 @@ export const generalHelp: HelpTopic[] = [
       </>
     ),
   },
+  {
+    id: 'version',
+    title: 'A bar says there is a new version',
+    words: 'update updated reload refresh old version',
+    body: (
+      <p>
+        When the app was improved while you had it open, a bar at the top says so. Press <strong>Reload</strong> when it suits you: everything you saved stays. What changed is under What's new, below.
+      </p>
+    ),
+  },
+  {
+    id: 'print',
+    title: 'Print a list',
+    words: 'paper pdf packing list shopping',
+    body: (
+      <p>
+        Open the page and use your browser's Print (<kbd>Ctrl</kbd> + <kbd>P</kbd>, or <kbd>⌘</kbd> + <kbd>P</kbd> on a Mac). Only the page itself comes out, without the menus and buttons, and each task has its circle to tick off with a pen.
+      </p>
+    ),
+  },
 ]

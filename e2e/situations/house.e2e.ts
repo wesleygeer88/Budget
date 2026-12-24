@@ -354,3 +354,104 @@ situation('H28', 'The gutters are somebody else\'s job now: take the reminder of
   await expect(row.getByRole('button', { name: /Done/ })).toHaveCount(0)
   await expect.poll(async () => (await app.tasks()).tasks.length).toBe(0)
 })
+
+// ---- the second round ----
+
+const job = (page: Page, title: string) => page.getByRole('button', { name: new RegExp(`^${title}`) })
+
+situation('H29', 'The new roof was paid in two parts: the project shows what it cost in all', 'both', async ({ page, app }) => {
+  await app.budget(book({ txns: [txn(day(-20), 3000, 'Made-Up Roofing deposit', 'b-gen'), txn(day(-2), 4500, 'Made-Up Roofing final', 'b-gen')] }))
+  await add(app, 'jobs', { kind: 'project', title: 'New roof', status: 'in_progress', budget_cents: 800000 })
+  await page.goto('/house/jobs')
+  await job(page, 'New roof').click()
+  for (const part of ['deposit', 'final']) {
+    await sheet(page).getByRole('button', { name: '+ Link a Budget transaction' }).click()
+    await sheet(page).getByPlaceholder('Search description or category').fill(part)
+    await sheet(page).getByRole('button', { name: new RegExp(part) }).click()
+  }
+  await expect(sheet(page)).toContainText('$7,500')
+  await page.keyboard.press('Escape')
+  await expect(job(page, 'New roof')).toContainText('$7,500')
+  await expect(job(page, 'New roof')).toContainText('of $8,000')
+})
+
+situation('H30', "The plumber's bill is corrected in Budget: the repair shows the new cost, and nothing once it's deleted", 'both', async ({ page, app }) => {
+  const bill = txn(day(-3), 180, 'Pat Plumber', 'b-gen')
+  await app.budget(book({ txns: [bill] }))
+  const j = await add(app, 'jobs', { kind: 'repair', title: 'Leaking sink', status: 'done', done_on: day(-3) })
+  await app.send('post', `/house/jobs/${j.id}/txns`, { txn_id: bill.id })
+  await page.goto('/house/jobs')
+  await expect(job(page, 'Leaking sink')).toContainText('$180')
+  await app.send('patch', `/budget/txns/${bill.id}`, { patch: { amount: 210 } }, ANN)
+  await comeBack(page)
+  await expect(job(page, 'Leaking sink')).toContainText('$210')
+  await app.send('post', '/budget/txns/delete', { ids: [bill.id] }, ANN)
+  await comeBack(page)
+  await expect(job(page, 'Leaking sink')).not.toContainText('$')
+})
+
+situation('H31', 'Just bought a mower: put it on the list with what it cost', 'both', async ({ page, app }) => {
+  await app.budget(book({ txns: [txn(day(-1), 329, 'Mower World', 'b-gen')] }))
+  await page.goto('/house/things')
+  await page.getByPlaceholder(/Add a thing/).fill('Lawn mower')
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: /^Lawn mower/ }).click()
+  await sheet(page).getByRole('button', { name: 'Link a Budget purchase' }).click()
+  await sheet(page).getByPlaceholder('Search description or category').fill('mower')
+  await sheet(page).getByRole('button', { name: /Mower World/ }).click()
+  await expect(sheet(page)).toContainText('$329')
+  await save(page)
+  await expect.poll(async () => (await house(app)).items[0].budget_txn_id).toBeTruthy()
+  await page.getByRole('button', { name: /^Lawn mower/ }).click()
+  await expect(sheet(page)).toContainText('Mower World · $329')
+})
+
+situation('H32', 'Changed the filter three weeks late: the next one is three months from today', 'both', async ({ page, app }) => {
+  const schedule = { due_date: day(-21), due_string: 'every! 3 months', recurrence: { freq: 'month', interval: 3, fromCompletion: true } }
+  await add(app, 'maintenance', { name: 'Replace HVAC filter', schedule })
+  await page.goto('/house/maintenance')
+  await page.getByRole('button', { name: 'Done: Replace HVAC filter' }).click()
+  const today = new Date(`${day()}T12:00`)
+  const last = new Date(today.getFullYear(), today.getMonth() + 4, 0).getDate()
+  const next = new Date(today.getFullYear(), today.getMonth() + 3, Math.min(today.getDate(), last))
+  const words = next.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  await expect(page.getByRole('listitem').filter({ hasText: 'Replace HVAC filter' })).toContainText(words)
+  await expect(page.getByRole('listitem').filter({ hasText: 'Replace HVAC filter' })).toContainText('last done today')
+})
+
+situation('H33', 'The electrician retired: delete the contact, and the old repair still says who did it', 'both', async ({ page, app }) => {
+  const c = await add(app, 'contacts', { name: 'Eli Electric', trade: 'Electrician', phone: '555-0100' })
+  await add(app, 'jobs', { kind: 'repair', title: 'New outlet', status: 'done', done_on: day(-100), contact_id: c.id })
+  await page.goto('/house/contractors')
+  await page.getByRole('button', { name: /Eli Electric/ }).first().click()
+  await deleteOpen(page)
+  await page.goto('/house/jobs')
+  await expect(job(page, 'New outlet')).toContainText('Eli Electric')
+})
+
+situation('H34', 'What is in the attic? One tap shows it, also what is in the bins up there', 'both', async ({ page, app }) => {
+  const attic = await add(app, 'places', { name: 'Attic' })
+  const shelf = await add(app, 'places', { name: 'Left shelf', parent_id: attic.id, kind: 'spot' })
+  const bin = await add(app, 'items', { name: 'Blue bin', place_id: shelf.id })
+  await add(app, 'items', { name: 'Ski boots', in_item_id: bin.id })
+  await add(app, 'items', { name: 'Toaster' })
+  await page.goto('/house/things')
+  await page.getByRole('button', { name: /Attic$/ }).first().click()
+  await expect(page.locator('.hs-list')).toContainText('Ski boots')
+  await expect(page.locator('.hs-list')).toContainText('Blue bin')
+  await expect(page.locator('.hs-list')).not.toContainText('Toaster')
+})
+
+situation('H35', 'Threw out the broken bin: what was in it is still on the list, in the same place', 'both', async ({ page, app }) => {
+  const garage = await add(app, 'places', { name: 'Garage' })
+  const bin = await add(app, 'items', { name: 'Cracked bin', place_id: garage.id })
+  await add(app, 'items', { name: 'Extension cord', in_item_id: bin.id })
+  await page.goto('/house/things')
+  await page.getByRole('button', { name: /^Cracked bin/ }).click()
+  await deleteOpen(page)
+  const cord = page.getByRole('listitem').filter({ hasText: 'Extension cord' })
+  await expect(cord).toContainText('Garage')
+  await expect(cord).not.toContainText('Cracked bin')
+  await page.reload()
+  await expect(cord).toContainText('Garage')
+})

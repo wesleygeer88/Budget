@@ -56,6 +56,8 @@ describe('tasks api', () => {
     expect((await call('POST', '/items', { content: 'No id' })).status).toBe(400)
     expect((await call('POST', '/items', { id: 'x', content: '' })).body.error).toBe('content is required')
     expect((await call('PATCH', '/items/twice', { due_date: 'tomorrow' })).body.error).toMatch(/YYYY-MM-DD/)
+    // A year still being typed, and a month there isn't.
+    for (const due_date of ['0027-01-05', '2027-13-05', '2027-01-32']) expect((await call('PATCH', '/items/twice', { due_date })).status, due_date).toBe(400)
     expect((await call('PATCH', '/items/twice', { priority: 9 })).status).toBe(400)
     expect((await call('GET', '/nothing')).status).toBe(404)
   })
@@ -152,6 +154,23 @@ describe('deleting in tasks can be undone', () => {
     await call('POST', '/projects/taxes/delete', { deletion_id: 'd4' })
     await call('POST', '/deletions/d3/undo')
     expect(await task('w2')).toMatchObject({ project_id: null, section_id: null })
+  })
+
+  it('a task put somewhere the other person just deleted goes where there still is a place', async () => {
+    await call('POST', '/projects', { id: 'camp', name: 'Camping' })
+    await call('POST', '/sections', { id: 'food', project_id: 'camp', name: 'Food' })
+    await call('POST', '/items', { id: 'cook', content: 'Cook', project_id: 'camp', section_id: 'food' })
+    await call('POST', '/items', { id: 'here', content: 'Already here' })
+    await ann('DELETE', '/sections/food')
+    await call('POST', '/items', { id: 'eggs', content: 'Eggs', project_id: 'camp', section_id: 'food' })
+    expect(await task('eggs')).toMatchObject({ project_id: 'camp', section_id: null })
+    await call('POST', '/items', { id: 'pan', content: 'Pan', project_id: 'camp', parent_id: 'cook' })
+    expect(await task('pan')).toMatchObject({ project_id: 'camp', parent_id: null })
+    await ann('DELETE', '/projects/camp')
+    await call('POST', '/items', { id: 'tent', content: 'Tent', project_id: 'camp', parent_id: 'cook' })
+    expect(await task('tent')).toMatchObject({ project_id: null, section_id: null, parent_id: null })
+    await call('PATCH', '/items/here', { project_id: 'camp', section_id: null, content: 'Moved' })
+    expect(await task('here')).toMatchObject({ project_id: null, content: 'Moved' })
   })
 
   it('a section goes with its tasks and comes back with them', async () => {

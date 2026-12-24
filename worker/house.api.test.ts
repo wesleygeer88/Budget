@@ -25,7 +25,7 @@ interface Loaded {
   facts: { id: string; label: string }[]
   categories: { id: string; name: string }[]
   maintenance: { id: string; name: string; task_id: string | null; item_id: string | null; due_date: string | null; times_done: number }[]
-  jobs: { id: string; item_id: string | null; contact_id: string | null }[]
+  jobs: { id: string; item_id: string | null; contact_id: string | null; item_was: string | null; contact_was: string | null }[]
   deleted: { kind: string; id: string; name: string }[]
 }
 const load = async () => (await call('GET', '')).body as unknown as Loaded
@@ -147,12 +147,24 @@ describe('deleting in House', () => {
     await add('contacts', 'pat', { name: 'Pat Plumber' })
     await add('jobs', 'j2', { kind: 'repair', title: 'Leak', contact_id: 'pat' })
     await call('DELETE', '/contacts/pat')
-    expect((await load()).jobs.find((j) => j.id === 'j2')!.contact_id).toBeNull()
+    expect((await load()).jobs.find((j) => j.id === 'j2')).toMatchObject({ contact_id: null, contact_was: 'Pat Plumber' })
     const r = await call('PATCH', '/contacts/pat', { phone: '555' })
     expect(r.status).toBe(400)
     expect(r.body.error).toContain('deleted')
     await call('POST', '/contacts/pat/restore')
-    expect((await load()).jobs.find((j) => j.id === 'j2')!.contact_id).toBe('pat')
+    expect((await load()).jobs.find((j) => j.id === 'j2')).toMatchObject({ contact_id: 'pat', contact_was: null })
+  })
+
+  it('a repair still says what it was on after that is deleted', async () => {
+    await add('items', 'mower', { name: 'Lawn mower' })
+    await add('jobs', 'j3', { kind: 'repair', title: 'New blade', item_id: 'mower' })
+    expect((await load()).jobs.find((j) => j.id === 'j3')).toMatchObject({ item_id: 'mower', item_was: null })
+    await call('DELETE', '/items/mower')
+    // Changing something else about it doesn't lose that.
+    await call('PATCH', '/jobs/j3', { notes: 'Did it ourselves' })
+    expect((await load()).jobs.find((j) => j.id === 'j3')).toMatchObject({ item_id: null, item_was: 'Lawn mower' })
+    await call('POST', '/items/mower/restore')
+    expect((await load()).jobs.find((j) => j.id === 'j3')).toMatchObject({ item_id: 'mower', item_was: null })
   })
 })
 

@@ -362,3 +362,170 @@ situation('A14', 'Will sees himself signed in and Ann sees herself', 'computer',
   await expect(page.locator('.sidebar')).toContainText(WILL)
   await expect(ann.locator('.sidebar')).toContainText(ANN)
 })
+
+// ---- the second round ----
+
+const main = (page: Page) => page.getByRole('main')
+/** Where to start in each section, and what brings the first thing in. */
+const BEGIN: [string, string | RegExp][] = [
+  ['/budget/month', 'Getting started'],
+  ['/budget/transactions', /No transactions yet/],
+  ['/budget/history', /No data yet|Nothing yet/],
+  ['/tasks/today', /Press \+|Press Q|Add task/],
+  ['/tasks/inbox', /Press \+|Press Q|Add task/],
+  ['/tasks/completed', 'Nothing completed yet'],
+  ['/routines', 'New routine'],
+  ['/routines/stats', /routine/i],
+  ['/house', 'Ask where something is'],
+  ['/house/things', /Nothing|Add a thing/],
+  ['/house/maintenance', 'Start with a few common ones'],
+  ['/house/jobs', 'Nothing logged yet'],
+]
+
+situation('A21', 'The very first time: nothing is in the app yet, and every page opens and says how to begin', 'both', async ({ page, app }) => {
+  expect((await app.tasks()).tasks).toEqual([])
+  for (const path of PAGES.filter((p) => p !== '/budget/banks/b-car')) {
+    await page.goto(path)
+    await settled(page)
+    await expect(main(page).getByRole('heading').or(main(page).getByRole('textbox')).first(), path).toBeVisible()
+    await expect(main(page), path).not.toContainText(/NaN|undefined|Infinity|Invalid Date/)
+  }
+  for (const [path, words] of BEGIN) {
+    await page.goto(path)
+    await expect(main(page), path).toContainText(words)
+  }
+})
+
+situation('A22', 'The app open in two tabs: what is done in one shows in the other', 'computer', async ({ page, context, app }) => {
+  await app.budget(book())
+  await app.task('Feed the cat')
+  const other = await context.newPage()
+  await Promise.all([page.goto('/tasks/inbox'), other.goto('/tasks/inbox')])
+  await expect(main(other)).toContainText('Feed the cat')
+  await checkOff(page, 'Feed the cat')
+  await expect.poll(async () => (await app.tasks()).completions.length).toBe(1)
+  await comeBack(other)
+  await expect(main(other)).not.toContainText('Feed the cat')
+  // And one tab's change doesn't undo the other's.
+  await other.goto('/tasks/inbox')
+  await expect(main(other)).not.toContainText('Feed the cat')
+})
+
+situation('A23', 'The app was updated while it was open: it says so, and Reload brings the new one', 'both', async ({ page, app }) => {
+  await app.budget(book())
+  await page.goto('/tasks/inbox')
+  await settled(page)
+  await expect(page.getByRole('button', { name: 'Reload' })).toHaveCount(0)
+  // The next time it looks, there's a newer app: one with another script.
+  await page.route(
+    (url) => url.pathname === '/',
+    async (route) => {
+      const r = await route.fetch()
+      await route.fulfill({ response: r, body: (await r.text()).replace(/src="\/assets\/[^"]+"/, 'src="/assets/index-newer.js"') })
+    },
+  )
+  await comeBack(page)
+  await expect(page.getByText(/new version/i)).toBeVisible()
+  const reloaded = page.waitForEvent('framenavigated')
+  await page.getByRole('button', { name: 'Reload' }).click()
+  await reloaded
+  await settled(page)
+})
+
+situation('A24', 'Slow internet: every section says Loading, never that there is nothing', 'both', async ({ page, app }) => {
+  await lived(app)
+  await page.route('**/api/**', async (route) => {
+    await new Promise((r) => setTimeout(r, 1500))
+    await route.continue().catch(() => {})
+  })
+  for (const path of ['/budget/month', '/tasks/inbox', '/tasks/today', '/routines', '/house/things', '/house/jobs']) {
+    await page.goto(path)
+    await expect(main(page), path).toContainText('Loading')
+    await expect(main(page), path).not.toContainText(/Nothing|No .* yet|first routine|All clear/i)
+    await expect(main(page), path).not.toContainText('Loading', { timeout: 15_000 })
+  }
+})
+
+situation('A25', 'The server stumbles once while saving: the change goes through on the next try', 'both', async ({ page, app }) => {
+  await page.goto('/tasks/inbox')
+  await settled(page)
+  let stumbles = 1
+  await page.route('**/api/tasks/items', async (route) => {
+    if (route.request().method() === 'POST' && stumbles-- > 0) return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"D1_ERROR: Network connection lost."}' })
+    return route.continue()
+  })
+  await main(page).getByRole('button', { name: 'Add task' }).first().click()
+  await page.getByLabel('Task name').fill('Renew the passport')
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await app.tasks()).tasks.map((t) => t.content), { timeout: 15_000 }).toEqual(['Renew the passport'])
+  await expect(main(page)).toContainText('Renew the passport')
+})
+
+/** Buttons, links and boxes a screen reader has no name for. */
+async function nameless(page: Page) {
+  const cdp = await page.context().newCDPSession(page)
+  const { nodes } = (await cdp.send('Accessibility.getFullAXTree')) as { nodes: { ignored: boolean; role?: { value: string }; name?: { value: string }; backendDOMNodeId?: number }[] }
+  const roles = ['button', 'link', 'textbox', 'searchbox', 'combobox', 'checkbox', 'radio', 'spinbutton', 'slider', 'DateTime', 'Date', 'InputTime', 'dialog', 'alertdialog', 'tab', 'menuitem', 'listbox']
+  const out: string[] = []
+  for (const n of nodes) {
+    if (n.ignored || !roles.includes(n.role?.value ?? '') || n.name?.value?.trim()) continue
+    const { node } = (await cdp.send('DOM.describeNode', { backendNodeId: n.backendDOMNodeId })) as { node: { localName: string; attributes?: string[] } }
+    out.push(`${n.role!.value} <${node.localName} ${(node.attributes ?? []).join(' ').slice(0, 80)}>`)
+  }
+  await cdp.detach()
+  return [...new Set(out)]
+}
+
+situation('A26', 'With a screen reader: every button, link and box says what it is', 'both', async ({ page, app }) => {
+  await lived(app)
+  const bad: string[] = []
+  for (const path of PAGES) {
+    await page.goto(path)
+    await settled(page)
+    for (const n of await nameless(page)) bad.push(`${path}: ${n}`)
+  }
+  expect(bad).toEqual([])
+})
+
+situation('A27', 'A phone on its side, a tablet, and the page at twice its size: nothing is cut off', 'computer', async ({ page, app }) => {
+  await lived(app)
+  const wide: string[] = []
+  for (const [width, height] of [[860, 390], [820, 1180], [640, 450]]) {
+    await page.setViewportSize({ width, height })
+    for (const path of PAGES) {
+      await page.goto(path)
+      await settled(page)
+      const over = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth)
+      if (over > 0) wide.push(`${path} at ${width}x${height} by ${over}px`)
+    }
+  }
+  expect(wide).toEqual([])
+})
+
+situation('A28', 'Both rename the same task at once: one of them wins, and both see that one', 'both', async ({ page, ann, app }) => {
+  await app.task('Call Sam')
+  await Promise.all([page.goto('/tasks/inbox'), ann.goto('/tasks/inbox')])
+  for (const [p, name] of [[page, 'Call Sam at work'], [ann, 'Call Sam at home']] as const) {
+    await p.getByRole('listitem').filter({ hasText: 'Call Sam' }).click()
+    await p.getByLabel('Task name').fill(name)
+  }
+  await Promise.all([page.keyboard.press('Enter'), ann.keyboard.press('Enter')])
+  await expect.poll(async () => (await app.tasks()).tasks[0].content).toMatch(/at (work|home)/)
+  await page.waitForTimeout(500)
+  await Promise.all([comeBack(page), comeBack(ann)])
+  const now = (await app.tasks()).tasks[0].content as string
+  for (const p of [page, ann]) await expect(p.getByLabel('Task name')).toHaveValue(now)
+})
+
+situation('A29', 'Print the packing list: only the list comes out, not the buttons around it', 'computer', async ({ page, app }) => {
+  const p = await app.project('Beach trip')
+  for (const n of ['Towels', 'Sunscreen']) await app.task(n, { project_id: p.id })
+  await page.goto(`/tasks/projects/${p.id}`)
+  await expect(main(page)).toContainText('Sunscreen')
+  await page.emulateMedia({ media: 'print' })
+  await expect(page.getByRole('heading', { name: 'Beach trip' })).toBeVisible()
+  await expect(page.getByText('Towels')).toBeVisible()
+  await expect(page.locator('.sidebar')).toBeHidden()
+  await expect(main(page).getByRole('button', { name: 'Add task' })).toBeHidden()
+  await expect(main(page).getByRole('button', { name: 'Select tasks' })).toBeHidden()
+})

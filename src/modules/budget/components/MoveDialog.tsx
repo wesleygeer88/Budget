@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from 'react'
+import { DateInput } from '../../../core/DateInput'
 import { Dialog } from '../../../core/Dialog'
 import { at, balancesAt, currentMonth, monthOf } from '../lib/calc'
 import { money, today } from '../lib/format'
@@ -121,7 +122,7 @@ export function MoveDialog({
         </label>
         <label className="stacked-field">
           Date
-          <input type="date" min={start} value={date} onChange={(e) => edit(setDate)(e.target.value)} />
+          <DateInput min={start} value={date} onChange={edit(setDate)} />
         </label>
       </div>
       <input aria-label="Note" placeholder="Note, if you like" value={note} onChange={(e) => edit(setNote)(e.target.value)} />

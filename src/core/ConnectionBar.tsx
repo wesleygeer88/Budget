@@ -1,10 +1,20 @@
+import { useNewVersion } from './newVersion'
 import { useConnection, useSaving } from './server'
 import { TRY_AGAIN } from './useServerCopy'
 
-/** A bar across the top while the server can't be reached or the sign-in has run out. */
+/** A bar across the top while the server can't be reached or the sign-in has run out, or when the app was updated. */
 export function ConnectionBar() {
   const connection = useConnection()
-  if (connection === 'ok') return null
+  const newer = useNewVersion()
+  if (connection === 'ok')
+    return newer ? (
+      <div className="connection-bar new" role="status">
+        <span>There's a new version of the app.</span>
+        <button type="button" className="small" onClick={() => location.reload()}>
+          Reload
+        </button>
+      </div>
+    ) : null
   const out = connection === 'signed-out'
   return (
     <div className="connection-bar" role="alert">

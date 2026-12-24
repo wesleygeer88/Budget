@@ -9,6 +9,10 @@ export const budgetHelp: HelpTopic[] = [
       <>
         <p>Last month's income pays for this month. From it the app takes, in order: Fixed bills, Everyday spending budgets and Savings goals. What's left is split into your Savings banks by the shares in Setup.</p>
         <p>If you spend less or more than a budget, the difference goes into (or comes out of) your default bank. Banks may go below zero; that shows you've used money you haven't set aside yet.</p>
+        <p>When a month's bills, budgets and goals come to more than last month's income, Month says how much is missing. That comes out of your default bank too.</p>
+        <p>
+          A new budget starts with <strong>Getting started</strong> at the top of Month: put your amounts in Setup, add last month's pay, and add your first purchase. It goes away once you've done all three.
+        </p>
       </>
     ),
   },
