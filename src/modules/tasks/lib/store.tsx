@@ -1,20 +1,23 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useToast } from '../../../core/feedback'
+import { useReminders } from '../../../core/reminders'
 import { useServerCopy } from '../../../core/useServerCopy'
 import { USUAL } from './arrange'
 import { addDays, daysBetween, describeRecurrence, formatDue, nextDue, todayLocal } from './dates'
+import { cheer } from './goals'
 import { COLORS } from './model'
-import type { Comment, Completion, Deletion, Filter, Label, Project, Section, Task, TasksData, ViewOptions } from './model'
+import type { Comment, Completion, Deletion, Filter, Label, Project, Section, Settings, Task, TasksData, ViewOptions } from './model'
 import { renameInFilter } from './filter'
 import { archivedIds, projectTree, withInner, type Placed } from './projects'
 import { normalizeName } from './quickAdd'
+import { remindNow, type When } from './reminders'
 
 /** The tasks store: a full copy of the open tasks (see useServerCopy) and everything you can do with them. */
 
 type NewTask = Partial<Task> & { content: string }
-/** Which window to add or change something is open; without an id it's a new one. */
-export type Editing = { kind: 'project' | 'label' | 'filter'; id?: string }
+/** Which window to add or change something is open; without an id it's a new one. "settings" is Goals and reminders. */
+export type Editing = { kind: 'project' | 'label' | 'filter' | 'settings'; id?: string }
 
 interface Store {
   status: 'loading' | 'ready' | 'offline'
@@ -39,6 +42,9 @@ interface Store {
   addComment(taskId: string, text: string): void
   updateComment(id: string, text: string): void
   deleteComment(id: string): void
+  addReminder(taskId: string, when: When): void
+  deleteReminder(id: string): void
+  saveSettings(patch: Partial<Settings>): void
   /** The tasks picked to change together; null when not picking. */
   selected: ReadonlySet<string> | null
   select(ids: Iterable<string> | null): void
@@ -79,7 +85,22 @@ interface Store {
   openTask(id: string | null, o?: { comment?: boolean }): void
 }
 
-const EMPTY: TasksData = { version: 0, me: null, projects: [], sections: [], labels: [], filters: [], tasks: [], completions: [], comments: [], people: [], views: {}, deletions: [] }
+const EMPTY: TasksData = {
+  version: 0,
+  me: null,
+  projects: [],
+  sections: [],
+  labels: [],
+  filters: [],
+  tasks: [],
+  completions: [],
+  comments: [],
+  people: [],
+  views: {},
+  settings: { daily_goal: 0, weekly_goal: 0, days_off: 0, remind_before: null },
+  reminders: [],
+  deletions: [],
+}
 
 const Ctx = createContext<Store | null>(null)
 
@@ -105,6 +126,8 @@ const moved = (t: Task, date: string): Partial<Task> => ({
   due_date: date,
   deadline: t.deadline && t.due_date ? addDays(t.deadline, daysBetween(t.due_date, date)) : t.deadline,
 })
+
+const dueOf = (t: Task) => `${t.due_date} ${t.due_time}`
 
 function useToday() {
   const [today, setToday] = useState(todayLocal())
@@ -196,7 +219,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
         const kids = moving ? new Set(descendants(ts, id).map((t) => t.id)) : new Set<string>()
         return ts.map((t) =>
           t.id === id
-            ? { ...t, ...patch, updated_at: new Date().toISOString() }
+            ? { ...t, ...patch, updated_at: new Date().toISOString(), updated_by: dataRef.current.me }
             : kids.has(t.id)
               ? {
                   ...t,
@@ -353,8 +376,12 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       const { tasks } = dataRef.current
       // A sub-task is checked off along with the task it's in.
       const inside = new Set(ids.flatMap((id) => descendants(tasks, id).map((t) => t.id)))
+      const { completions, me, settings } = dataRef.current
       const done = ids.filter((id) => !inside.has(id)).flatMap((id) => [finish(id, forever)].filter((x) => !!x))
-      if (done.length) undoable(done.length === 1 ? done[0][1] : `${done.length} tasks completed`, () => done.forEach(([c]) => undoCompletion(c)))
+      if (!done.length) return
+      const mine = completions.filter((c) => c.completed_by === me).map((c) => c.completed_at)
+      const said = done.length === 1 ? done[0][1] : `${done.length} tasks completed`
+      undoable([said, cheer(mine, done.length, settings, todayLocal())].filter(Boolean).join(' · '), () => done.forEach(([c]) => undoCompletion(c)))
     },
     [dataRef, finish, undoable, undoCompletion],
   )
@@ -397,6 +424,36 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       })
     },
     [dataRef, send, setData, undoable],
+  )
+
+  // ---- reminders and goals ----
+  const addReminder = useCallback(
+    (task_id: string, when: When) => {
+      const r = { id: newId(), task_id, ...when }
+      setData((d) => ({ ...d, reminders: [...d.reminders, r] }))
+      send('POST', '/reminders', r)
+    },
+    [send, setData],
+  )
+  const deleteReminder = useCallback(
+    (id: string) => {
+      const r = dataRef.current.reminders.find((x) => x.id === id)
+      if (!r) return
+      setData((d) => ({ ...d, reminders: d.reminders.filter((x) => x.id !== id) }))
+      send('DELETE', `/reminders/${id}`)
+      undoable('Reminder deleted', () => {
+        setData((d) => ({ ...d, reminders: [...d.reminders, r] }))
+        send('POST', `/reminders/${id}/restore`)
+      })
+    },
+    [dataRef, send, setData, undoable],
+  )
+  const saveSettings = useCallback(
+    (patch: Partial<Settings>) => {
+      setData((d) => ({ ...d, settings: { ...d.settings, ...patch } }))
+      send('POST', '/settings', patch)
+    },
+    [send, setData],
   )
 
   // ---- projects, sections, labels ----
@@ -561,6 +618,37 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     [send],
   )
 
+  // Reminders open the task where you are at that moment, not where you were when they came up.
+  const opener = useRef(openTask)
+  opener.current = openTask
+  const navigate = useNavigate()
+  /** Which tasks a reminder came up for, with the date they had. */
+  const reminded = useRef(new Map<string, string>())
+  const answered = useReminders(
+    status === 'ready',
+    (now) => {
+      const { reminders, settings, me } = dataRef.current
+      return remindNow(open, reminders, settings, me, now).map(({ task, at, until }) => {
+        reminded.current.set(task.id, dueOf(task))
+        const when = task.due_date ? formatDue(task.due_date, task.due_time, todayLocal(now)).label : ''
+        return { id: task.id, date: until.slice(0, 10), at, text: ['🔔 ' + task.content, when].filter(Boolean).join(' · '), action: 'Open', run: () => opener.current(task.id) }
+      })
+    },
+    (all) => {
+      const names = open.filter((t) => all.some((r) => r.id === t.id)).map((t) => t.content)
+      return { id: 'tasks', date: today, text: `🔔 ${names.length} tasks: ${names.slice(0, 2).join(', ')} and ${names.length - 2} more`, action: 'Show', run: () => navigate('/tasks/today') }
+    },
+  )
+  // Done, deleted or moved, by either of you: no need to be reminded any more.
+  useEffect(() => {
+    for (const [id, due] of reminded.current) {
+      const t = open.find((x) => x.id === id)
+      if (t && dueOf(t) === due) continue
+      reminded.current.delete(id)
+      answered(id)
+    }
+  }, [answered, open])
+
   const value = useMemo<Store>(
     () => ({
       status,
@@ -580,6 +668,9 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       addComment,
       updateComment,
       deleteComment,
+      addReminder,
+      deleteReminder,
+      saveSettings,
       selected,
       select,
       undoCompletion,

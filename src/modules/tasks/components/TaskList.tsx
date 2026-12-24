@@ -3,8 +3,9 @@ import { Popover } from '../../../core/Popover'
 import { useSortable } from '../../../core/useSortable'
 import { bySort } from '../lib/arrange'
 import type { Task } from '../lib/model'
+import { reminderWords, stillOn } from '../lib/reminders'
 import { descendants, useTasks } from '../lib/store'
-import { CheckCircle, DeadlineChip, DueChip, DuePanel, Dot, Flag, Initials, CalendarIcon } from './bits'
+import { BellIcon, CheckCircle, DeadlineChip, DueChip, DuePanel, Dot, Flag, Initials, CalendarIcon } from './bits'
 import { draggingId, setDragging, useDropTarget, type DropTarget } from '../../../core/drag'
 import { Rich } from './Rich'
 import { TaskMenu } from './TaskMenu'
@@ -35,11 +36,12 @@ export function TaskRow({
   /** Draggable onto drop zones (e.g. days) even without reordering. */
   draggable?: boolean
 }) {
-  const { data, completeTask, completeForever, uncompleteTask, updateTask, openTask, selected, select } = useTasks()
+  const { data, today, completeTask, completeForever, uncompleteTask, updateTask, openTask, selected, select } = useTasks()
   const project = task.project_id ? data.projects.find((p) => p.id === task.project_id) : null
   const section = task.section_id ? data.sections.find((s) => s.id === task.section_id) : null
   const labels = task.labels.map((id) => data.labels.find((l) => l.id === id)).filter(Boolean)
   const comments = data.comments.filter((c) => c.task_id === task.id).length
+  const reminders = data.reminders.filter((r) => r.task_id === task.id && stillOn(r, today))
   const picked = !!selected?.has(task.id)
 
   /** Click opens a task. While selecting (or with Ctrl or ⌘) it picks it, and Shift picks everything in between. */
@@ -112,6 +114,12 @@ export function TaskRow({
           )}
           <DueChip task={task} />
           <DeadlineChip task={task} />
+          {reminders.length > 0 && !task.completed_at && (
+            <span className="meta-item" title={`Reminder: ${reminders.map((r) => reminderWords(r, today)).join(', ')}`}>
+              <BellIcon />
+              <span className="sr-only">Reminder</span>
+            </span>
+          )}
           {comments > 0 && (
             <span className="meta-item" title="Comments">
               💬 {comments}

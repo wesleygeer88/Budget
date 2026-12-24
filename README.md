@@ -31,6 +31,8 @@ A shared to-do list for both of us, separate from the budget.
 - Paste several lines to add several tasks at once. **Select tasks** (or Ctrl/⌘ and Shift + click) changes several at once; **Reschedule** moves everything overdue. Lists work from the keyboard (`lib/useListKeys.ts`; the keys are in Help).
 - **Display** (per person and per list, table `task_views`): list or board, grouping, sorting, completed tasks. Every list is a `TaskPage` made of parts; `lib/arrange.ts` groups and sorts (unit tested).
 - **Deadline** next to the date (`{apr 15}` when adding); it moves along when a repeating task does, and brings the task into Today on its day.
+- **Reminders** (`lib/reminders.ts`, unit tested; table `task_reminders`, one person's): a task with a time reminds at that time, or so long before it (Goals and reminders); others are added in the task or typed as `!30m`, `!sat 9am`. They show as a message, and as a notification on computers, while the app is open (`src/core/reminders.tsx`, also used by Routines).
+- **Goals** (`lib/goals.ts`, unit tested; table `task_settings`, one row per person): tasks a day and a week, with streaks that skip your days off. A ring on Today, charts and Show older on Completed.
 - **Comments** on a task, by either of us. **Duplicate** copies a task with its sub-tasks, **Complete forever** ends one that repeats.
 - Completing and deleting show an **Undo**; deleted things stay in **Recently deleted** for 30 days. Drag tasks to reorder, between sections, or onto another day in Upcoming (press and hold on a phone).
 - Date logic lives in `src/modules/tasks/lib/dates.ts` (unit tested); the API is `worker/tasks.ts`.
@@ -43,7 +45,7 @@ Guided routines for both of us: a routine is a short list of steps, each with it
 - **Week**: a week planner with each scheduled routine placed at its start time and sized by its length, side by side when they overlap; past days show done/missed. On phones it opens at today.
 - **Stats**: finished, time spent and share of the plan over 7 days, 28 days or 12 months, compared to the days before; a past-year heatmap, streaks, per-step time insights (average vs planned, with a one-click "use the average"), and full run history.
 - **Templates**: morning, evening wind-down, focus session, workout, leaving the house, weekly reset, bedtime.
-- Reminders show as a message with Start (it stays until answered) and a browser notification, while the app is open in a tab.
+- Reminders show as a message with Start (it stays until answered) and, on computers, a browser notification, while the app is open in a tab.
 - Deleting a routine, step or run shows **Undo**; routines stay in **Recently deleted** (bottom of the Routines page) for 30 days. Rows are only marked `deleted_at`, never erased.
 - Data: `routines`, `routine_steps`, `routine_runs` (one row per play), `routine_run_steps` (one row per step played) in `migrations/0004_routines.sql`, `routine_breaks` (days off) in `0014`; the API is `worker/routines.ts`; player and time logic in `src/modules/routines/lib/` (unit tested).
 

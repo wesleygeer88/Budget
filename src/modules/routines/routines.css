@@ -5,7 +5,6 @@
 }
 :root[data-theme="dark"] { --rt-due-bg: #3a3214; }
 
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .small { font-size: 13px; }
 .good { color: var(--good); }
 .bad { color: var(--bad); }
@@ -20,10 +19,6 @@
 .rt-span { grid-template-columns: repeat(3, auto); }
 .rt-sub { font-size: 15px; margin: 26px 0 8px; display: flex; align-items: baseline; gap: 10px; }
 .rt-sub .muted, .rt-sub a { font-weight: 400; }
-.rt-notice {
-  display: flex; align-items: center; gap: 12px; justify-content: space-between; padding: 10px 14px; border-radius: 10px;
-  background: var(--chip); font-size: 14px; margin-bottom: 16px;
-}
 .rt-empty { text-align: center; padding: 36px 20px; }
 .rt-empty .big { font-size: 44px; }
 .rt-empty p { max-width: 440px; margin: 8px auto 18px; }
@@ -102,9 +97,7 @@ button.rt-play { border-radius: 999px; min-width: 34px; }
 .emoji-grid .wide { grid-column: 1 / -1; width: auto; font-size: 13px; height: auto; padding: 4px; }
 
 .rt-days { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.rt-day-chips { display: flex; gap: 4px; }
-.rt-day-chips button { width: 34px; height: 34px; padding: 0; border-radius: 50%; font-weight: 600; }
-.rt-day-chips button.on { background: var(--rt-color); color: #fff; border-color: var(--rt-color); }
+.rt-page .day-chips button.on { background: var(--rt-color); border-color: var(--rt-color); color: #fff; }
 .rt-presets { display: flex; gap: 12px; }
 .rt-colors { display: flex; gap: 6px; }
 .rt-colors button { width: 22px; height: 22px; border-radius: 50%; padding: 0; border: 2px solid transparent; }

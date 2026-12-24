@@ -6,6 +6,7 @@ import type { FilterList } from '../lib/filter'
 import type { Task } from '../lib/model'
 import { useTasks } from '../lib/store'
 import { DuePanel, moveTo, NO_DUE } from '../components/bits'
+import { GoalRing } from '../components/Goals'
 import { TaskPage, type Block } from '../components/TaskPage'
 
 /** What's late, with a way to move all of it to another day. */
@@ -55,6 +56,7 @@ export function TodayView() {
       view="today"
       title="Today"
       count={`${n} to do${doneToday ? ` · ${doneToday} done` : ''}`}
+      aside={<GoalRing />}
       usual="Time, then priority"
       groups={['priority', 'label', 'person', 'project']}
       blocks={[...overdue, ...parts]}

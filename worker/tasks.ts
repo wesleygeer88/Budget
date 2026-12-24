@@ -137,8 +137,20 @@ async function withDescendants(db: D1Database, id: string, openOnly: boolean): P
   return rows.results.map((r) => r.id)
 }
 
+/** What each person can set for themselves, and what counts until they do. */
+const SETTINGS: Record<string, { usual: number; max: number; orNot?: boolean }> = {
+  daily_goal: { usual: 5, max: 200 },
+  weekly_goal: { usual: 25, max: 1000 },
+  days_off: { usual: 65, max: 127 },
+  remind_before: { usual: 0, max: 10080, orNot: true },
+}
+const wholeUpTo = (v: unknown, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max
+const WHEN = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/
+
 /** How long something deleted is listed under Recently deleted. */
 const DELETED_DAYS = 30
+/** How many completed tasks the Completed page gets at a time. */
+const COMPLETED_PAGE = 300
 const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString()
 
 const KIND_OF: Record<string, 'task' | 'section' | 'project'> = { tasks: 'task', task_sections: 'section', task_projects: 'project' }
@@ -182,13 +194,13 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
 
   if (path === '' && method === 'GET') {
     await rememberPerson(db, who)
-    const [ver, projects, sections, labels, tasks, completions, people, deletions, comments, filters, views] = await db.batch([
+    const [ver, projects, sections, labels, tasks, completions, people, deletions, comments, filters, views, settings, reminders] = await db.batch([
       db.prepare('SELECT v FROM tasks_version WHERE id = 1'),
       db.prepare('SELECT * FROM task_projects WHERE deletion_id IS NULL ORDER BY position'),
       db.prepare('SELECT * FROM task_sections WHERE deletion_id IS NULL ORDER BY position'),
       db.prepare('SELECT * FROM task_labels ORDER BY position, name'),
       db.prepare('SELECT * FROM tasks WHERE deletion_id IS NULL AND (completed_at IS NULL OR completed_at > ?1) ORDER BY position').bind(daysAgo(30)),
-      db.prepare('SELECT * FROM task_completions ORDER BY completed_at DESC LIMIT 300'),
+      db.prepare(`SELECT * FROM task_completions ORDER BY completed_at DESC LIMIT ${COMPLETED_PAGE}`),
       db.prepare('SELECT * FROM app_people ORDER BY name'),
       db.prepare('SELECT * FROM task_deletions WHERE deleted_at > ?1 ORDER BY deleted_at DESC LIMIT 100').bind(daysAgo(DELETED_DAYS)),
       db
@@ -199,6 +211,13 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
         .bind(daysAgo(30)),
       db.prepare('SELECT * FROM task_filters ORDER BY position, name'),
       db.prepare('SELECT view, options FROM task_views WHERE who = ?1').bind(who ?? ''),
+      db.prepare('SELECT daily_goal, weekly_goal, days_off, remind_before FROM task_settings WHERE who = ?1').bind(who ?? ''),
+      db
+        .prepare(
+          `SELECT r.id, r.task_id, r.minutes, r.at FROM task_reminders r JOIN tasks t ON t.id = r.task_id
+           WHERE r.who = ?1 AND r.deleted_at IS NULL AND t.deletion_id IS NULL AND (t.completed_at IS NULL OR t.completed_at > ?2) ORDER BY r.created_at`,
+        )
+        .bind(who ?? '', daysAgo(30)),
     ])
     return json({
       version: (ver.results[0] as { v: number } | undefined)?.v ?? 0,
@@ -213,7 +232,21 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
       deletions: deletions.results,
       comments: comments.results,
       views: Object.fromEntries((views.results as { view: string; options: string }[]).map((v) => [v.view, JSON.parse(v.options)])),
+      settings: { ...Object.fromEntries(Object.entries(SETTINGS).map(([k, s]) => [k, s.usual])), ...(settings.results[0] as Json | undefined) },
+      reminders: reminders.results,
     })
+  }
+
+  // What this person finished in the last year or so, for goals, streaks and charts: [minute it was done, project, how many].
+  if (path === '/productivity' && method === 'GET') {
+    const done = await db
+      .prepare(
+        `SELECT substr(completed_at, 1, 16) || 'Z' AS at, project_id, COUNT(*) AS n FROM task_completions
+         WHERE completed_by IS ?1 AND completed_at > ?2 GROUP BY 1, 2 ORDER BY 1`,
+      )
+      .bind(who, daysAgo(400))
+      .all<{ at: string; project_id: string | null; n: number }>()
+    return json({ done: done.results.map((d) => [d.at, d.project_id, d.n]) })
   }
 
   const parts = path.split('/').filter(Boolean)
@@ -237,6 +270,24 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
       ? db.prepare('INSERT INTO task_views (who, view, options) VALUES (?1, ?2, ?3) ON CONFLICT(who, view) DO UPDATE SET options = ?3').bind(who ?? '', body.view, options)
       : db.prepare('DELETE FROM task_views WHERE who = ?1 AND view = ?2').bind(who ?? '', body.view)
     return commit(db, [stmt])
+  }
+
+  // Goals and the usual reminder of the signed-in person.
+  if (parts[0] === 'settings' && parts.length === 1 && method === 'POST') {
+    const body = await readJson(req)
+    if (body instanceof Response) return body
+    const set = Object.entries(SETTINGS).filter(([k]) => k in body)
+    if (!set.length) return bad('Nothing to change')
+    for (const [k, { max, orNot }] of set) if (!(orNot && body[k] === null) && !wholeUpTo(body[k], max)) return bad(`${k} must be a whole number up to ${max}`)
+    const cols = set.map(([k]) => k)
+    return commit(db, [
+      db
+        .prepare(
+          `INSERT INTO task_settings (who, ${cols.join(', ')}) VALUES (?1, ${cols.map((_, i) => `?${i + 2}`).join(', ')})
+           ON CONFLICT(who) DO UPDATE SET ${cols.map((c, i) => `${c} = ?${i + 2}`).join(', ')}`,
+        )
+        .bind(who ?? '', ...cols.map((c) => body[c])),
+    ])
   }
 
   const [kind, id, action] = parts
@@ -269,6 +320,32 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
       ...reopened.map(([t, at]) => db.prepare('UPDATE tasks SET completed_at = ?2, updated_at = ?3 WHERE id = ?1 AND completed_at IS NULL').bind(t, at, now())),
     ]
     return commit(db, stmts)
+  }
+
+  // The next ones on Completed, older than the ones it has.
+  if (kind === 'completions' && !id && method === 'GET') {
+    const before = new URL(req.url).searchParams.get('before') ?? ''
+    const older = await db.prepare(`SELECT * FROM task_completions WHERE completed_at < ?1 ORDER BY completed_at DESC LIMIT ${COMPLETED_PAGE}`).bind(before).all()
+    return json({ completions: older.results.map((c) => parseRow(c, ['closed_ids', 'reopened'])) })
+  }
+
+  // Reminders are only for the person who sets them.
+  if (kind === 'reminders') {
+    if (method === 'POST' && !id) {
+      const body = await readJson(req)
+      if (body instanceof Response) return body
+      if (typeof body.id !== 'string' || !ID.test(body.id)) return bad('id is required')
+      if (typeof body.task_id !== 'string' || !ID.test(body.task_id)) return bad('task_id is required')
+      const minutes = body.minutes ?? null
+      const at = body.at ?? null
+      if ((minutes === null) === (at === null)) return bad('minutes or at is required')
+      if (minutes !== null && !wholeUpTo(minutes, 40320)) return bad('minutes must be a whole number up to 40320')
+      if (at !== null && (typeof at !== 'string' || !WHEN.test(at))) return bad('at must be YYYY-MM-DDTHH:MM')
+      return commit(db, [insert(db, 'task_reminders', { id: body.id, task_id: body.task_id, who: who ?? '', minutes, at })])
+    }
+    if (id && ((method === 'DELETE' && !action) || (method === 'POST' && action === 'restore')))
+      return commit(db, [db.prepare('UPDATE task_reminders SET deleted_at = ?2 WHERE id = ?1').bind(id, action ? null : now())])
+    return notFound()
   }
 
   if (kind === 'deletions' && action === 'undo' && method === 'POST' && id) return commit(db, restoreStatements(db, id))

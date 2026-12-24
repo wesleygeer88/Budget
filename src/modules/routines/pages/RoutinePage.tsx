@@ -224,7 +224,7 @@ function Breaks({ r }: { r: Routine }) {
         ? 'Skipped today.'
         : `On a break until ${shortDay(b.to_date)}.`
     return (
-      <div key={b.id} className="rt-notice">
+      <div key={b.id} className="notice">
         <span>
           🌴 {!mine(r) && `${nameOf(r.owner)}: `}
           {text}

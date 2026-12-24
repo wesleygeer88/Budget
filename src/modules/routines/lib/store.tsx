@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useConfirm, useToast } from '../../../core/feedback'
+import { useReminders, type Reminder } from '../../../core/reminders'
 import { useServerCopy } from '../../../core/useServerCopy'
 import { breaksOf, covers, daysOff } from './derive'
 import type { Break, Routine, RoutinesData, Run, RunStep, Step } from './model'
@@ -248,8 +249,8 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
     [send, toast],
   )
 
-  /** Reminder messages on the screen, by routine. */
-  const nudges = useRef(new Map<string, () => void>())
+  /** Takes away the reminder about a routine. */
+  const answer = useRef<(id: string) => void>(() => {})
 
   /** Breaks on the screen: some go, some come (or come back). */
   const swapBreaks = useCallback((gone: string[], come: Break[]) => {
@@ -270,7 +271,7 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
       const breaks: Break[] = ids.map((routine_id) => ({ id: newId(), routine_id, who: dataRef.current.me, from_date: from, to_date: to }))
       swapBreaks([], breaks)
       send('POST', '/breaks', { breaks: breaks.map(({ who: _who, ...b }) => b) })
-      for (const id of ids) nudges.current.get(id)?.()
+      ids.forEach(answer.current)
       const text =
         from === now && to === now
           ? `${called(ids)} skipped today`
@@ -385,7 +386,7 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
       }
       const steps = dataRef.current.steps.filter((s) => s.routine_id === id).sort(inOrder)
       if (!steps.length) return void toast('Add a step first')
-      nudges.current.get(id)?.()
+      answer.current(id)
       setPlayState(startPlay(r, steps, Date.now(), onlyStepId))
     },
     [confirm, endPlay, toast],
@@ -401,45 +402,25 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
 
   const mine = useCallback((r: Routine) => !r.owner || !data.me || r.owner === data.me, [data.me])
 
-  // Reminders: while the app is open, nudge when a scheduled routine's start time comes, or some minutes before it.
-  useEffect(() => {
-    if (status !== 'ready') return
-    const check = () => {
-      const d = dataRef.current
-      const now = new Date()
-      const mins = now.getHours() * 60 + now.getMinutes()
-      for (const r of d.routines) {
-        if (r.archived || !r.remind || !r.start_time) continue
-        if (r.owner && d.me && r.owner !== d.me) continue
-        // Minutes until it starts. The reminder for something just after midnight comes the evening before.
-        const start = minutesOf(r.start_time)
-        const nextDay = start - r.remind_before < 0 && mins >= start - r.remind_before + 1440
-        const left = start - mins + (nextDay ? 1440 : 0)
-        if (left > r.remind_before || left < -5) continue
-        const date = addDays(localDate(now), nextDay ? 1 : 0)
-        if (!hasDay(r.days_mask, weekday(date)) || daysOff(breaksOf(d.breaks, r, d.me))(date)) continue
-        if (d.runs.some((x) => x.routine_id === r.id && x.local_date === date && (!d.me || x.run_by === d.me))) continue
-        if (playRef.current?.routineId === r.id) continue
-        const key = `life-app.routines.reminded.${date}.${r.id}`
-        if (localStorage.getItem(key)) continue
-        localStorage.setItem(key, '1')
-        const text = left > 0 ? `${r.emoji} ${r.name} starts in ${humanDuration(left * 60)}` : `${r.emoji} Time for ${r.name}`
-        const begin = () => void startRoutine(r.id)
-        nudges.current.get(r.id)?.()
-        nudges.current.set(r.id, toast(text, { action: { label: 'Start', run: begin }, stay: true }))
-        if ('Notification' in window && Notification.permission === 'granted') {
-          const n = new Notification(text, { body: r.cue || 'Tap to start', tag: key })
-          n.onclick = () => {
-            window.focus()
-            begin()
-          }
-        }
-      }
-    }
-    check()
-    const t = setInterval(check, 20000)
-    return () => clearInterval(t)
-  }, [status, toast, startRoutine])
+  // When a scheduled routine's start time comes, or some minutes before it.
+  const answered = useReminders(status === 'ready', (now) => {
+    const d = dataRef.current
+    const mins = now.getHours() * 60 + now.getMinutes()
+    return d.routines.flatMap((r): Reminder[] => {
+      if (r.archived || !r.remind || !r.start_time || !mine(r) || playRef.current?.routineId === r.id) return []
+      // Minutes until it starts. The reminder for something just after midnight comes the evening before.
+      const start = minutesOf(r.start_time)
+      const nextDay = start - r.remind_before < 0 && mins >= start - r.remind_before + 1440
+      const left = start - mins + (nextDay ? 1440 : 0)
+      if (left > r.remind_before || left < -5) return []
+      const date = addDays(localDate(now), nextDay ? 1 : 0)
+      if (!hasDay(r.days_mask, weekday(date)) || daysOff(breaksOf(d.breaks, r, d.me))(date)) return []
+      if (d.runs.some((x) => x.routine_id === r.id && x.local_date === date && (!d.me || x.run_by === d.me))) return []
+      const text = left > 0 ? `${r.emoji} ${r.name} starts in ${humanDuration(left * 60)}` : `${r.emoji} Time for ${r.name}`
+      return [{ id: r.id, date, text, detail: r.cue || 'Tap to start', action: 'Start', run: () => void startRoutine(r.id) }]
+    })
+  })
+  answer.current = answered
 
   const value = useMemo<Store>(
     () => ({

@@ -26,6 +26,8 @@ interface Loaded {
   people: { email: string; name: string }[]
   views: Record<string, unknown>
   comments: { id: string; task_id: string; text: string; created_by: string; edited_at: string | null }[]
+  settings: { daily_goal: number; weekly_goal: number; days_off: number; remind_before: number | null }
+  reminders: { id: string; task_id: string; minutes: number | null; at: string | null }[]
 }
 const load = async () => (await call('GET', '')).body as unknown as Loaded
 const task = async (id: string) => (await load()).tasks.find((t) => t.id === id)
@@ -251,5 +253,66 @@ describe('filters, favorites and projects in projects', () => {
     expect(await task('rent')).toMatchObject({ due_date: '2027-04-28', deadline: '2027-05-02' })
     await call('POST', '/completions/rent-1/undo')
     expect(await task('rent')).toMatchObject({ due_date: '2027-03-28', deadline: '2027-04-01' })
+  })
+})
+
+describe('goals and reminders', () => {
+  const annLoads = async () => (await ann('GET', '')).body as unknown as Loaded
+
+  it('starts with 5 a day, 25 a week, weekends off and a reminder at the time; each person changes their own', async () => {
+    expect((await load()).settings).toEqual({ daily_goal: 5, weekly_goal: 25, days_off: 65, remind_before: 0 })
+    expect((await call('POST', '/settings', { daily_goal: 3 })).status).toBe(200)
+    expect((await call('POST', '/settings', { days_off: 0, remind_before: null })).status).toBe(200)
+    expect((await load()).settings).toEqual({ daily_goal: 3, weekly_goal: 25, days_off: 0, remind_before: null })
+    expect((await annLoads()).settings).toMatchObject({ daily_goal: 5, remind_before: 0 })
+    for (const wrong of [{ daily_goal: -1 }, { daily_goal: 2.5 }, { days_off: 128 }, { weekly_goal: null }, { remind_before: '10' }, {}]) expect((await call('POST', '/settings', wrong)).status).toBe(400)
+  })
+
+  it('counts what each person finished, by the minute and project, and what was undone no longer', async () => {
+    await call('POST', '/projects', { id: 'garden', name: 'Garden' })
+    for (const id of ['dig', 'plant', 'water']) await call('POST', '/items', { id, content: id, project_id: 'garden' })
+    const total = async (who: typeof call) => {
+      const { done } = (await who('GET', '/productivity')).body as unknown as { done: [string, string | null, number][] }
+      return done.filter(([, p]) => p === 'garden').reduce((a, [at, , n]) => (expect(at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\dZ$/), a + n), 0)
+    }
+    await call('POST', '/items/dig/complete', { completion_id: 'c-dig' })
+    await call('POST', '/items/plant/complete', { completion_id: 'c-plant' })
+    await ann('POST', '/items/water/complete', { completion_id: 'c-water' })
+    expect([await total(call), await total(ann)]).toEqual([2, 1])
+    await call('POST', '/completions/c-dig/undo')
+    expect(await total(call)).toBe(1)
+  })
+
+  it('gets older completed tasks on request', async () => {
+    const all = (await load()).completions as unknown as { id: string; completed_at: string }[]
+    const { completions } = (await call('GET', `/completions?before=${encodeURIComponent(all[1].completed_at)}`)).body as unknown as { completions: { id: string; closed_ids: string[] }[] }
+    expect(completions.map((c) => c.id)).toEqual(all.filter((c) => c.completed_at < all[1].completed_at).map((c) => c.id))
+    expect(Array.isArray(completions[0]?.closed_ids ?? [])).toBe(true)
+  })
+
+  it('keeps reminders for the person who set them, until they or their task are deleted', async () => {
+    await call('POST', '/items', { id: 'dentist', content: 'Dentist', due_date: '2027-03-01', due_time: '15:00' })
+    for (let i = 0; i < 2; i++) expect((await call('POST', '/reminders', { id: 'rem1', task_id: 'dentist', minutes: 30 })).status).toBe(200)
+    await call('POST', '/reminders', { id: 'rem2', task_id: 'dentist', at: '2027-02-28T18:30' })
+    await ann('POST', '/reminders', { id: 'rem3', task_id: 'dentist', minutes: 0 })
+    expect((await load()).reminders).toEqual([
+      { id: 'rem1', task_id: 'dentist', minutes: 30, at: null },
+      { id: 'rem2', task_id: 'dentist', minutes: null, at: '2027-02-28T18:30' },
+    ])
+    expect((await annLoads()).reminders.map((r) => r.id)).toEqual(['rem3'])
+    await call('DELETE', '/reminders/rem1')
+    expect((await load()).reminders.map((r) => r.id)).toEqual(['rem2'])
+    await call('POST', '/reminders/rem1/restore')
+    expect((await load()).reminders).toHaveLength(2)
+    await call('POST', '/items/dentist/delete', { deletion_id: 'del-dentist' })
+    expect((await load()).reminders).toEqual([])
+    await call('POST', '/deletions/del-dentist/undo')
+    expect((await load()).reminders).toHaveLength(2)
+  })
+
+  it('refuses a reminder without a moment, or with two', async () => {
+    const bad = [{}, { minutes: 5, at: '2027-02-28T18:30' }, { minutes: -5 }, { at: '6pm' }, { at: '2027-02-28 18:30' }]
+    for (const more of bad) expect((await call('POST', '/reminders', { id: 'rem9', task_id: 'dentist', ...more })).status).toBe(400)
+    expect((await call('POST', '/reminders', { id: 'rem9', minutes: 5 })).status).toBe(400)
   })
 })

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Popover } from '../../../core/Popover'
+import { NotifyPrompt } from '../../../core/reminders'
 import { BreakDialog } from '../components/BreakDialog'
 import { colorOf } from '../components/bits'
 import { breakNow, breaksOf, byTime, daysOff, finishTime, runsFor, scheduledOn, stepCount, streaks, todayState, totalSec, type TodayState } from '../lib/derive'
@@ -16,19 +17,6 @@ const STATE_LABEL: Record<TodayState, string> = {
   missed: 'Missed',
   anytime: 'Any time',
   off: 'Day off',
-}
-
-function NotifyPrompt() {
-  const [perm, setPerm] = useState(() => ('Notification' in window ? Notification.permission : 'denied'))
-  if (perm !== 'default') return null
-  return (
-    <div className="rt-notice">
-      <span>🔔 Get a reminder when it's time to start a routine (while the app is open in a tab).</span>
-      <button type="button" className="small" onClick={() => Notification.requestPermission().then(setPerm)}>
-        Turn on reminders
-      </button>
-    </div>
-  )
 }
 
 export function TodayPage() {
@@ -83,7 +71,7 @@ export function TodayPage() {
           </Popover>
         )}
       </div>
-      <NotifyPrompt />
+      <NotifyPrompt>Also get a notification when it's time to start a routine, while the app is open in a tab.</NotifyPrompt>
       <Away />
 
       {!data.routines.length ? (
@@ -143,7 +131,7 @@ function Away() {
   const names = away.length > 3 ? `${away.length} routines` : away.map((x) => x.r.name).join(away.length === 2 ? ' and ' : ', ')
   const until = away[0].b.to_date
   return (
-    <div className="rt-notice">
+    <div className="notice">
       <span>
         🌴 On a break from {names}
         {away.every((x) => x.b.to_date === until) && `, back ${shortDay(addDays(until, 1))}`}.

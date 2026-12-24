@@ -39,9 +39,10 @@ function useQuickAddKey() {
 }
 
 function TasksRoot() {
-  const { status, openQuickAdd } = useTasks()
+  const { status, openQuickAdd, edit } = useTasks()
   useListKeys()
   useAsked('add', () => openQuickAdd())
+  useAsked('goals', () => edit({ kind: 'settings' }), status === 'ready')
   if (status === 'loading') return <div className="tasks-page muted">Loading tasks…</div>
   if (status === 'offline')
     return (
@@ -89,6 +90,7 @@ const PAGES = [
   { to: '/tasks/assigned', label: 'Assigned to me' },
   { to: '/tasks/labels', label: 'Filters & labels' },
   { to: '/tasks/completed', label: 'Completed' },
+  { to: '/tasks/completed?goals=1', label: 'Goals and reminders' },
   { to: '/tasks/archived', label: 'Archived projects' },
   { to: '/tasks/deleted', label: 'Recently deleted' },
 ]

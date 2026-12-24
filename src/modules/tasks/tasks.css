@@ -292,7 +292,6 @@ p.query { margin: -10px 0 16px; }
 .places { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
 .places a { display: inline-flex; align-items: center; text-decoration: none; border: 1px solid var(--border); font-size: 13px; padding: 5px 10px; border-radius: 6px; gap: 6px; color: var(--fg); }
 .examples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.notice { display: flex; align-items: center; gap: 12px; justify-content: space-between; padding: 10px 12px; border-radius: 8px; background: var(--chip); font-size: 14px; margin-bottom: 12px; }
 .plain-list { list-style: none; margin: 8px 0; padding: 0; }
 .plain-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
 .plain-list li a { color: var(--fg); text-decoration: none; }
@@ -338,3 +337,47 @@ p.query { margin: -10px 0 16px; }
 button.link.small { font-size: 13px; }
 
 .task-search { width: 100%; margin-bottom: 12px; }
+
+/* ---------- goals ---------- */
+.goals { --inbox: #a3a39c; --other: #cfcfc8; overflow: visible; margin-bottom: 20px; }
+@media (prefers-color-scheme: dark) { .goals { --inbox: #7d7d76; --other: #4b4b46; } }
+.goal-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 32px; }
+.goal-head { display: flex; align-items: baseline; justify-content: space-between; font-size: 14px; }
+.goal-meter { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 18%, var(--surface)); margin: 8px 0 6px; overflow: hidden; }
+.goal-meter span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.goals p { margin: 0; }
+.goal-chart { margin: 14px 0 0; }
+/* The bars stand on the names below them; --at is how high the goal is. */
+.goal-bars { --plot: 84px; --names: 20px; position: relative; display: flex; margin-top: 6px; }
+.goal-bar { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; align-items: center; border-radius: 6px; }
+.goal-stack { height: var(--plot); width: min(24px, 70%); display: flex; flex-direction: column-reverse; }
+.goal-stack span { box-sizing: border-box; border-top: 2px solid var(--surface); flex: none; }
+.goal-stack span:last-child { border-top: 0; border-radius: 4px 4px 0 0; }
+.goal-name { height: var(--names); line-height: var(--names); font-size: 11px; color: var(--muted); white-space: nowrap; border-top: 1px solid var(--border); width: 100%; text-align: center; box-sizing: border-box; }
+.goal-line { position: absolute; left: 0; right: 0; bottom: calc(var(--names) + var(--plot) * var(--at)); border-top: 1.5px dashed var(--muted); opacity: .7; }
+.goal-line span { position: absolute; right: 0; bottom: 2px; font-size: 11px; color: var(--fg); background: color-mix(in srgb, var(--surface) 80%, transparent); padding: 0 2px; border-radius: 3px; }
+.goal-tip {
+  display: none; position: absolute; bottom: calc(100% - 20px); left: 50%; z-index: 5; flex-direction: column; gap: 2px; padding: 8px 10px; white-space: nowrap;
+  font-size: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); pointer-events: none;
+}
+.goal-tip.left { left: auto; right: 50%; }
+.goal-tip > span { display: flex; align-items: center; gap: 6px; }
+.goal-bar:hover .goal-tip, .goal-bar:focus-visible .goal-tip { display: flex; }
+.goal-bar:hover .goal-name { color: var(--fg); }
+.goals footer { display: flex; align-items: center; gap: 8px 16px; margin-top: 12px; }
+.goals footer button { margin-left: auto; flex: none; }
+.goal-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--fg); }
+.goal-legend li { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 599px) { .goal-cols { grid-template-columns: 1fr; } }
+.goal-ring { display: inline-flex; align-items: center; gap: 5px; padding: 4px 6px; border-radius: 6px; font-size: 13px; color: var(--muted); text-decoration: none; font-variant-numeric: tabular-nums; }
+.goal-ring:hover { background: var(--chip); color: var(--fg); }
+.goal-ring circle { fill: none; stroke: var(--accent); stroke-width: 3; transform: rotate(-90deg); transform-origin: center; }
+.goal-ring .track { stroke: color-mix(in srgb, var(--accent) 22%, transparent); }
+.goal-ring.reached { color: var(--accent); }
+
+/* ---------- reminders ---------- */
+.reminder-list { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.reminder-list li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; }
+.reminder-list li > span { flex: 1; }
+.due-panel .notice { margin: 4px 0 0; font-size: 12px; padding: 8px 10px; }
+.due-panel .hint { margin: 0 4px; font-size: 12px; }
