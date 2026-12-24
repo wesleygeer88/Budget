@@ -231,6 +231,59 @@ describe('moving money, searching, splitting and ordering', () => {
     expect((await at('ferry')).count).toBe(0)
   })
 
+  it('finishes what is being typed with what was typed before, and the category it had last', async () => {
+    await call('POST', '/txns', {
+      txns: [
+        t('n1', '2027-02-01', 9, 'Farmers market', { categoryId: 'gro' }),
+        t('n2', '2027-02-02', 9, 'corner market', { categoryId: 'vac' }),
+        t('n3', '2027-02-03', 9, 'Marketing course', {}),
+        t('n4', '2027-02-04', 9, 'Expense', {}),
+      ],
+    })
+    const names = async (q: string) => (await call('GET', `/names?${q}`)).body.names
+    // What starts with it comes first, then what was bought most.
+    expect(await names('q=MARKET')).toEqual([
+      { name: 'Marketing course', categoryId: null },
+      { name: 'corner market', categoryId: 'vac' },
+      { name: 'Farmers market', categoryId: 'gro' },
+    ])
+    expect(await names('q=empl&kind=income')).toEqual([{ name: 'Employer', categoryId: 'pay' }])
+    expect(await names('q=empl')).toEqual([])
+    expect(await names('q=expense')).toEqual([])
+    expect(await names('q=%20')).toEqual([])
+    await call('POST', '/txns/delete', { ids: ['n1', 'n2', 'n3', 'n4'] })
+    expect(await names('q=market')).toEqual([{ name: 'Corner Market', categoryId: 'gro' }])
+  })
+
+  it('puts several in one category at once, or in none again', async () => {
+    const category = async (id: string) => ((await call('GET', '/txns?month=2027-01')).body as unknown as { txns: { id: string; categoryId?: string }[] }).txns.find((x) => x.id === id)?.categoryId
+    for (let i = 0; i < 2; i++) expect((await call('POST', '/txns/category', { ids: ['a3', 'a4'], categoryId: 'vac' })).status).toBe(200)
+    expect([await category('a3'), await category('a4')]).toEqual(['vac', 'vac'])
+    expect((await call('POST', '/txns/category', { ids: ['a3'], categoryId: 'nope' })).status).toBe(400)
+    expect((await call('POST', '/txns/category', { categoryId: 'vac' })).status).toBe(400)
+    await call('POST', '/txns/category', { ids: ['a3'], categoryId: null })
+    await call('POST', '/txns/category', { ids: ['a4'], categoryId: 'gen' })
+    expect([await category('a3'), await category('a4')]).toEqual([undefined, 'gen'])
+  })
+
+  it('lists the last imports, each as a whole, until it is taken back', async () => {
+    const imports = async () => (await call('GET', '/imports')).body.imports as unknown as { id: string; ids: string[]; first: string; last: string; spent: number; income: number }[]
+    expect(await imports()).toEqual([])
+    const line = (id: string, date: string, amount: number, more: object = {}) => t(id, date, amount, 'From the bank', { source: 'import', batchId: 'file-1', ...more })
+    await call('POST', '/txns', { txns: [line('i1', '2027-03-01', 20), line('i2', '2027-03-04', 30.5), line('i3', '2027-03-02', 100, { kind: 'income' })] })
+    // A receipt is one purchase, also when it's split.
+    await call('POST', '/txns', { txns: [line('r1', '2027-03-01', 5, { batchId: 'receipt' }), line('s1', '2027-03-01', 5, { batchId: 'split-x' }), line('s2', '2027-03-01', 5, { batchId: 'split-x' })] })
+    const [one, ...others] = await imports()
+    expect(others).toEqual([])
+    expect(one).toMatchObject({ id: 'file-1', first: '2027-03-01', last: '2027-03-04', spent: 50.5, income: 100 })
+    expect([...one.ids].sort()).toEqual(['i1', 'i2', 'i3'])
+    await call('POST', '/txns/delete', { ids: one.ids })
+    expect(await imports()).toEqual([])
+    await call('POST', '/txns/restore', { ids: one.ids })
+    expect(await imports()).toHaveLength(1)
+    await call('POST', '/txns/delete', { ids: [...one.ids, 'r1', 's1', 's2'] })
+  })
+
   it('gives as many as asked for, and counts all of them', async () => {
     const r = await find('limit=2')
     expect(r.ids).toEqual(['a5', 'a4'])

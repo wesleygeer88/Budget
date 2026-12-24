@@ -158,6 +158,11 @@ function CategoryEditor({ kind, from }: { kind: CategoryKind; from?: MonthKey })
   /** A bank being removed that isn't empty: where should its money go? */
   const [leaving, setLeaving] = useState<{ now: Category; gone: Category; holds: number } | null>(null)
   const all = data.categories.filter((c) => c.kind === kind)
+  /** Two with the same name are easy to mix up, and one that was removed can come back with its history. */
+  const twin = (c: Category) => {
+    const same = all.find((x) => x.id !== c.id && x.name.trim().toLowerCase() === c.name.trim().toLowerCase() && (x.archived || all.indexOf(x) < all.indexOf(c)))
+    return same && (same.archived ? `There was a “${same.name}” before. You can bring it back under Removed, below.` : `There already is a “${same.name}” here.`)
+  }
   const cats = all.filter((c) => !c.archived)
   const removed = all.filter((c) => c.archived)
   const set = (c: Category, patch: Partial<Category>) => saveCategories([changeCategory(c, patch, from)])
@@ -231,7 +236,7 @@ function CategoryEditor({ kind, from }: { kind: CategoryKind; from?: MonthKey })
           </thead>
           <tbody>
             {cats.map((c) => (
-              <CategoryRow key={c.id} category={c} list={cats} onPlace={place} onRename={(name) => set(c, { name })}>
+              <CategoryRow key={c.id} category={c} list={cats} note={twin(c)} onPlace={place} onRename={(name) => set(c, { name })}>
                 {kind === 'fixed' && <td><NumInput label={`${c.name}: monthly`} value={c.amount} onChange={(v) => set(c, { amount: v })} /></td>}
                 {kind === 'semi' && (
                   <>
@@ -301,7 +306,7 @@ function CategoryEditor({ kind, from }: { kind: CategoryKind; from?: MonthKey })
 }
 
 /** A category's row. Its name comes first, with a handle to drag it to another place (or the arrow keys on it). */
-function CategoryRow({ category: c, list, onPlace, onRename, children }: { category: Category; list: Category[]; onPlace(id: string, spot: number): void; onRename(name: string): void; children: ReactNode }) {
+function CategoryRow({ category: c, list, note, onPlace, onRename, children }: { category: Category; list: Category[]; note?: string; onPlace(id: string, spot: number): void; onRename(name: string): void; children: ReactNode }) {
   const at = list.findIndex((x) => x.id === c.id)
   const { ref, mark, drag, drop } = useSortable<HTMLTableRowElement>({
     id: c.id,
@@ -335,6 +340,7 @@ function CategoryRow({ category: c, list, onPlace, onRename, children }: { categ
           )}
           <input aria-label="Name" value={c.name} onChange={(e) => onRename(e.target.value)} />
         </div>
+        {note && <p className="hint neg">{note}</p>}
       </td>
       {children}
     </tr>

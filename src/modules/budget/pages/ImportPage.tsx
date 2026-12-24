@@ -1,11 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { localDate } from '../../../core/days'
+import { useToast } from '../../../core/feedback'
 import { useBudget } from '../lib/store'
 import { applyMapping, guessMapping, readTable, type Cell, type Mapping } from '../import/statement'
 import { readLegacyWorkbook, type LegacyImport } from '../import/legacySheet'
 import { findDuplicates, learnFromHistory, learnRule, matchRule } from '../lib/rules'
 import { newId } from '../lib/id'
 import { money, shortDate } from '../lib/format'
-import type { Txn, TxnKind } from '../lib/model'
+import type { Imported, Txn, TxnKind } from '../lib/model'
 import { Card, CategorySelect } from '../components/ui'
 import { ReceiptImport } from '../components/ReceiptImport'
 
@@ -31,21 +33,24 @@ export function ImportPage() {
       <Card title="Bank or card statement">
         <StatementImport />
       </Card>
+      <LastImports />
       <LegacyImportCard />
     </div>
   )
 }
 
 /** Card/bank statement import. Used on the Import page and in the Import dialog. */
-export function StatementImport({ bare = false }: { bare?: boolean }) {
-  const { data, addTxns, fetchTxns } = useBudget()
+export function StatementImport({ bare = false, onDone }: { bare?: boolean; onDone?(): void }) {
+  const { data, addTxns, deleteTxns, fetchTxns } = useBudget()
+  const toast = useToast()
   const [fileName, setFileName] = useState('')
+  /** Goes up after an import, for an empty file field. */
+  const [round, setRound] = useState(0)
   const [table, setTable] = useState<Cell[][] | null>(null)
   const [map, setMap] = useState<Mapping | null>(null)
   const [rows, setRows] = useState<Row[]>([])
   const [who, setWho] = useState('')
   const [error, setError] = useState('')
-  const [done, setDone] = useState('')
 
   const headers = useMemo(
     () => (table && map ? (table[map.headerRow] ?? []).map((h, i) => `${String.fromCharCode(65 + i)}: ${String(h ?? '').slice(0, 24)}`) : []),
@@ -76,7 +81,6 @@ export function StatementImport({ bare = false }: { bare?: boolean }) {
 
   const onFile = async (f: File | undefined) => {
     setError('')
-    setDone('')
     if (!f) return
     try {
       const t = await readTable(f)
@@ -118,9 +122,11 @@ export function StatementImport({ bare = false }: { bare?: boolean }) {
       }
     })
     addTxns(txns, rules)
-    setDone(`Imported ${txns.length} transactions from ${fileName}.`)
+    toast(`Imported ${txns.length} transactions from ${fileName}`, { seconds: 15, action: { label: 'Undo', run: () => deleteTxns(txns, true) } })
     setTable(null)
     setRows([])
+    setRound((n) => n + 1)
+    onDone?.()
   }
 
   const colSelect = (label: string, field: 'date' | 'description' | 'amount' | 'debit' | 'credit', allowNone = false) =>
@@ -141,9 +147,8 @@ export function StatementImport({ bare = false }: { bare?: boolean }) {
   return (
     <div className={bare ? 'statement-import' : ''}>
       <p className="muted">Download a CSV or Excel file from your bank or card website and drop it here. You review everything before it's added.</p>
-      <input type="file" accept=".csv,.xlsx,.xls,text/csv" onChange={(e) => onFile(e.target.files?.[0])} />
+      <input key={round} type="file" accept=".csv,.xlsx,.xls,text/csv" onChange={(e) => onFile(e.target.files?.[0])} />
       {error && <p className="neg">{error}</p>}
-      {done && <p className="pos">{done}</p>}
 
       {table && map && (
         <>
@@ -228,6 +233,54 @@ export function StatementImport({ bare = false }: { bare?: boolean }) {
         </>
       )}
     </div>
+  )
+}
+
+/** The last few statements, to take one back that was the wrong file, also days later. */
+function LastImports() {
+  const { version, lastImports, takeBack } = useBudget()
+  const [list, setList] = useState<Imported[]>([])
+  const look = useRef(lastImports)
+  look.current = lastImports
+  useEffect(() => {
+    let old = false
+    look.current().then(
+      (l) => !old && setList(l),
+      () => {},
+    )
+    return () => {
+      old = true
+    }
+  }, [version])
+  if (!list.length) return null
+  return (
+    <Card title="Last imports">
+      <ul className="plain-list imports">
+        {list.map((i) => (
+          <li key={i.id}>
+            <span>
+              <strong>
+                {i.ids.length} transactions, {shortDate(i.first)}
+                {i.last !== i.first && ` to ${shortDate(i.last)}`}
+              </strong>
+              <span className="muted">
+                {[i.spent !== 0 && `${money(i.spent)} spent`, i.income !== 0 && `${money(i.income)} income`, `imported ${shortDate(localDate(new Date(i.at)))}${i.who ? ` by ${i.who}` : ''}`].filter(Boolean).join(' · ')}
+              </span>
+            </span>
+            <button
+              type="button"
+              className="small push"
+              onClick={() => {
+                setList((l) => l.filter((x) => x.id !== i.id))
+                takeBack(i)
+              }}
+            >
+              Take back
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Card>
   )
 }
 

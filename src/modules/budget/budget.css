@@ -256,3 +256,5 @@ td.log-cell { position: relative; }
 .counts-from .hint { margin: 0; }
 .fold { margin-top: 10px; font-size: 14px; }
 .fold summary { cursor: pointer; color: var(--muted); }
+.imports li { align-items: center; }
+.imports li > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

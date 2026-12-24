@@ -42,7 +42,7 @@ export function ImportDialog({ onClose, initial }: { onClose: () => void; initia
           </div>
         )}
         {choice === 'receipt' && <ReceiptImport />}
-        {choice === 'statement' && <StatementImport bare />}
+        {choice === 'statement' && <StatementImport bare onDone={onClose} />}
       </div>
     </div>
   )
