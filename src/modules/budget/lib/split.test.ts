@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { toCsv } from './csv'
 import type { Txn } from './model'
 import { findDuplicates } from './rules'
-import { divide, wholePurchases } from './split'
+import { divide, toParts, wholePurchases } from './split'
 
 const parts = (...amounts: string[]) => amounts.map((amount) => ({ categoryId: '', amount }))
 
@@ -26,6 +26,16 @@ describe('dividing a purchase over categories', () => {
   })
   it('a typed line may be a discount', () => {
     expect(divide(parts('130', '-10'), 120)).toEqual({ amounts: [130, -10], left: 0, ok: true })
+  })
+})
+
+describe('changing a purchase that is split already', () => {
+  const part = (id: string, amount: number, categoryId?: string): Txn => ({ id, date: '2027-03-04', amount, description: 'Costco', kind: 'expense', source: 'manual', batchId: 'split-a', categoryId })
+  it('the last line gets what is left again', () => {
+    expect(toParts([part('1', 90, 'g'), part('2', 30)], 120)).toEqual([{ id: '1', categoryId: 'g', amount: '90' }, { id: '2', categoryId: '', amount: '' }])
+  })
+  it('unless that is not what it is, like a discount', () => {
+    expect(toParts([part('1', 130), part('2', -10)], 120).map((p) => p.amount)).toEqual(['130', '-10'])
   })
 })
 

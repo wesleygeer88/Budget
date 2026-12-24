@@ -44,14 +44,17 @@ export const budgetHelp: HelpTopic[] = [
   {
     id: 'split',
     title: 'Split one purchase over several categories',
-    words: 'divide costco target parts part receipt more than one category',
+    words: 'divide costco target parts part receipt more than one category change unsplit',
     body: (
       <>
         <p>
           In Add transaction, press <strong>Split</strong> next to the category. Pick a category and an amount for each part; the last one fills in what's left. Need more? Press <strong>+ Another category</strong>.
         </p>
         <p>It also works on something you already have, like a line from a card statement: press its name on Month, then Split.</p>
-        <p>Each part shows on its own in the lists, marked “split”. Importing a statement later still recognizes the whole purchase as one you already have.</p>
+        <p>
+          Each part shows on its own in the lists, marked “split”. Press one and the whole purchase opens: change the total, the parts or the date, add a category, or press <strong>Don't split</strong> to make it one again. Delete in that window removes the whole purchase; the × of one line removes only that part.
+        </p>
+        <p>Importing a statement later still recognizes the whole purchase as one you already have.</p>
       </>
     ),
   },

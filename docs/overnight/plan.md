@@ -26,7 +26,7 @@ tests, Help, What's new and notes; merge when both checks are green.
 - [x] Routines: Mark as done, who already did it, one of us is enough, links in notes
 - [x] Third round of situations: 54 more about mistakes, odd input and both at once, and the bugs they found
 - [x] Tasks: swiping on phones, reading finished tasks
-- [ ] Budget: change a split purchase as a whole (B69, B70)
+- [x] Budget: change a split purchase as a whole
 - [ ] Morning summary for W: what's new, what was fixed, how the situations went, what needs W
 
 ## Choices made (nobody to ask at night)
@@ -48,6 +48,8 @@ tests, Help, What's new and notes; merge when both checks are green.
 - Removing a category keeps it in the months it was used, and it can be brought back.
 - Moving money between banks is its own record, not two fake purchases: it doesn't count as spending anywhere. Moving money
   into a goal doesn't lower what the goal gets each month. A split is one transaction per category.
+- Pressing one part of a split purchase opens the whole purchase, and Delete there removes all of it. The × in a list removes
+  one part. The category of one part isn't remembered for the store.
 - Banks may still go below zero when money is moved out of them; the window shows it in red first.
 - A purchase that seems to be there already can still be added; the app only points at the other one.
 - Suggestions for what something was come from everything ever typed or imported, what was typed by hand first.

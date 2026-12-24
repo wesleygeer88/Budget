@@ -7,7 +7,7 @@ import type { Txn, TxnKind } from '../lib/model'
 import { useBudget } from '../lib/store'
 import { newId } from '../lib/id'
 import { learnRule, matchRule } from '../lib/rules'
-import { divide, isPart, newSplitId, typedAmount, wholePurchases, type Part } from '../lib/split'
+import { divide, isPart, newSplitId, sumOf, toParts, typedAmount, wholePurchases, type Part } from '../lib/split'
 import { shortDate, today } from '../lib/format'
 import { parseAmount } from '../lib/utilities'
 import { defaultWho, rememberWho } from '../lib/who'
@@ -52,24 +52,55 @@ function useNames(typed: string, kind: TxnKind) {
   return names
 }
 
-/** Add a transaction, or change one (`txn`); either can be split over categories. A sheet from the bottom on phones. */
-export function TxnDialog({
-  txn,
-  defaultKind = 'expense',
-  defaultDate,
-  onClose,
-  onSaved,
-}: {
+/**
+ * The purchase a transaction belongs to: itself, or all parts of a split one. Null while the server is asked; what's
+ * loaded for the month already shows at once.
+ */
+function useWhole(txn: Txn | undefined): Txn[] | null {
+  const { months, fetchParts } = useBudget()
+  const batchId = txn && isPart(txn) ? txn.batchId : undefined
+  const [whole, setWhole] = useState<Txn[] | null>(() => {
+    if (!batchId) return txn ? [txn] : []
+    const known = Object.values(months).flat().filter((t) => t.batchId === batchId)
+    return known.length ? known : null
+  })
+  const fetch = useRef(fetchParts)
+  fetch.current = fetchParts
+  useEffect(() => {
+    if (!batchId) return
+    let old = false
+    fetch.current(batchId).then(
+      (parts) => !old && parts.length && setWhole(parts),
+      () => !old && setWhole((w) => w ?? [txn!]),
+    )
+    return () => {
+      old = true
+    }
+  }, [batchId]) // eslint-disable-line react-hooks/exhaustive-deps
+  return whole
+}
+
+interface Props {
   txn?: Txn
   defaultKind?: TxnKind
   defaultDate?: string
   onClose: () => void
-  /** Called with what was saved (one for each part of a split), before closing. */
-  onSaved?: (saved: Txn[]) => void
-}) {
-  const { data, addTxns, editTxn, deleteTxns } = useBudget()
+  /** Called with what was saved (one for each part of a split) and what that was before, before closing. */
+  onSaved?: (saved: Txn[], before: Txn[]) => void
+}
+
+/** Add a transaction, or change one (`txn`); either can be split over categories. A sheet from the bottom on phones. */
+export function TxnDialog(p: Props) {
+  const whole = useWhole(p.txn)
+  return whole && <TxnForm key={whole.map((t) => [t.id, t.amount, t.categoryId]).join()} {...p} whole={whole} />
+}
+
+function TxnForm({ txn, whole, defaultKind = 'expense', defaultDate, onClose, onSaved }: Props & { whole: Txn[] }) {
+  const { data, addTxns, editTxns, deleteTxns } = useBudget()
+  const wasSplit = whole.length > 1
+  const total = sumOf(whole)
   const [kind, setKind] = useState<TxnKind>(txn?.kind ?? defaultKind)
-  const [amount, setAmount] = useState(txn ? typedAmount(txn.amount) : '')
+  const [amount, setAmount] = useState(txn ? typedAmount(total) : '')
   const [description, setDescription] = useState(txn?.description ?? '')
   const [categoryId, setCategoryId] = useState(txn?.categoryId ?? '')
   // Until a category is picked by hand, it follows what was learned for the description.
@@ -77,7 +108,7 @@ export function TxnDialog({
   const [date, setDate] = useState(txn?.date ?? defaultDate ?? today())
   const [who, setWho] = useState(() => (txn ? (txn.who ?? '') : defaultWho(data)))
   /** One line per category while it's being split; null for one category. */
-  const [parts, setParts] = useState<Part[] | null>(null)
+  const [parts, setParts] = useState<Part[] | null>(() => (wasSplit ? toParts(whole, total) : null))
   const [changed, setChanged] = useState(false)
 
   const edit =
@@ -123,26 +154,28 @@ export function TxnDialog({
   const save = () => {
     if (!valid) return
     const next: Txn = {
-      ...(txn ?? { id: newId(), source: 'manual' }),
+      ...(whole[0] ?? { id: newId(), source: 'manual' }),
       date,
       amount: value,
       description: description.trim() || (kind === 'income' ? 'Income' : 'Expense'),
       kind,
       categoryId: categoryId || undefined,
       who: who || undefined,
+      ...(wasSplit && { batchId: undefined }),
     }
-    // A split purchase becomes one transaction per category; the first one is this one.
+    // A split purchase is one transaction per category. When it's split just now, the first one is the one it was.
     const batchId = txn && isPart(txn) ? txn.batchId : newSplitId()
-    const [first, ...rest] = parts && split
-      ? parts.map((p, i): Txn => ({ ...next, id: i ? newId() : next.id, amount: split.amounts[i]!, categoryId: p.categoryId || undefined, batchId }))
-      : [next]
-    const learned = !parts && categoryId && description.trim() && categoryId !== txn?.categoryId
+    const saved =
+      parts && split
+        ? parts.map((p, i): Txn => ({ ...next, id: p.id ?? (i || parts.some((x) => x.id === next.id) ? newId() : next.id), amount: split.amounts[i]!, categoryId: p.categoryId || undefined, batchId }))
+        : [next]
+    const learned = !parts && !wasSplit && categoryId && description.trim() && categoryId !== txn?.categoryId
     const rules = learned ? learnRule(data.rules, description, categoryId, kind) : undefined
     if (!txn) {
-      addTxns([first, ...rest], rules)
+      addTxns(saved, rules)
       if (who) rememberWho(who)
-    } else if (changed) editTxn(txn, first, { rules, parts: rest })
-    onSaved?.([first, ...rest])
+    } else if (changed) editTxns(whole, saved, rules)
+    onSaved?.(saved, whole)
     onClose()
   }
 
@@ -202,7 +235,7 @@ export function TxnDialog({
           onStop={() => {
             setCategoryId(parts[0].categoryId)
             setPicked(true)
-            setParts(null)
+            edit(setParts)(null)
           }}
         />
       ) : (
@@ -238,7 +271,7 @@ export function TxnDialog({
             type="button"
             className="danger push-left"
             onClick={() => {
-              deleteTxns([txn])
+              deleteTxns(whole)
               onClose()
             }}
           >

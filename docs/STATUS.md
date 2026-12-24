@@ -6,12 +6,15 @@ Where the Life App stands. What changed is in the log at the end. Keep this page
 All four sections are live and shared by W and Allie: Budget, Tasks, Routines, House. The house budget starts for real in
 2027; until then the numbers in Budget are for trying it out.
 
-**In progress (night of December 24, 2026, requested by Wesley Geer):** finishing the app overnight. The plan and the
-choices made so far are in `docs/overnight/plan.md`; what works and what doesn't yet is in `docs/situations.md`.
+In the night of December 24, 2026 the app was taken as far as it could go without W (requested by Wesley Geer, "as close to
+a finished product as you can"). The choices made on the way are in `docs/overnight/plan.md`; the real-life situations that
+were tried, all of which work now, are in `docs/situations.md`. That "go" was for that night only: from here on, plan first
+and wait for a "go".
 
 ## Open
-- The situations marked "not yet" in `docs/situations.md`: bugs to fix first, then missing features.
 - W was asked separately whether to clear the 2026 budget transactions to try balancing February. Leave the real data alone.
+- A question for W: when a bank reaches its "Full at", should its share go to another bank? Now the bank keeps filling.
+- Ideas, not started (ask W first): a Home page with today's tasks, routines and budget together; a calendar for Upcoming in Tasks.
 
 ## Needs W
 Things that need an account, a key, money, or a yes from W because they touch sign-in or delete data:
@@ -26,6 +29,7 @@ Newest first. Everything here was requested by Wesley Geer.
 
 | Date | Change |
 |---|---|
+| 2026-12-24 | Budget: a split purchase is changed as a whole. Any part opens all of it (`GET /api/budget/txns?batch=`), and all parts are saved together (`PUT /api/budget/txns`), with "Don't split" to make it one again; the × of one line deletes only that part. Fixed on the way: changing one thing about a transaction sent all of it, so it could put back what the other person had just changed; lines of one import with the same date now keep the order of the file; a purchase added while its month was still loading was missing from the list when the signal went away (`loadMonths` in `src/modules/budget/lib/store.tsx`), and a month opened without a signal kept saying Loading. |
 | 2026-12-24 | Third round of situations (mistakes, odd input, both at once), the bugs: a double tap on Save pressed what was under the window (`src/core/secondTap.ts`); a step added to a task the other one just finished disappeared; opening a finished sub-task again left it out of sight (`POST /api/tasks/items/<id>/reopen`); long names were cut off; closing Quick add by accident lost what was typed; search minded accents and plurals (`src/core/find.ts`, now used everywhere). New: swipe a task on a phone (`src/core/swipe.ts`), read finished tasks from Completed, Undo for a pasted list, "Added to Inbox" with Open, what a sub-task is a part of, a thing's repairs in its window, and a download Excel reads well. |
 | 2026-12-24 | Routines features from the second round: Mark as done, today or for an earlier day (a run whose steps have no `step_id`, so the averages stay as they are); "Ann did it at 8 AM" on Today for routines you share; "one of us is enough" (`routines.either`, migration 0016); links in step notes, and long notes scroll by themselves (`Rich` moved from Tasks to `src/core/Rich.tsx`). Fixed on the way: playing just one step counted as the whole routine. |
 | 2026-12-24 | Tasks features from the second round: suggestions after `#`, `/`, `@` and `+` in the add line, with Create project; the name of an open task understands the same words (`src/modules/tasks/components/useLine.tsx` reads both; only what was added counts); "Make it a sub-task of" and "Move it out of" in a task's ⋯ menu; one person's tasks on Completed. Fixed on the way: "+1" and "#2" were dropped from a name when no person or project is called that, and so was "on", "due" or "by" at the end of a name. |
