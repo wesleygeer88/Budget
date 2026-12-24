@@ -1,32 +1,23 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useToast, type ToastOptions } from '../../../core/feedback'
+import { useServerCopy } from '../../../core/useServerCopy'
 import type { Routine, RoutinesData, Run, Step } from './model'
 import type { PlayState } from './player'
 import { runPayload, startPlay } from './player'
 import { hasDay, localDate, minutesOf } from './time'
 
 /**
- * The routines store keeps a full copy of routines, steps and the last year of runs in memory.
- * Changes apply here at once and go to the server in order; other people's changes arrive by
- * polling a version number. A routine being played lives only in this browser until it ends.
+ * The routines store: a full copy of routines, steps and the last year of runs (see useServerCopy).
+ * A routine being played lives only in this browser until it ends.
  */
-
-export type Status = 'loading' | 'ready' | 'offline' | 'error'
-
-export interface Toast {
-  id: number
-  text: string
-  action?: { label: string; run: () => void }
-}
 
 type NewStep = Partial<Step> & { name: string }
 
 interface Store {
-  status: Status
+  status: 'loading' | 'ready' | 'offline'
   data: RoutinesData
   today: string
-  toasts: Toast[]
-  toast(text: string, action?: Toast['action']): void
-  dismissToast(id: number): void
+  toast(text: string, o?: ToastOptions): void
   stepsOf(routineId: string): Step[]
   addRoutine(r: Partial<Routine> & { name: string }, steps?: NewStep[]): Routine
   updateRoutine(id: string, patch: Partial<Routine>): void
@@ -57,16 +48,6 @@ const Ctx = createContext<Store | null>(null)
 export const newId = () => crypto.randomUUID()
 const nextPosition = (items: { position: number }[]) => (items.length ? Math.max(...items.map((i) => i.position)) + 1 : 1)
 
-async function call(method: string, path: string, body?: unknown): Promise<{ version?: number }> {
-  const r = await fetch(`/api/routines${path}`, {
-    method,
-    headers: body === undefined ? { accept: 'application/json' } : { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `Error ${r.status}`)
-  return r.json()
-}
-
 function loadPlay(): PlayState | null {
   try {
     const raw = localStorage.getItem(PLAY_KEY)
@@ -86,100 +67,17 @@ function useToday() {
 }
 
 export function RoutinesProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<RoutinesData>(EMPTY)
-  const [status, setStatus] = useState<Status>('loading')
-  const [toasts, setToasts] = useState<Toast[]>([])
+  const { data, setData, latest: dataRef, status, send } = useServerCopy<RoutinesData>('/routines', EMPTY)
+  const toast = useToast()
   const [play, setPlayState] = useState<PlayState | null>(loadPlay)
   const today = useToday()
-
-  const version = useRef(0)
-  const queue = useRef<Promise<void>>(Promise.resolve())
-  const pending = useRef(0)
-  const stale = useRef(false)
-  const dataRef = useRef(data)
-  dataRef.current = data
   const playRef = useRef(play)
   playRef.current = play
-  const toastSeq = useRef(0)
 
   useEffect(() => {
     if (play) localStorage.setItem(PLAY_KEY, JSON.stringify(play))
     else localStorage.removeItem(PLAY_KEY)
   }, [play])
-
-  const toast = useCallback((text: string, action?: Toast['action']) => {
-    const id = ++toastSeq.current
-    setToasts((ts) => [...ts.slice(-2), { id, text, action }])
-    setTimeout(() => setToasts((ts) => ts.filter((t) => t.id !== id)), action ? 15000 : 4000)
-  }, [])
-  const dismissToast = useCallback((id: number) => setToasts((ts) => ts.filter((t) => t.id !== id)), [])
-
-  const load = useCallback(async () => {
-    try {
-      const r = await fetch('/api/routines', { headers: { accept: 'application/json' } })
-      if (!r.ok || !(r.headers.get('content-type') ?? '').includes('json')) {
-        setStatus((s) => (s === 'loading' ? 'offline' : 'error'))
-        return
-      }
-      const j = (await r.json()) as RoutinesData
-      if (pending.current) {
-        stale.current = true
-        return
-      }
-      version.current = j.version
-      stale.current = false
-      setData({ ...j, runs: j.runs.map((x) => ({ ...x })) })
-      setStatus('ready')
-    } catch {
-      setStatus((s) => (s === 'loading' ? 'offline' : 'error'))
-    }
-  }, [])
-
-  useEffect(() => {
-    load()
-    const poll = async () => {
-      if (document.visibilityState !== 'visible' || pending.current) return
-      try {
-        const r = await fetch('/api/routines/version', { headers: { accept: 'application/json' } })
-        if (!r.ok) return
-        const { version: v } = (await r.json()) as { version: number }
-        if (v !== version.current) load()
-      } catch {
-        /* offline for a moment */
-      }
-    }
-    const t = setInterval(poll, 15000)
-    const onVis = () => document.visibilityState === 'visible' && poll()
-    document.addEventListener('visibilitychange', onVis)
-    return () => {
-      clearInterval(t)
-      document.removeEventListener('visibilitychange', onVis)
-    }
-  }, [load])
-
-  /** Send one change after the ones before it. */
-  const send = useCallback(
-    (method: string, path: string, body?: unknown, after?: () => void) => {
-      pending.current++
-      queue.current = queue.current.then(async () => {
-        try {
-          const r = await call(method, path, body)
-          if (typeof r.version === 'number') {
-            if (r.version === version.current + 1) version.current = r.version
-            else stale.current = true
-          }
-          after?.()
-        } catch (e) {
-          stale.current = true
-          toast(`Couldn't save: ${(e as Error).message}`)
-        } finally {
-          pending.current--
-          if (!pending.current && stale.current) load()
-        }
-      })
-    },
-    [load, toast],
-  )
 
   const stepsOf = useCallback((rid: string) => data.steps.filter((s) => s.routine_id === rid).sort((a, b) => a.position - b.position), [data.steps])
 
@@ -353,9 +251,7 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
       }
       setData((x) => ({ ...x, runs: [run, ...x.runs] }))
       // Reload afterwards so the time insights include this run.
-      send('POST', '/runs', payload, () => {
-        stale.current = true
-      })
+      send('POST', '/runs', payload, { reload: true })
       return run
     },
     [send],
@@ -382,7 +278,7 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
         if (localStorage.getItem(key)) continue
         localStorage.setItem(key, '1')
         const text = `${r.emoji} Time for ${r.name}`
-        toast(text, { label: 'Start', run: () => startRoutine(r.id) })
+        toast(text, { action: { label: 'Start', run: () => startRoutine(r.id) }, seconds: 15 })
         if ('Notification' in window && Notification.permission === 'granted') {
           const n = new Notification(text, { body: r.cue || 'Tap to start', tag: key })
           n.onclick = () => {
@@ -402,9 +298,7 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
       status,
       data,
       today,
-      toasts,
       toast,
-      dismissToast,
       stepsOf,
       addRoutine,
       updateRoutine,
@@ -422,7 +316,7 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
       endPlay,
       mine,
     }),
-    [status, data, today, toasts, toast, dismissToast, stepsOf, addRoutine, updateRoutine, deleteRoutine, duplicateRoutine, addStep, updateStep, deleteStep, moveStep, deleteRun, nameOf, play, setPlay, startRoutine, endPlay, mine],
+    [status, data, today, toast, stepsOf, addRoutine, updateRoutine, deleteRoutine, duplicateRoutine, addStep, updateStep, deleteStep, moveStep, deleteRun, nameOf, play, setPlay, startRoutine, endPlay, mine],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

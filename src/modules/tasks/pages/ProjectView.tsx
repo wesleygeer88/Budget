@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { useConfirm, usePrompt } from '../../../core/feedback'
+import { NotFound } from '../../../core/NotFound'
 import { COLORS, type Section } from '../lib/model'
 import { nextPosition, useTasks } from '../lib/store'
 import { Dot, Popover } from '../components/bits'
@@ -14,8 +16,10 @@ export function ProjectView({ inbox }: { inbox?: boolean }) {
   const navigate = useNavigate()
   const project = projectId ? data.projects.find((p) => p.id === projectId) : null
   const [addingSection, setAddingSection] = useState(false)
+  const confirm = useConfirm()
+  const prompt = usePrompt()
 
-  if (!inbox && !project) return <EmptyState title="Project not found" hint="It may have been deleted." />
+  if (!inbox && !project) return <NotFound what="project" to="/tasks/today" back="Go to Today" />
 
   const open = data.tasks.filter((t) => !t.completed_at && t.project_id === projectId)
   const sections = data.sections.filter((s) => s.project_id === projectId).sort((a, b) => a.position - b.position)
@@ -36,10 +40,10 @@ export function ProjectView({ inbox }: { inbox?: boolean }) {
               <div className="menu">
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     close()
-                    const name = prompt('Project name', project.name)
-                    if (name?.trim()) updateProject(project.id, { name: name.trim() })
+                    const name = await prompt({ title: 'Edit project', label: 'Name', value: project.name })
+                    if (name) updateProject(project.id, { name })
                   }}
                 >
                   Rename
@@ -69,10 +73,11 @@ export function ProjectView({ inbox }: { inbox?: boolean }) {
                 <button
                   type="button"
                   className="danger"
-                  onClick={() => {
+                  onClick={async () => {
                     close()
                     const n = data.tasks.filter((t) => t.project_id === project.id && !t.completed_at).length
-                    if (confirm(`Delete project “${project.name}”${n ? ` and its ${n} open task${n > 1 ? 's' : ''}` : ''}? This can't be undone.`)) {
+                    const text = `${n ? `Its ${n} open task${n > 1 ? 's' : ''} go too. ` : ''}This can't be undone.`
+                    if (await confirm({ title: `Delete “${project.name}”?`, text, confirm: 'Delete', danger: true })) {
                       deleteProject(project.id)
                       navigate('/tasks/today')
                     }
@@ -133,6 +138,8 @@ export function ProjectView({ inbox }: { inbox?: boolean }) {
 function SectionBlock({ section, tasks, onDropTask }: { section: Section; tasks: ReturnType<typeof useTasks>['data']['tasks']; onDropTask: (id: string) => void }) {
   const { updateSection, deleteSection, data } = useTasks()
   const [collapsed, setCollapsed] = useState(false)
+  const confirm = useConfirm()
+  const prompt = usePrompt()
   const count = data.tasks.filter((t) => t.section_id === section.id && !t.completed_at).length
   return (
     <DropZone className="task-group section" onDropTask={onDropTask}>
@@ -147,10 +154,10 @@ function SectionBlock({ section, tasks, onDropTask }: { section: Section; tasks:
             <div className="menu">
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   close()
-                  const name = prompt('Section name', section.name)
-                  if (name?.trim()) updateSection(section.id, { name: name.trim() })
+                  const name = await prompt({ title: 'Rename section', label: 'Name', value: section.name })
+                  if (name) updateSection(section.id, { name })
                 }}
               >
                 Rename
@@ -158,9 +165,10 @@ function SectionBlock({ section, tasks, onDropTask }: { section: Section; tasks:
               <button
                 type="button"
                 className="danger"
-                onClick={() => {
+                onClick={async () => {
                   close()
-                  if (confirm(`Delete section “${section.name}”${count ? ` and its ${count} task${count > 1 ? 's' : ''}` : ''}?`)) deleteSection(section.id)
+                  const text = count ? `Its ${count} task${count > 1 ? 's' : ''} go too.` : undefined
+                  if (await confirm({ title: `Delete “${section.name}”?`, text, confirm: 'Delete', danger: true })) deleteSection(section.id)
                 }}
               >
                 Delete section

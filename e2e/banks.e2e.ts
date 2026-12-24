@@ -1,5 +1,4 @@
-import { test, expect } from '@playwright/test'
-import { loadBudget } from './helpers'
+import { test, expect, loadBudget } from './app'
 
 // Fixture balances: Home repairs -400 (full at 5,000), Travel 500 (full at 2,000), Fun money 250,
 // Leftovers -100 (gets leftovers). One goal, New car: 3,000 saved of 12,000.

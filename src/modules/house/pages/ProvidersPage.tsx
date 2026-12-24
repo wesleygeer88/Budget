@@ -91,6 +91,7 @@ function ProviderSheet({ p, onClose }: { p: Partial<Provider>; onClose(): void }
       title={p.id ? p.name! : 'New provider'}
       onClose={onClose}
       onSubmit={save}
+      draft={d}
       footer={
         p.id &&
         (confirm ? (

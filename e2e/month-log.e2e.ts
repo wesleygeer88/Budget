@@ -1,5 +1,4 @@
-import { test, expect, type Locator, type Page } from '@playwright/test'
-import { loadBudget } from './helpers'
+import { test, expect, loadBudget, type Locator, type Page } from './app'
 
 // Fixture (e2e/fixtures/month.json): everyday spending Electric 100, Gas 150, Water 50 and Groceries 500,
 // with nothing spent yet, so the Month page opens on the current month.

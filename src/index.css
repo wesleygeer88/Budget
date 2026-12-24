@@ -67,6 +67,9 @@ body { margin: 0; background: var(--bg); color: var(--fg); }
 .sidebar a.nav-module { color: var(--fg); font-weight: 600; }
 .sidebar a.nav-section { padding-left: 32px; }
 .sidebar a.nav-section.active { background: var(--chip); color: var(--fg); font-weight: 500; }
+.sidebar a.nav-help { display: flex; align-items: center; gap: 8px; }
+.sidebar a.nav-help span { display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid currentColor; border-radius: 50%; font-size: 11px; font-weight: 700; }
+.sidebar a.nav-help.active { background: var(--chip); color: var(--fg); }
 .who { font-size: 12px; color: var(--muted); padding: 0 10px; overflow-wrap: anywhere; }
 .content { flex: 1; min-width: 0; padding: 24px 32px; max-width: 1200px; }
 /* Phone bottom bar for switching sections. --bottom-bar is the space it takes, so fixed things (buttons, toasts) sit above it. */

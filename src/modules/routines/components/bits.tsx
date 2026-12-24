@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { COLORS } from '../lib/model'
-import { useRoutines } from '../lib/store'
 import { EMOJI_CHOICES } from '../lib/templates'
 import { DAY_NAMES, EVERY_DAY, WEEKDAYS, WEEKENDS, WEEK_ORDER, hasDay, toggleDay } from '../lib/time'
 
@@ -115,35 +114,6 @@ export function ColorPicker({ value, onChange }: { value: string; onChange(v: st
 }
 
 export const colorOf = (k: string) => COLORS[k] ?? COLORS.green
-
-export function Toasts() {
-  const { toasts, dismissToast } = useRoutines()
-  if (!toasts.length) return null
-  return (
-    <div className="toasts rt-toasts" role="status">
-      {toasts.map((t) => (
-        <div key={t.id} className="toast">
-          <span>{t.text}</span>
-          {t.action && (
-            <button
-              type="button"
-              className="link"
-              onClick={() => {
-                t.action!.run()
-                dismissToast(t.id)
-              }}
-            >
-              {t.action.label}
-            </button>
-          )}
-          <button type="button" className="icon" aria-label="Dismiss" onClick={() => dismissToast(t.id)}>
-            ×
-          </button>
-        </div>
-      ))}
-    </div>
-  )
-}
 
 /** Inline text that turns into an input on click. */
 export function InlineText({

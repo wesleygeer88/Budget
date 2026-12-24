@@ -161,8 +161,6 @@ button.chip-btn, select.chip-select {
 }
 button.chip-btn.set { color: var(--fg); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
 select.chip-select { max-width: 200px; }
-button.link { border: none; background: none; padding: 0; color: var(--accent); font-size: inherit; cursor: pointer; }
-button.link:hover { text-decoration: underline; }
 
 /* ---------- popovers ---------- */
 .pop-wrap { position: relative; display: inline-flex; }
@@ -232,15 +230,6 @@ button.field-btn {
 }
 .detail-side .pop-wrap { display: flex; }
 
-/* ---------- toasts ---------- */
-.toasts { position: fixed; left: 24px; bottom: calc(24px + var(--bottom-bar, 0px)); z-index: 50; display: flex; flex-direction: column; gap: 8px; }
-.toast {
-  display: flex; align-items: center; gap: 14px; background: #262624; color: #f2f2ef; padding: 10px 14px; border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); font-size: 14px;
-}
-.toast button.link { color: #9ad6b2; font-weight: 600; }
-.toast button.icon { color: #bbb; }
-
 /* ---------- lists ---------- */
 .plain-list { list-style: none; margin: 8px 0; padding: 0; }
 .plain-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
@@ -249,14 +238,14 @@ button.field-btn {
 .done-row { display: flex; align-items: center; gap: 10px; padding: 8px 0 8px 16px; border-bottom: 1px solid var(--border); font-size: 14px; }
 .done-text { flex: 1; color: var(--muted); }
 
-.tasks-mobile-nav { display: none; }
+/* ---------- Browse (phones) ---------- */
+.browse-search { width: 100%; margin-bottom: 8px; }
+.browse-list { list-style: none; margin: 0 0 20px; padding: 0; }
+.browse-list a { display: flex; align-items: center; gap: 10px; padding: 12px 4px; border-bottom: 1px solid var(--border); color: var(--fg); text-decoration: none; }
+.browse-list a > :last-child { margin-left: auto; }
+.browse-list .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 @media (max-width: 899px) {
-  .tasks-mobile-nav {
-    display: flex; gap: 6px; align-items: center; overflow-x: auto; position: sticky; top: 0; background: var(--bg); z-index: 5; padding: 4px 0 8px;
-  }
-  .tasks-mobile-nav a { flex: none; padding: 6px 12px; border-radius: 999px; color: var(--muted); text-decoration: none; font-size: 14px; border: 1px solid transparent; }
-  .tasks-mobile-nav a.active { background: var(--surface); color: var(--fg); border-color: var(--border); }
-  .tasks-mobile-nav select { font-size: 14px; padding: 5px 6px; }
   .detail-body { flex-direction: column; overflow-y: auto; }
   .detail-side { width: auto; border-radius: 0 0 14px 14px; }
   .task-actions { opacity: 1; }

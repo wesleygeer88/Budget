@@ -1,9 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { dialogOpen } from '../../core/dialogKeys'
 import type { LifeModule } from '../../core/module'
+import { NotFound } from '../../core/NotFound'
+import { SectionTabs } from '../../core/SectionTabs'
+import { tasksHelp } from './help'
 import { TasksProvider, useTasks } from './lib/store'
 import { Dot } from './components/bits'
-import { QuickAddDialog, TaskDetail, Toasts } from './components/TaskDetail'
+import { QuickAddDialog, TaskDetail } from './components/TaskDetail'
+import { BrowsePage } from './pages/BrowsePage'
 import { ProjectView } from './pages/ProjectView'
 import { TodayView, UpcomingView } from './pages/DateViews'
 import { AssignedView, CompletedView, LabelsPage, LabelView, PriorityView, SearchView } from './pages/OtherPages'
@@ -15,7 +20,7 @@ function useShortcuts() {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
       if (el.closest('input, textarea, select, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return
-      if ((e.key === 'q' || e.key === 'Q') && !quickAdd.open && !openTaskId) {
+      if ((e.key === 'q' || e.key === 'Q') && !quickAdd.open && !openTaskId && !dialogOpen()) {
         e.preventDefault()
         openQuickAdd()
       }
@@ -37,7 +42,7 @@ function TasksRoot() {
     )
   return (
     <>
-      <MobileNav />
+      <SectionTabs tabs={TABS} help="tasks" />
       <Routes>
         <Route index element={<Navigate to="today" replace />} />
         <Route path="inbox" element={<ProjectView inbox />} />
@@ -50,34 +55,28 @@ function TasksRoot() {
         <Route path="priority" element={<PriorityView />} />
         <Route path="completed" element={<CompletedView />} />
         <Route path="search" element={<SearchView />} />
+        <Route path="browse" element={<BrowsePage />} />
+        <Route path="*" element={<NotFound to="/tasks/today" back="Go to Today" />} />
       </Routes>
+      <AddTaskButton />
     </>
   )
 }
 
-/** Shown on narrow screens, where the main sidebar is hidden. */
-function MobileNav() {
-  const { data, openQuickAdd } = useTasks()
-  const navigate = useNavigate()
+const TABS = [
+  { to: '/tasks/today', label: 'Today' },
+  { to: '/tasks/inbox', label: 'Inbox' },
+  { to: '/tasks/upcoming', label: 'Upcoming' },
+  { to: '/tasks/browse', label: 'Browse' },
+]
+
+/** The round + at the bottom right of every Tasks page on phones. */
+function AddTaskButton() {
+  const { openQuickAdd } = useTasks()
   return (
-    <nav className="tasks-mobile-nav">
-      <NavLink to="/tasks/inbox">Inbox</NavLink>
-      <NavLink to="/tasks/today">Today</NavLink>
-      <NavLink to="/tasks/upcoming">Upcoming</NavLink>
-      <select aria-label="Project" value="" onChange={(e) => e.target.value && navigate(e.target.value)}>
-        <option value="">Projects…</option>
-        {data.projects.filter((p) => !p.archived).map((p) => (
-          <option key={p.id} value={`/tasks/projects/${p.id}`}>
-            {p.name}
-          </option>
-        ))}
-        <option value="/tasks/labels">Labels</option>
-        <option value="/tasks/completed">Completed</option>
-      </select>
-      <button type="button" className="primary small" onClick={() => openQuickAdd()}>
-        + Add
-      </button>
-    </nav>
+    <button type="button" className="fab" aria-label="Add task" onClick={() => openQuickAdd()}>
+      +
+    </button>
   )
 }
 
@@ -164,7 +163,6 @@ function Overlays() {
     <>
       <TaskDetail />
       <QuickAddDialog />
-      <Toasts />
     </>
   )
 }
@@ -186,4 +184,5 @@ export const tasksModule: LifeModule = {
   Root: TasksRoot,
   Provider,
   Sidebar: TasksSidebar,
+  help: tasksHelp,
 }

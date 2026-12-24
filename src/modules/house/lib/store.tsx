@@ -1,13 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { api } from '../../../core/server'
+import { useServerCopy } from '../../../core/useServerCopy'
 import { EMPTY, LISTS, type HouseData, type Kind } from './model'
 
-/**
- * The House store keeps a full copy of the house record in memory. Changes apply here at once
- * and go to the server in order; other people's changes (and the assistant's) arrive by polling
- * a version number.
- */
-
-export type Status = 'loading' | 'ready' | 'offline' | 'error'
+/** The House store: a full copy of the house record (see useServerCopy), plus the chat with the assistant. */
 
 export interface Schedule {
   due_date: string
@@ -27,9 +23,8 @@ export interface ChatTurn {
 type Row = { id: string }
 
 interface Store {
-  status: Status
+  status: 'loading' | 'ready' | 'offline'
   data: HouseData
-  toast: string | null
   /** Add a row; returns its new id. `extra` is sent to the server but not kept (e.g. a schedule). */
   create<T extends Row>(kind: Kind, row: Omit<T, 'id'> & { id?: string }, extra?: Record<string, unknown>): string
   patch(kind: Kind, id: string, patch: Record<string, unknown>, extra?: Record<string, unknown>): void
@@ -42,23 +37,11 @@ interface Store {
   ask(text: string, photo?: { media_type: string; data: string; preview: string }): Promise<void>
   clearChat(): void
   nameOf(email: string | null): string
-  reload(): void
 }
 
 const Ctx = createContext<Store | null>(null)
 export const newId = () => crypto.randomUUID()
 const CHAT_KEY = 'life-app.house.chat'
-
-async function call(method: string, path: string, body?: unknown): Promise<Record<string, unknown>> {
-  const r = await fetch(`/api/house${path}`, {
-    method,
-    headers: body === undefined ? { accept: 'application/json' } : { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  const j = (await r.json().catch(() => null)) as Record<string, unknown> | null
-  if (!r.ok) throw new Error((j?.error as string) ?? `Error ${r.status}`)
-  return j ?? {}
-}
 
 function loadChat(): ChatTurn[] {
   try {
@@ -69,94 +52,14 @@ function loadChat(): ChatTurn[] {
 }
 
 export function HouseProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<HouseData>(EMPTY)
-  const [status, setStatus] = useState<Status>('loading')
-  const [toast, setToast] = useState<string | null>(null)
+  const { data, setData, status, send, reload } = useServerCopy<HouseData>('/house', EMPTY)
   const [chat, setChat] = useState<ChatTurn[]>(loadChat)
   const [asking, setAsking] = useState(false)
-
-  const version = useRef(0)
-  const queue = useRef<Promise<void>>(Promise.resolve())
-  const pending = useRef(0)
-  const stale = useRef(false)
-  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   useEffect(() => {
     // Keep the conversation for this browser tab (without photos, which are large).
     sessionStorage.setItem(CHAT_KEY, JSON.stringify(chat.slice(-30).map(({ photo: _p, ...t }) => t)))
   }, [chat])
-
-  const say = useCallback((text: string) => {
-    setToast(text)
-    clearTimeout(toastTimer.current)
-    toastTimer.current = setTimeout(() => setToast(null), 5000)
-  }, [])
-
-  const load = useCallback(async () => {
-    try {
-      const r = await fetch('/api/house', { headers: { accept: 'application/json' } })
-      if (!r.ok || !(r.headers.get('content-type') ?? '').includes('json')) {
-        setStatus((s) => (s === 'loading' ? 'offline' : 'error'))
-        return
-      }
-      const j = (await r.json()) as HouseData
-      if (pending.current) {
-        stale.current = true
-        return
-      }
-      version.current = j.version
-      stale.current = false
-      setData(j)
-      setStatus('ready')
-    } catch {
-      setStatus((s) => (s === 'loading' ? 'offline' : 'error'))
-    }
-  }, [])
-
-  useEffect(() => {
-    load()
-    const poll = async () => {
-      if (document.visibilityState !== 'visible' || pending.current) return
-      try {
-        const r = await fetch('/api/house/version', { headers: { accept: 'application/json' } })
-        if (!r.ok) return
-        const { version: v } = (await r.json()) as { version: number }
-        if (v !== version.current) load()
-      } catch {
-        /* offline for a moment */
-      }
-    }
-    const t = setInterval(poll, 15000)
-    const onVis = () => document.visibilityState === 'visible' && poll()
-    document.addEventListener('visibilitychange', onVis)
-    return () => {
-      clearInterval(t)
-      document.removeEventListener('visibilitychange', onVis)
-    }
-  }, [load])
-
-  /** Send one change after the ones before it. `refresh` reloads afterwards (server-side effects). */
-  const send = useCallback(
-    (method: string, path: string, body?: unknown, refresh = false) => {
-      pending.current++
-      queue.current = queue.current.then(async () => {
-        try {
-          const r = await call(method, path, body)
-          if (typeof r.version === 'number') {
-            if (r.version === version.current + 1 && !refresh) version.current = r.version
-            else stale.current = true
-          }
-        } catch (e) {
-          stale.current = true
-          say(`Couldn't save: ${(e as Error).message}`)
-        } finally {
-          pending.current--
-          if (!pending.current && stale.current) load()
-        }
-      })
-    },
-    [load, say],
-  )
 
   const create = useCallback(
     (kind: Kind, row: Record<string, unknown>, extra?: Record<string, unknown>) => {
@@ -164,7 +67,7 @@ export function HouseProvider({ children }: { children: ReactNode }) {
       const at = new Date().toISOString()
       const full = { ...row, id }
       setData((d) => ({ ...d, [LISTS[kind]]: [...(d[LISTS[kind]] as unknown as Row[]), { created_at: at, updated_at: at, ...full }] }))
-      send('POST', `/${kind}`, { ...full, ...extra }, kind === 'maintenance' || !!(full as Record<string, unknown>).budget_category_id)
+      send('POST', `/${kind}`, { ...full, ...extra }, { reload: kind === 'maintenance' || !!(full as Record<string, unknown>).budget_category_id })
       return id
     },
     [send],
@@ -173,7 +76,7 @@ export function HouseProvider({ children }: { children: ReactNode }) {
   const patch = useCallback(
     (kind: Kind, id: string, p: Record<string, unknown>, extra?: Record<string, unknown>) => {
       setData((d) => ({ ...d, [LISTS[kind]]: (d[LISTS[kind]] as unknown as Row[]).map((r) => (r.id === id ? { ...r, ...p } : r)) }))
-      send('PATCH', `/${kind}/${id}`, { ...p, ...extra }, kind === 'maintenance' || 'budget_category_id' in p || 'budget_txn_id' in p)
+      send('PATCH', `/${kind}/${id}`, { ...p, ...extra }, { reload: kind === 'maintenance' || 'budget_category_id' in p || 'budget_txn_id' in p })
     },
     [send],
   )
@@ -194,12 +97,12 @@ export function HouseProvider({ children }: { children: ReactNode }) {
         }
         return next
       })
-      send('DELETE', `/${kind}/${id}`, undefined, kind === 'maintenance')
+      send('DELETE', `/${kind}/${id}`, undefined, { reload: kind === 'maintenance' })
     },
     [send],
   )
 
-  const linkTxn = useCallback((jobId: string, txnId: string) => send('POST', `/jobs/${jobId}/txns`, { txn_id: txnId }, true), [send])
+  const linkTxn = useCallback((jobId: string, txnId: string) => send('POST', `/jobs/${jobId}/txns`, { txn_id: txnId }, { reload: true }), [send])
   const unlinkTxn = useCallback(
     (jobId: string, txnId: string) => {
       setData((d) => ({ ...d, jobTxns: d.jobTxns.filter((t) => !(t.job_id === jobId && t.txn_id === txnId)) }))
@@ -209,7 +112,7 @@ export function HouseProvider({ children }: { children: ReactNode }) {
   )
 
   const searchTxns = useCallback(async (q: string) => {
-    const r = await call('GET', `/txns?q=${encodeURIComponent(q)}`)
+    const r = await api('GET', `/house/txns?q=${encodeURIComponent(q)}`)
     return r.txns as import('./model').Txn[]
   }, [])
 
@@ -221,18 +124,18 @@ export function HouseProvider({ children }: { children: ReactNode }) {
       setChat((c) => [...c, { role: 'user', text: text || '(photo)', photo: photo?.preview }])
       setAsking(true)
       try {
-        const r = await call('POST', '/ask', { text, history, image: photo ? { media_type: photo.media_type, data: photo.data } : undefined })
+        const r = await api('POST', '/house/ask', { text, history, image: photo ? { media_type: photo.media_type, data: photo.data } : undefined })
         const changes = (r.changes as string[]) ?? []
         setChat((c) => [...c, { role: 'assistant', text: (r.reply as string) ?? '', changes }])
-        if (changes.length) load()
+        if (changes.length) void reload()
       } catch (e) {
         setChat((c) => [...c, { role: 'assistant', text: (e as Error).message, error: true }])
-        load()
+        void reload()
       } finally {
         setAsking(false)
       }
     },
-    [load],
+    [reload],
   )
   const clearChat = useCallback(() => setChat([]), [])
 
@@ -242,8 +145,8 @@ export function HouseProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo<Store>(
-    () => ({ status, data, toast, create, patch, remove, linkTxn, unlinkTxn, searchTxns, chat, asking, ask, clearChat, nameOf, reload: load }),
-    [status, data, toast, create, patch, remove, linkTxn, unlinkTxn, searchTxns, chat, asking, ask, clearChat, nameOf, load],
+    () => ({ status, data, create, patch, remove, linkTxn, unlinkTxn, searchTxns, chat, asking, ask, clearChat, nameOf }),
+    [status, data, create, patch, remove, linkTxn, unlinkTxn, searchTxns, chat, asking, ask, clearChat, nameOf],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

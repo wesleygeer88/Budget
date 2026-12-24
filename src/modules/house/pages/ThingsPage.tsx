@@ -187,6 +187,7 @@ function ItemSheet({ item, onClose }: { item: Item; onClose(): void }) {
       title={item.name}
       onClose={onClose}
       onSubmit={save}
+      draft={[draft, newCat]}
       footer={
         confirm ? (
           <button
@@ -338,6 +339,7 @@ function PlaceSheet({ place, onClose }: { place: Partial<Place>; onClose(): void
       title={existing ? `Edit ${existing.name}` : draft.parent_id ? 'New spot' : draft.kind === 'outside' ? 'New outside area' : 'New room'}
       onClose={onClose}
       onSubmit={save}
+      draft={draft}
       footer={
         existing &&
         (confirm ? (

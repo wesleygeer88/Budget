@@ -1,4 +1,5 @@
 /// <reference types="@cloudflare/workers-types" />
+import { bump, commit as commitTo, insert, rememberPerson, update, versionOf } from './db'
 import { DATE, ID, bad, json, notFound, now, readJson, type Json, type ModuleApi } from './http'
 import { askHouse } from './houseAi'
 
@@ -183,35 +184,16 @@ export function clean(body: Json, res: Pick<Resource, 'spec' | 'defaults'>, crea
   return out
 }
 
-export const bump = (db: D1Database) => db.prepare('UPDATE house_version SET v = v + 1 WHERE id = 1 RETURNING v')
-const bumpTasks = (db: D1Database) => db.prepare('UPDATE tasks_version SET v = v + 1 WHERE id = 1')
-
 /** Run statements plus the version bump in one transaction and answer with the new version. */
 async function commit(db: D1Database, stmts: D1PreparedStatement[], extra: Json = {}): Promise<Response> {
-  let res: D1Result[]
   try {
-    res = await db.batch([...stmts, bump(db)])
+    return await commitTo(db, 'house_version', stmts, extra)
   } catch (e) {
-    if (/FOREIGN KEY/i.test((e as Error).message)) return bad('Something it points to (a place, item, contact or category) no longer exists. Reload and try again.')
+    const why = (e as Error).message
+    if (/FOREIGN KEY/i.test(why)) return bad('Something it points to (a place, item, contact or category) no longer exists. Reload and try again.')
+    if (/UNIQUE constraint failed: house_categories/i.test(why)) return bad('There is already a category with that name.')
     throw e
   }
-  const v = (res[res.length - 1].results[0] as { v: number } | undefined)?.v ?? 0
-  return json({ ok: true, version: v, ...extra })
-}
-
-export function insert(db: D1Database, table: string, fields: Json) {
-  const cols = Object.keys(fields)
-  return db.prepare(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map((_, i) => `?${i + 1}`).join(', ')})`).bind(...Object.values(fields))
-}
-
-export function update(db: D1Database, table: string, id: string, fields: Json) {
-  const cols = Object.keys(fields)
-  return db.prepare(`UPDATE ${table} SET ${cols.map((c, i) => `${c} = ?${i + 2}`).join(', ')} WHERE id = ?1`).bind(id, ...Object.values(fields))
-}
-
-const nameFromEmail = (email: string) => {
-  const local = email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\d+/g, '').trim()
-  return local ? local[0].toUpperCase() + local.slice(1) : email
 }
 
 /** A repeating schedule sent with a maintenance item, already parsed by the browser. */
@@ -245,7 +227,7 @@ async function homeProjectId(db: D1Database): Promise<{ id: string; stmts: D1Pre
 }
 
 async function loadAll(db: D1Database, who: string | null) {
-  if (who) await db.prepare('INSERT OR IGNORE INTO app_people (email, name) VALUES (?1, ?2)').bind(who, nameFromEmail(who)).run()
+  await rememberPerson(db, who)
   const since = new Date(Date.now() - 400 * 86400000).toISOString().slice(0, 7)
   const [ver, places, categories, items, facts, maint, contacts, jobs, jobTxns, providers, budgetCats, spend, itemTxns, people] = await db.batch([
     db.prepare('SELECT v FROM house_version WHERE id = 1'),
@@ -305,10 +287,7 @@ export type HouseData = Awaited<ReturnType<typeof loadAll>>
 export const houseApi: ModuleApi = async (req, db, who, path, env) => {
   const method = req.method
 
-  if (path === '/version' && method === 'GET') {
-    const r = await db.prepare('SELECT v FROM house_version WHERE id = 1').first<{ v: number }>()
-    return json({ version: r?.v ?? 0 })
-  }
+  if (path === '/version' && method === 'GET') return json({ version: await versionOf(db, 'house_version') })
   if (path === '' && method === 'GET') return json(await loadAll(db, who))
 
   // Search Budget transactions to link a purchase or a job's costs.
@@ -360,6 +339,9 @@ export const houseApi: ModuleApi = async (req, db, who, path, env) => {
     if (typeof body.id !== 'string' || !ID.test(body.id)) return bad('id is required')
     const fields = clean(body, res, true)
     if (typeof fields === 'string') return bad(fields)
+    // Sent again after a lost answer: it's already there (and so is its task).
+    const there = await db.prepare(`SELECT * FROM ${res.table} WHERE id = ?1`).bind(body.id).first<Json>()
+    if (there) return commit(db, [], { row: there })
     const row: Json = { id: body.id, ...fields }
     if (res.stamps?.created) row.created_by = who
     const stmts: D1PreparedStatement[] = []
@@ -383,7 +365,7 @@ export const houseApi: ModuleApi = async (req, db, who, path, env) => {
             recurrence: sched.recurrence ? JSON.stringify(sched.recurrence) : null,
             created_by: who,
           }),
-          bumpTasks(db),
+          bump(db, 'tasks_version'),
         )
         row.task_id = taskId
       }
@@ -418,7 +400,7 @@ export const houseApi: ModuleApi = async (req, db, who, path, env) => {
         const t: Json = { updated_at: now(), updated_by: who }
         if (fields.name) t.content = fields.name
         if (sched) Object.assign(t, { due_date: sched.due_date, due_string: sched.due_string, recurrence: sched.recurrence ? JSON.stringify(sched.recurrence) : null, completed_at: null })
-        stmts.push(update(db, 'tasks', m.task_id, t), bumpTasks(db))
+        stmts.push(update(db, 'tasks', m.task_id, t), bump(db, 'tasks_version'))
       } else if (sched) {
         const home = await homeProjectId(db)
         const taskId = crypto.randomUUID()
@@ -435,7 +417,7 @@ export const houseApi: ModuleApi = async (req, db, who, path, env) => {
             recurrence: sched.recurrence ? JSON.stringify(sched.recurrence) : null,
             created_by: who,
           }),
-          bumpTasks(db),
+          bump(db, 'tasks_version'),
         )
         fields.task_id = taskId
       }
@@ -467,7 +449,7 @@ export const houseApi: ModuleApi = async (req, db, who, path, env) => {
       // Its reminder task goes too; the done log (task completions) stays in Tasks history.
       const m = await db.prepare('SELECT task_id FROM house_maintenance WHERE id = ?1').bind(id).first<{ task_id: string | null }>()
       stmts.push(db.prepare(`DELETE FROM ${res.table} WHERE id = ?1`).bind(id))
-      if (m?.task_id) stmts.push(db.prepare('DELETE FROM tasks WHERE id = ?1 OR parent_id = ?1').bind(m.task_id), bumpTasks(db))
+      if (m?.task_id) stmts.push(db.prepare('DELETE FROM tasks WHERE id = ?1 OR parent_id = ?1').bind(m.task_id), bump(db, 'tasks_version'))
       return commit(db, stmts)
     }
     stmts.push(db.prepare(`DELETE FROM ${res.table} WHERE id = ?1`).bind(id))

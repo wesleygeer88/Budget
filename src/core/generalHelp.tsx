@@ -1,0 +1,56 @@
+import type { HelpTopic } from './module'
+
+/** Help that isn't about one section. */
+export const generalHelp: HelpTopic[] = [
+  {
+    id: 'shared',
+    title: 'Who sees what I add?',
+    words: 'allie sync both share together refresh',
+    body: (
+      <>
+        <p>Everyone who can sign in shares the same Budget, Tasks, Routines and House. What one of you changes shows up for the other within about 15 seconds, or right away when they come back to the app.</p>
+        <p>If you both change the same thing at the same time, the last change wins.</p>
+      </>
+    ),
+  },
+  {
+    id: 'phone',
+    title: 'Put the app on your phone',
+    words: 'install home screen iphone android icon',
+    body: (
+      <>
+        <p>Open the app's address in your phone's browser and sign in, then:</p>
+        <ul>
+          <li>
+            <strong>iPhone (Safari):</strong> Share button, then <strong>Add to Home Screen</strong>, then Add.
+          </li>
+          <li>
+            <strong>Android (Chrome):</strong> the ⋮ menu, then <strong>Add to Home screen</strong>, then <strong>Install</strong>.
+          </li>
+        </ul>
+        <p>It opens full screen with its own icon. The bar at the bottom switches between Budget, Tasks, Routines and House, and each section has its own tabs across the top. Slide the tabs sideways if they fade out at the edge.</p>
+      </>
+    ),
+  },
+  {
+    id: 'undo',
+    title: 'Undo a mistake',
+    words: 'delete restore back ctrl z',
+    body: (
+      <p>
+        When you complete or delete something, a message with <strong>Undo</strong> shows at the bottom for a few seconds. On a computer, <kbd>Ctrl</kbd> + <kbd>Z</kbd> (or <kbd>⌘</kbd> + <kbd>Z</kbd>) presses it for you.
+      </p>
+    ),
+  },
+  {
+    id: 'offline',
+    title: 'What happens without internet?',
+    words: 'offline connection save failed error',
+    body: (
+      <>
+        <p>The app needs the internet to open. If the signal drops while you're using it, a bar at the top says it can't reach the server. Keep going: what you change stays on this device and is saved by itself once you're back online, even if you close the app in between. Try again checks right away.</p>
+        <p>On a computer, the sidebar says Saved, Saving… or Not saved yet. If the server refuses a change, a message says why and the page goes back to what was last saved.</p>
+      </>
+    ),
+  },
+]

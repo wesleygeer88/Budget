@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react'
 import { NavLink, Route, Routes } from 'react-router-dom'
 import type { LifeModule } from '../../core/module'
-import { Toast } from './components/ui'
+import { NotFound } from '../../core/NotFound'
+import { SectionTabs } from '../../core/SectionTabs'
+import { houseHelp } from './help'
 import { HouseProvider, useHouse } from './lib/store'
 import { AskPage } from './pages/AskPage'
 import { ContactsPage } from './pages/ContactsPage'
@@ -13,13 +14,13 @@ import { ThingsPage } from './pages/ThingsPage'
 import './house.css'
 
 const PAGES = [
-  { path: '', label: 'Ask' },
-  { path: 'things', label: 'Things' },
-  { path: 'info', label: 'House info' },
-  { path: 'maintenance', label: 'Maintenance' },
-  { path: 'jobs', label: 'Repairs and projects' },
-  { path: 'contractors', label: 'Contractors' },
-  { path: 'utilities', label: 'Utilities' },
+  { to: '/house', label: 'Ask', end: true },
+  { to: '/house/things', label: 'Things' },
+  { to: '/house/info', label: 'House info' },
+  { to: '/house/maintenance', label: 'Maintenance' },
+  { to: '/house/jobs', label: 'Repairs and projects' },
+  { to: '/house/contractors', label: 'Contractors' },
+  { to: '/house/utilities', label: 'Utilities' },
 ]
 
 function HouseRoot() {
@@ -34,13 +35,7 @@ function HouseRoot() {
     )
   return (
     <>
-      <nav className="tasks-mobile-nav hs-mobile-nav">
-        {PAGES.map((p) => (
-          <NavLink key={p.path} to={`/house/${p.path}`} end={!p.path}>
-            {p.label}
-          </NavLink>
-        ))}
-      </nav>
+      <SectionTabs tabs={PAGES} help="house" />
       <Routes>
         <Route index element={<AskPage />} />
         <Route path="things" element={<ThingsPage />} />
@@ -49,6 +44,7 @@ function HouseRoot() {
         <Route path="jobs" element={<JobsPage />} />
         <Route path="contractors" element={<ContactsPage />} />
         <Route path="utilities" element={<ProvidersPage />} />
+        <Route path="*" element={<NotFound to="/house" back="Go to Ask the house" />} />
       </Routes>
     </>
   )
@@ -58,20 +54,11 @@ function HouseSidebar() {
   return (
     <>
       {PAGES.map((p) => (
-        <NavLink key={p.path} to={`/house/${p.path}`} end={!p.path} className="nav-section">
+        <NavLink key={p.to} to={p.to} end={p.end} className="nav-section">
           {p.label}
         </NavLink>
       ))}
     </>
-  )
-}
-
-function Provider({ children }: { children: ReactNode }) {
-  return (
-    <HouseProvider>
-      {children}
-      <Toast />
-    </HouseProvider>
   )
 }
 
@@ -81,6 +68,7 @@ export const houseModule: LifeModule = {
   icon: '🏠',
   path: '/house',
   Root: HouseRoot,
-  Provider,
+  Provider: HouseProvider,
   Sidebar: HouseSidebar,
+  help: houseHelp,
 }

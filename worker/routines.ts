@@ -1,4 +1,5 @@
 /// <reference types="@cloudflare/workers-types" />
+import { commit as commitTo, insert, rememberPerson, update, versionOf } from './db'
 import { DATE, ID, bad, json, notFound, now, readJson, type Json, type ModuleApi } from './http'
 
 /**
@@ -79,31 +80,9 @@ export function clean(body: Json, spec: Spec, creating: boolean): Json | string 
   return out
 }
 
-const bump = (db: D1Database) => db.prepare('UPDATE routines_version SET v = v + 1 WHERE id = 1 RETURNING v')
-
-/** Run statements plus the version bump in one transaction and answer with the new version. */
-async function commit(db: D1Database, stmts: D1PreparedStatement[], extra: Json = {}): Promise<Response> {
-  const res = await db.batch([...stmts, bump(db)])
-  const v = (res[res.length - 1].results[0] as { v: number } | undefined)?.v ?? 0
-  return json({ ok: true, version: v, ...extra })
-}
-
-function insert(db: D1Database, table: string, fields: Json) {
-  const cols = Object.keys(fields)
-  return db.prepare(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map((_, i) => `?${i + 1}`).join(', ')})`).bind(...Object.values(fields))
-}
-
-function update(db: D1Database, table: string, id: string, fields: Json) {
-  const cols = Object.keys(fields)
-  return db.prepare(`UPDATE ${table} SET ${cols.map((c, i) => `${c} = ?${i + 2}`).join(', ')} WHERE id = ?1`).bind(id, ...Object.values(fields))
-}
+const commit = (db: D1Database, stmts: D1PreparedStatement[], extra: Json = {}) => commitTo(db, 'routines_version', stmts, extra)
 
 const bools = (r: Json) => ({ ...r, remind: !!r.remind, archived: !!r.archived })
-
-const nameFromEmail = (email: string) => {
-  const local = email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\d+/g, '').trim()
-  return local ? local[0].toUpperCase() + local.slice(1) : email
-}
 
 const secs = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(86400, Math.round(v))) : 0)
 
@@ -158,13 +137,10 @@ export function parseRun(body: Json): { run: Json; steps: Json[] } | string {
 export const routinesApi: ModuleApi = async (req, db, who, path) => {
   const method = req.method
 
-  if (path === '/version' && method === 'GET') {
-    const r = await db.prepare('SELECT v FROM routines_version WHERE id = 1').first<{ v: number }>()
-    return json({ version: r?.v ?? 0 })
-  }
+  if (path === '/version' && method === 'GET') return json({ version: await versionOf(db, 'routines_version') })
 
   if (path === '' && method === 'GET') {
-    if (who) await db.prepare('INSERT OR IGNORE INTO app_people (email, name) VALUES (?1, ?2)').bind(who, nameFromEmail(who)).run()
+    await rememberPerson(db, who)
     const d = new Date(Date.now() - 400 * 86400000).toISOString().slice(0, 10)
     const d90 = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10)
     const [ver, routines, steps, runs, stats, people] = await db.batch([

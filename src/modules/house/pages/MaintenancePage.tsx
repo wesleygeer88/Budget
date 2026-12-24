@@ -108,6 +108,7 @@ function MaintenanceSheet({ m, onClose }: { m: Partial<Maintenance> & { when?: s
       title={m.id ? 'Edit maintenance' : 'New maintenance'}
       onClose={onClose}
       onSubmit={save}
+      draft={d}
       footer={
         m.id &&
         (confirm ? (

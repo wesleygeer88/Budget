@@ -65,6 +65,7 @@ function ContactSheet({ c, onClose }: { c: Partial<Contact>; onClose(): void }) 
       title={c.id ? c.name! : 'New contractor'}
       onClose={onClose}
       onSubmit={save}
+      draft={d}
       footer={
         c.id &&
         (confirm ? (

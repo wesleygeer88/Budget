@@ -1,6 +1,9 @@
-import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import type { LifeModule } from '../../core/module'
-import { BudgetProvider, useBudget } from './lib/store'
+import { NotFound } from '../../core/NotFound'
+import { SectionTabs } from '../../core/SectionTabs'
+import { budgetHelp } from './help'
+import { BudgetProvider } from './lib/store'
 import { MonthPage } from './pages/MonthPage'
 import { BanksPage } from './pages/BanksPage'
 import { ClosePage } from './pages/ClosePage'
@@ -18,29 +21,10 @@ const TABS = [
   { to: 'setup', label: 'Setup' },
 ]
 
-const SYNC_LABEL = {
-  connecting: 'Connecting…',
-  synced: 'Saved',
-  saving: 'Saving…',
-  error: "Couldn't reach the server; showing the last saved data",
-} as const
-
-function SyncPill() {
-  const { sync } = useBudget()
-  return <span className={`sync sync-${sync}`}>{SYNC_LABEL[sync]}</span>
-}
-
 function BudgetRoot() {
   return (
     <BudgetProvider>
-      <nav className="subnav">
-        {TABS.map((t) => (
-          <NavLink key={t.to} to={t.to}>
-            {t.label}
-          </NavLink>
-        ))}
-        <SyncPill />
-      </nav>
+      <SectionTabs tabs={TABS.map((t) => ({ to: `/budget/${t.to}`, label: t.label }))} help="budget" />
       <Routes>
         <Route index element={<Navigate to="month" replace />} />
         <Route path="month" element={<MonthPage />} />
@@ -49,6 +33,7 @@ function BudgetRoot() {
         <Route path="close" element={<ClosePage />} />
         <Route path="history" element={<HistoryPage />} />
         <Route path="setup" element={<SetupPage />} />
+        <Route path="*" element={<NotFound to="/budget" back="Go to this month's budget" />} />
       </Routes>
     </BudgetProvider>
   )
@@ -61,4 +46,5 @@ export const budgetModule: LifeModule = {
   path: '/budget',
   Root: BudgetRoot,
   sections: TABS.map((t) => ({ path: t.to, label: t.label })),
+  help: budgetHelp,
 }

@@ -1,6 +1,8 @@
 # Life App
 
-A family Life App. The first module is **Budget**, rebuilt from our Google Sheets budget (2023–2026). More modules will follow.
+A family Life App with four sections: **Budget** (rebuilt from our Google Sheets budget, 2023–2026), **Tasks**, **Routines** and **House**.
+
+Working on it? Start with [CLAUDE.md](CLAUDE.md) (how we work, where things are, how to test) and [docs/STATUS.md](docs/STATUS.md) (where things stand). The app explains itself under **Help**.
 
 ## Budget: how it works
 - **Last month's income funds this month.** Income logged in December is what January gets to spend.
@@ -14,7 +16,7 @@ A family Life App. The first module is **Budget**, rebuilt from our Google Sheet
 
 ## Tasks: how it works
 A shared to-do list for both of us, separate from the budget.
-- **Inbox, Today, Upcoming**, projects with sections, sub-tasks, labels, priorities (P1–P4), assigning to a person, search, and a Completed log.
+- **Inbox, Today, Upcoming**, projects with sections, sub-tasks, labels, priorities (P1–P4), assigning to a person, search, and a Completed log. On phones, **Browse** has the projects, labels, search and the rest.
 - **Quick add** (press **Q** anywhere, or "Add task"): one line holds everything, e.g. `Pay water bill tomorrow 5pm #Home /Bills @errand p1 +Allie`.
 - **Dates in plain words**: `today`, `fri`, `next week`, `in 3 days`, `dec 25`, `5pm`; repeating: `every day`, `every mon, fri`, `every other week`, `every 15th`, `every last day`, `every! 3 days` (counts from when it's done). Repeating tasks move to their next date when completed.
 - Completing shows an **Undo**; drag tasks to reorder, between sections, or onto another day in Upcoming.
@@ -30,6 +32,19 @@ Guided routines for both of us: a routine is a short list of steps, each with it
 - **Templates**: morning, evening wind-down, focus session, workout, leaving the house, weekly reset, bedtime.
 - Reminders show as a toast and a browser notification at the start time while the app is open in a tab.
 - Data: `routines`, `routine_steps`, `routine_runs` (one row per play), `routine_run_steps` (one row per step played) in `migrations/0004_routines.sql`; the API is `worker/routines.ts`; player and time logic in `src/modules/routines/lib/` (unit tested).
+
+## House: how it works
+Where things are and what the house needs.
+- **Ask**: type a question ("Where is the drill?") or tell it something, or send a photo; it answers from what's saved and saves what you tell it. Needs `ANTHROPIC_API_KEY`.
+- **Things**: everything by room, spot and bin, with category, how many, notes, facts and the Budget purchase it came from.
+- **House info**: filters, shutoffs, sizes, paint. No door codes or passwords.
+- **Maintenance**: repeating upkeep. Each one is a repeating task in the Home project in Tasks.
+- **Repairs and projects**: what broke, who fixed it, warranties, planned cost, and what it really cost from linked Budget transactions.
+- **Contractors** and **Utilities**: who to call, and what each company costs per month (from its Budget category).
+- Data: the `house_*` tables in `migrations/0005_house.sql`; the API is `worker/house.ts`, the assistant `worker/houseAi.ts`.
+
+## With no signal
+Changes stay on the device and go out by themselves once the server can be reached (`src/core/useServerCopy.ts`). A bar at the top says when the server can't be reached or the sign-in has run out.
 
 ## On our phones
 The app installs like a normal app (no app store). Open the app's address and sign in, then:
@@ -51,20 +66,21 @@ It opens full screen with its own icon. On phones a bottom bar switches between 
 4. In Zero Trust, add an Access application for the app's address allowing the family's emails, then set `REQUIRE_ACCESS` to `"true"` in `wrangler.jsonc`.
 
 ## Structure
-- `src/core/`: the app shell (navigation, layout) and the `LifeModule` contract
+- `src/core/`: the app shell (navigation, layout), what the sections share (windows, messages, saving), Help, and the `LifeModule` contract
 - `src/modules/`: one folder per module; register new ones in `src/modules/registry.ts`
 - `src/modules/budget/lib/calc.ts`: all budget math, worked from monthly totals (unit tested in `calc.test.ts`)
-- `worker/`: one API file per module (`budget.ts`, `tasks.ts`) mounted under `/api/<module>/`, sharing helpers in `http.ts`
+- `worker/`: one API file per module (`budget.ts`, `tasks.ts`, `routines.ts`, `house.ts`) mounted under `/api/<module>/`, sharing helpers in `http.ts` and `db.ts`
 
 ## Develop
 ```bash
 npm install
 npm start      # full app + local database at http://localhost:8787
 npm run dev    # front end only (no data; use npm start for the full app)
-npm test
-npm run e2e    # browser checks (Playwright): builds the app, runs it on a throwaway local database, clicks through pages
+npm test       # unit tests and server tests
+npm run e2e    # browser checks (Playwright): builds the app, runs it on throwaway local databases, clicks through pages
 ```
 
 Every pull request runs the unit tests, the build and the browser checks on GitHub (`.github/workflows/ci.yml`).
 Any change to what you see on a page comes with a browser check in `e2e/` that the page loads and its main buttons work.
-Browser checks load made-up data from `e2e/fixtures/`, never real budget data.
+Any change to server code that saves or loads data comes with server tests (`worker/*.test.ts`), which run on a real, empty in-memory database.
+Checks use made-up data (`e2e/fixtures/`, `e2e/app.ts`), never real data. The real-life situations they cover are listed in [docs/situations.md](docs/situations.md).

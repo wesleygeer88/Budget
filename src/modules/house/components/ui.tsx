@@ -1,38 +1,46 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Dialog } from '../../../core/Dialog'
 import type { Txn } from '../lib/model'
 import { money, placeTree } from '../lib/places'
 import { useHouse } from '../lib/store'
 
-/** A centered dialog on desktop, a bottom sheet on phones. */
-export function Sheet({ title, onClose, onSubmit, children, footer }: { title: string; onClose(): void; onSubmit?(): void; children: ReactNode; footer?: ReactNode }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    document.addEventListener('keydown', k)
-    return () => document.removeEventListener('keydown', k)
-  }, [onClose])
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    onSubmit?.()
-  }
+/**
+ * A House window: a form with Cancel and Save, or something to pick from with Close. Pass what's being edited as
+ * `draft`, so closing it by accident asks before throwing away what was typed.
+ */
+export function Sheet({
+  title,
+  onClose,
+  onSubmit,
+  draft,
+  children,
+  footer,
+}: {
+  title: string
+  onClose(): void
+  onSubmit?(): void
+  draft?: unknown
+  children: ReactNode
+  footer?: ReactNode
+}) {
+  const now = JSON.stringify(draft)
+  const first = useRef(now)
   return (
-    <div className="sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className="sheet hs-sheet" onSubmit={submit} role="dialog" aria-label={title}>
-        <h2 className="hs-sheet-title">{title}</h2>
-        {children}
-        <div className="row-buttons hs-sheet-foot">
-          {footer}
-          <span className="hs-push" />
-          <button type="button" onClick={onClose}>
-            {onSubmit ? 'Cancel' : 'Close'}
+    <Dialog title={title} onClose={onClose} onSubmit={onSubmit} dirty={now !== first.current} className="hs-sheet">
+      {children}
+      <div className="row-buttons hs-sheet-foot">
+        {footer}
+        <span className="hs-push" />
+        <button type="button" onClick={onClose}>
+          {onSubmit ? 'Cancel' : 'Close'}
+        </button>
+        {onSubmit && (
+          <button type="submit" className="primary">
+            Save
           </button>
-          {onSubmit && (
-            <button type="submit" className="primary">
-              Save
-            </button>
-          )}
-        </div>
-      </form>
-    </div>
+        )}
+      </div>
+    </Dialog>
   )
 }
 
@@ -124,9 +132,4 @@ export function Empty({ icon, title, children }: { icon: string; title: string; 
       {children}
     </div>
   )
-}
-
-export function Toast() {
-  const { toast } = useHouse()
-  return toast ? <div className="hs-toast" role="status">{toast}</div> : null
 }
