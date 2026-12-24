@@ -106,6 +106,15 @@ export function matchByName<T extends { name: string }>(items: T[], typed: strin
   return items.find((x) => normalizeName(x.name) === n) ?? items.find((x) => normalizeName(x.name).startsWith(n))
 }
 
+/** How long a name can be; the server keeps no more. */
+const NAME_MAX = 500
+
+/** A whole email pasted as a name: its beginning becomes the name, and all of it goes in the description. */
+export function shortName(text: string): { content: string; rest: string } {
+  if (text.length <= NAME_MAX) return { content: text, rest: '' }
+  return { content: `${text.slice(0, 120).replace(/\s+\S*$/, '')}…`, rest: text }
+}
+
 /** The lines of a pasted list, without blank lines and the bullets, numbers or check boxes in front. */
 export function listLines(text: string): string[] {
   return text

@@ -6,6 +6,8 @@ export interface Page {
   label: string
   /** Only highlight on this exact address (for a section's first page). */
   end?: boolean
+  /** Tabs on phones: pages opened from this one, which keep it highlighted. */
+  holds?: string[]
 }
 
 /** One question answered on the Help page. */

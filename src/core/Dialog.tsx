@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type FormEvent, type ReactNode } from 'react'
 import { trapTab, useDialogKeys } from './dialogKeys'
-import { useConfirm } from './feedback'
+import { useAskToClose } from './feedback'
 
 /**
  * A box in the middle of the screen on computers, a sheet from the bottom on phones. Escape or clicking outside
@@ -25,13 +25,9 @@ export function Dialog({
   className?: string
   children: ReactNode
 }) {
-  const confirm = useConfirm()
   const box = useRef<HTMLFormElement>(null)
   const titleId = useId()
-  const close = async () => {
-    if (dirty && !(await confirm({ title: 'Close without saving?', text: "What you typed hasn't been saved.", confirm: 'Close', cancel: 'Keep editing', danger: true }))) return
-    onClose()
-  }
+  const close = useAskToClose(dirty, onClose)
   useDialogKeys(() => void close())
   useEffect(() => {
     if (!box.current?.contains(document.activeElement)) box.current?.focus({ preventScroll: true })

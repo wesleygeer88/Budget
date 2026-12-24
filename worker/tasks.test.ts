@@ -73,6 +73,41 @@ describe('tasks api', () => {
     expect((await task('trip-1'))?.completed_at).toBeNull()
   })
 
+  it('a sub-task that opens again opens the finished tasks it is in, and nothing else', async () => {
+    const done = async (...ids: string[]) => {
+      const { tasks } = await load()
+      return ids.filter((id) => tasks.find((t) => t.id === id)!.completed_at)
+    }
+    const rows = async () => (await load()).completions.filter((c) => c.task_id.startsWith('feast')).map((c) => c.id)
+    await call('POST', '/items', { id: 'feast', content: 'Family dinner' })
+    await call('POST', '/items', { id: 'feast-food', content: 'Food', parent_id: 'feast' })
+    await call('POST', '/items', { id: 'feast-cake', content: 'Order the cake', parent_id: 'feast-food' })
+    await call('POST', '/items', { id: 'feast-cards', content: 'Send the cards', parent_id: 'feast' })
+    await call('POST', '/items/feast-cake/complete', { completion_id: 'c-cake' })
+    await call('POST', '/items/feast/complete', { completion_id: 'c-feast' })
+    expect(await done('feast', 'feast-food', 'feast-cake', 'feast-cards')).toHaveLength(4)
+    // Checked off by itself: undoing that opens what it's in as well.
+    for (let i = 0; i < 2; i++) expect((await call('POST', '/completions/c-cake/undo')).status).toBe(200)
+    expect(await done('feast', 'feast-food', 'feast-cake', 'feast-cards')).toEqual(['feast-cards'])
+    expect(await rows()).toEqual([])
+    // Finished along with the dinner, so without a completion of its own.
+    await call('POST', '/items/feast/complete', { completion_id: 'c-feast-2' })
+    for (let i = 0; i < 2; i++) expect((await call('POST', '/items/feast-food/reopen')).status).toBe(200)
+    expect(await done('feast', 'feast-food', 'feast-cake', 'feast-cards')).toEqual(['feast-cake', 'feast-cards'])
+    expect(await rows()).toEqual([])
+  })
+
+  it('opening a repeating task again keeps the earlier times it was done', async () => {
+    await call('POST', '/items', { id: 'car', content: 'Car' })
+    await call('POST', '/items', { id: 'wash', content: 'Wash it', parent_id: 'car', due_date: '2027-01-02', recurrence: { freq: 'week', interval: 1 } })
+    await call('POST', '/items/wash/complete', { completion_id: 'c-wash', next_due: { date: '2027-01-09' } })
+    await call('POST', '/items/car/complete', { completion_id: 'c-car' })
+    expect((await task('wash'))?.completed_at).toBeTruthy()
+    await call('POST', '/items/wash/reopen')
+    expect(await task('wash')).toMatchObject({ completed_at: null, due_date: '2027-01-09' })
+    expect((await load()).completions.filter((c) => ['wash', 'car'].includes(c.task_id)).map((c) => c.id)).toEqual(['c-wash'])
+  })
+
   it('a completion or an undo sent twice counts once', async () => {
     await call('POST', '/items', { id: 'trash', content: 'Trash out', due_date: '2027-01-05', recurrence: { freq: 'week', interval: 1 } })
     for (let i = 0; i < 2; i++) expect((await call('POST', '/items/trash/complete', { completion_id: 'c2', next_due: { date: '2027-01-12' } })).status).toBe(200)
@@ -156,7 +191,7 @@ describe('deleting in tasks can be undone', () => {
     expect(await task('w2')).toMatchObject({ project_id: null, section_id: null })
   })
 
-  it('a task put somewhere the other person just deleted goes where there still is a place', async () => {
+  it('a task put somewhere the other person just deleted or finished goes where there still is a place', async () => {
     await call('POST', '/projects', { id: 'camp', name: 'Camping' })
     await call('POST', '/sections', { id: 'food', project_id: 'camp', name: 'Food' })
     await call('POST', '/items', { id: 'cook', content: 'Cook', project_id: 'camp', section_id: 'food' })
@@ -166,6 +201,10 @@ describe('deleting in tasks can be undone', () => {
     expect(await task('eggs')).toMatchObject({ project_id: 'camp', section_id: null })
     await call('POST', '/items', { id: 'pan', content: 'Pan', project_id: 'camp', parent_id: 'cook' })
     expect(await task('pan')).toMatchObject({ project_id: 'camp', parent_id: null })
+    await call('POST', '/items', { id: 'fire', content: 'Fire', project_id: 'camp' })
+    await ann('POST', '/items/fire/complete', { completion_id: 'c-fire' })
+    await call('POST', '/items', { id: 'matches', content: 'Matches', project_id: 'camp', parent_id: 'fire' })
+    expect(await task('matches')).toMatchObject({ project_id: 'camp', parent_id: null, completed_at: null })
     await ann('DELETE', '/projects/camp')
     await call('POST', '/items', { id: 'tent', content: 'Tent', project_id: 'camp', parent_id: 'cook' })
     expect(await task('tent')).toMatchObject({ project_id: null, section_id: null, parent_id: null })

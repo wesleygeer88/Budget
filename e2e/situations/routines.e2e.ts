@@ -651,3 +651,106 @@ situation('R44', 'Only the stretching today: that is not the whole morning done'
   await expect(routineRow(page, 'Morning')).toContainText('Started')
   await expect.poll(async () => (await saved(app)).runs[0]).toMatchObject({ status: 'partial', steps_done: 1 })
 })
+
+// ---------- third round ----------
+
+situation('R45', 'Fed the baby twice today: the streak counts the day once, Stats shows both', 'both', async ({ page, app }) => {
+  const r = await routine(app, 'Feed the baby', [['Bottle', 60]])
+  await ran(app, r, day(-1))
+  await ran(app, r, day())
+  await page.goto('/routines')
+  await page.getByRole('button', { name: 'Start Feed the baby' }).click()
+  await done(page)
+  await finished(page).getByRole('button', { name: 'Close' }).click()
+  await page.goto(`/routines/r/${r.id}`)
+  await expect(page.locator('.rt-routine-stats .card').first()).toContainText('🔥 2')
+  await expect(page.locator('.rt-run')).toHaveCount(3)
+})
+
+situation('R46', 'The signal drops in the middle of a routine: it goes on, and the run is saved afterwards', 'both', async ({ page, app }) => {
+  await routine(app, 'Morning', [['Make bed', 60], ['Coffee', 60]])
+  await page.goto('/routines')
+  await start(page)
+  await page.route('**/api/**', (r) => r.abort())
+  await done(page)
+  await done(page)
+  await expect(finished(page)).toContainText('2/2')
+  await finished(page).getByRole('button', { name: 'Close' }).click()
+  await expect(page.locator('.rt-row')).toContainText('✓ Done')
+  await page.unroute('**/api/**')
+  await expect.poll(async () => (await saved(app)).runs.length, { timeout: 15_000 }).toBe(1)
+})
+
+situation('R47', 'How long a step takes, the way people write it: 1h 30m, 90s, 2:15, and nonsense', 'both', async ({ page, app }) => {
+  const r = await routine(app, 'Baking', [])
+  await page.goto(`/routines/r/${r.id}`)
+  const add = page.locator('.rt-add')
+  for (const [text, sec] of [['1h 30m', 5400], ['90s', 90], ['2:15', 135], ['1.5', 90], ['20 minutes', 1200]] as const) {
+    await page.getByLabel('New step name').fill(`Step ${text}`)
+    await add.getByLabel('Length').fill(text)
+    await add.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect.poll(async () => (await saved(app)).steps.find((s) => s.name === `Step ${text}`)?.duration_sec, text).toBe(sec)
+  }
+  await page.getByLabel('New step name').fill('Step nonsense')
+  await add.getByLabel('Length').fill('a while')
+  await expect(add.getByRole('button', { name: 'Add', exact: true })).toBeDisabled()
+})
+
+situation('R48', 'Ann deletes the routine Will is in the middle of', 'both', async ({ page, app }) => {
+  const r = await routine(app, 'Morning', [['Make bed', 60], ['Coffee', 60]])
+  await page.goto('/routines')
+  await start(page)
+  await app.send('delete', `/routines/routines/${r.id}`, undefined, ANN)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')))
+  await page.waitForTimeout(500)
+  // He can finish what he was doing.
+  await done(page)
+  await expect(stepName(page)).toContainText('Coffee')
+  await done(page)
+  await expect(finished(page)).toContainText('2/2')
+})
+
+situation('R49', 'Both of us change the same routine at once: her new step and his new name are both kept', 'both', async ({ page, ann, app }) => {
+  const r = await routine(app, 'Evening', [['Dishes', 600]])
+  await Promise.all([page.goto(`/routines/r/${r.id}`), ann.goto(`/routines/r/${r.id}`)])
+  await ann.getByLabel('New step name').fill('Trash')
+  await page.getByRole('main').getByRole('button', { name: 'Evening', exact: true }).click()
+  await page.getByLabel('Routine name').fill('Evening reset')
+  await Promise.all([ann.getByRole('button', { name: 'Add', exact: true }).click(), page.keyboard.press('Enter')])
+  await expect.poll(async () => { const s = await saved(app); return [s.routines[0].name, s.steps.map((x) => x.name)] }).toEqual(['Evening reset', ['Dishes', 'Trash']])
+})
+
+situation('R50', 'From now on only on weekdays: the days done before still count', 'computer', async ({ page, app }) => {
+  const r = await routine(app, 'Workout', [['Weights', 60]])
+  for (let i = 0; i < 9; i++) await ran(app, r, day(-i))
+  await page.goto(`/routines/r/${r.id}`)
+  const streak = page.locator('.rt-routine-stats .card').first()
+  await expect(streak).toContainText('🔥 9')
+  await page.getByRole('button', { name: /Schedule and settings/ }).click()
+  await page.getByRole('button', { name: 'Weekdays' }).click()
+  await expect.poll(async () => (await saved(app)).routines[0]).toMatchObject({ days_mask: 62 })
+  await expect(streak).toContainText('🔥 9')
+})
+
+situation('R51', 'A step got a better name: how long it takes on average is still known', 'both', async ({ page, app }) => {
+  const r = await routine(app, 'Morning', [['Shower', 300]])
+  for (let i = 1; i <= 3; i++) await ran(app, r, day(-i), 540)
+  await page.goto(`/routines/r/${r.id}`)
+  await page.locator('.rt-step').getByRole('button', { name: 'Shower', exact: true }).click()
+  await page.getByLabel('Step name', { exact: true }).fill('Shower and shave')
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await saved(app)).steps[0].name).toBe('Shower and shave')
+  await expect(page.locator('.rt-avg')).toHaveText('avg 9m')
+})
+
+situation('R52', 'On the phone, Back while a routine plays goes back, and the routine keeps running', 'phone', async ({ page, app }) => {
+  await routine(app, 'Morning', [['Make bed', 600]])
+  await page.goto('/tasks/today')
+  await page.getByRole('link', { name: 'Routines' }).last().click()
+  await start(page)
+  await expect(stepName(page)).toContainText('Make bed')
+  await page.goBack()
+  await expect(page.locator('.rt-mini').or(player(page))).toBeVisible()
+  expect((await saved(app)).runs.length).toBe(0)
+})

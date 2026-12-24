@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useToast } from '../../../core/feedback'
+import { mentions, plain } from '../../../core/find'
 import { useAsked } from '../../../core/useAsked'
 import { Empty, Field, ItemSelect, PlaceSelect, Sheet, TxnPicker } from '../components/ui'
-import type { Category, Fact, Item, Place, PlaceKind, Txn } from '../lib/model'
-import { itemAndInside, itemsIn, matches, money, placeAndInside, placePath, placeTree, whereIs } from '../lib/places'
+import { STATUSES, type Category, type Fact, type Item, type Place, type PlaceKind, type Txn } from '../lib/model'
+import { itemAndInside, itemsIn, money, placeAndInside, placePath, placeTree, whereIs } from '../lib/places'
 import { changes, newId, useHouse } from '../lib/store'
 import { onDate, onDay } from '../lib/words'
 
@@ -39,10 +40,11 @@ export function ThingsPage() {
 
   const found = useMemo(() => {
     if (!q.trim()) return data.items
+    const fits = mentions(q)
     return data.items.filter((i) => {
       const facts = data.facts.filter((f) => f.item_id === i.id)
       const cat = data.categories.find((c) => c.id === i.category_id)?.name ?? ''
-      return matches(`${i.name} ${i.notes} ${cat} ${whereIs(data.places, data.items, i)} ${facts.map((f) => `${f.label} ${f.value}`).join(' ')}`, q)
+      return fits(`${i.name} ${i.notes} ${cat} ${whereIs(data.places, data.items, i)} ${facts.map((f) => `${f.label} ${f.value}`).join(' ')}`)
     })
   }, [data, q])
   const list = useMemo(() => {
@@ -193,6 +195,8 @@ function ItemSheet({ item, onOpen, onClose }: { item: Item; onOpen(id: string): 
   const facts = data.facts.filter((f) => f.item_id === item.id)
   const txn = [bought, ...data.itemTxns].find((t) => t && t.id === draft.budget_txn_id)
   const inside = data.items.filter((i) => i.in_item_id === item.id)
+  const jobs = data.jobs.filter((j) => j.item_id === item.id)
+  const upkeep = data.maintenance.filter((m) => m.item_id === item.id)
   const notInto = useMemo(() => itemAndInside(data.items, item.id), [data.items, item.id])
   /** Something in a bin is wherever the bin is. */
   const bin = data.items.find((i) => i.id === draft.in_item_id)
@@ -202,18 +206,20 @@ function ItemSheet({ item, onOpen, onClose }: { item: Item; onOpen(id: string): 
     return at
   }, [bin, data.items])
 
-  const save = () => {
+  /** Save what was changed; false when it has no name. */
+  const keep = () => {
     let category_id = draft.category_id
     if (category_id === '__new' && newCat.trim()) {
       const existing = data.categories.find((c) => c.name.toLowerCase() === newCat.trim().toLowerCase())
       category_id = existing?.id ?? create<Category>('categories', { name: newCat.trim(), position: data.categories.length + 1 })
     } else if (category_id === '__new') category_id = null
     const { name, in_item_id, place_id, quantity, notes, budget_txn_id } = draft
-    if (!name.trim()) return
+    if (!name.trim()) return false
     patch('items', item.id, changes<Item>(was, { name: name.trim(), in_item_id, place_id: bin ? null : place_id, quantity, notes, budget_txn_id, category_id }))
     addInside()
-    onClose()
+    return true
   }
+  const save = () => void (keep() && onClose())
   const addInside = () => {
     if (!newInside.trim()) return
     create<Item>('items', { ...NEW_THING, name: newInside.trim(), in_item_id: item.id })
@@ -262,7 +268,7 @@ function ItemSheet({ item, onOpen, onClose }: { item: Item; onOpen(id: string): 
         {inside.length > 0 && (
           <div className="hs-inline">
             {inside.map((i) => (
-              <button key={i.id} type="button" className="small" onClick={() => onOpen(i.id)}>
+              <button key={i.id} type="button" className="small" onClick={() => keep() && onOpen(i.id)}>
                 {i.name}
               </button>
             ))}
@@ -280,6 +286,28 @@ function ItemSheet({ item, onOpen, onClose }: { item: Item; onOpen(id: string): 
           </button>
         </div>
       </div>
+
+      {jobs.length + upkeep.length > 0 && (
+        <div className="hs-facts small">
+          <strong>Repairs and maintenance</strong>
+          {jobs.map((j) => (
+            <span key={j.id}>
+              <Link to={`/house/jobs?open=${j.id}`} onClick={keep}>
+                {j.title}
+              </Link>{' '}
+              <span className="muted">· {j.done_on ? onDate(j.done_on) : STATUSES.find((s) => s.id === j.status)?.label}</span>
+            </span>
+          ))}
+          {upkeep.map((m) => (
+            <span key={m.id}>
+              <Link to={`/house/maintenance?open=${m.id}`} onClick={keep}>
+                {m.name}
+              </Link>{' '}
+              <span className="muted">· {[m.due_string ?? 'No schedule', m.last_done_at && `last done ${onDay(m.last_done_at)}`].filter(Boolean).join(' · ')}</span>
+            </span>
+          ))}
+        </div>
+      )}
 
       <div className="hs-inline small">
         <strong>Purchase:</strong>
@@ -357,6 +385,7 @@ function PlaceSheet({ place, onClose, onDeleted }: { place: Partial<Place>; onCl
   const [draft, setDraft] = useState<Partial<Place>>({ name: '', notes: '', ...place })
   const exclude = place.id ? placeAndInside(data.places, place.id) : undefined
   const facts = place.id ? data.facts.filter((f) => f.place_id === place.id && !f.item_id) : []
+  const already = data.places.find((p) => p.id !== place.id && (p.parent_id ?? null) === (draft.parent_id ?? null) && plain(p.name) === plain(draft.name ?? '').trim())
 
   const save = () => {
     const name = draft.name?.trim()
@@ -378,6 +407,7 @@ function PlaceSheet({ place, onClose, onDeleted }: { place: Partial<Place>; onCl
       <div className="hs-form">
         <Field label="Name" wide>
           <input autoFocus={!place.id} value={draft.name ?? ''} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder={draft.parent_id ? 'e.g. Top shelf' : 'e.g. Garage'} required />
+          {already && <span className="small neg">There's already a place called {placePath(data.places, already.id)}.</span>}
         </Field>
         <Field label="Inside">
           <PlaceSelect value={draft.parent_id ?? null} onChange={(v) => setDraft({ ...draft, parent_id: v })} exclude={exclude} empty="Nothing (top level)" />

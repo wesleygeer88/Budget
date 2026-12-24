@@ -24,6 +24,9 @@ tests, Help, What's new and notes; merge when both checks are green.
 - [x] Budget: suggestions, already added, what's left, taking back an import, one category for a whole store
 - [x] Tasks: suggestions for # / @ +, dates typed in an open task's name, sub-tasks from the menu, who did what
 - [x] Routines: Mark as done, who already did it, one of us is enough, links in notes
+- [x] Third round of situations: 54 more about mistakes, odd input and both at once, and the bugs they found
+- [x] Tasks: swiping on phones, reading finished tasks
+- [ ] Budget: change a split purchase as a whole (B69, B70)
 - [ ] Morning summary for W: what's new, what was fixed, how the situations went, what needs W
 
 ## Choices made (nobody to ask at night)
@@ -35,6 +38,8 @@ tests, Help, What's new and notes; merge when both checks are green.
 - Ctrl+K with a window open closes that window first, and asks when something was typed in it.
 - After an update, the open app says so and waits for you to press Reload, instead of reloading by itself while you type.
 - Dates can be from 1950 to 2099.
+- A second tap on the same spot, within a third of a second of something opening, closing or going away, does nothing.
+- Search ignores accents and one or more ("batteries"), but doesn't guess at typing mistakes.
 
 **Budget**
 - Month opens on the current month when it or the month before has anything in it; otherwise on the latest month that does.
@@ -67,6 +72,13 @@ tests, Help, What's new and notes; merge when both checks are green.
 - Goals start like Todoist's: 5 a day, 25 a week, Saturday and Sunday don't break a streak. A changed goal also counts for
   the days before it. Only your own completed tasks count for you.
 - Every task with a time reminds at that time, unless you turn that off. Unassigned tasks remind both of you.
+- A step added to a task the other one just finished becomes a task of its own; the finished one stays finished.
+- When a sub-task opens again, the finished tasks it's in open too (Todoist does the same). What was finished along with
+  them stays done.
+- A name of more than 500 letters goes in the description, and its beginning becomes the name.
+- Swiping a task on a phone does what Todoist does by default: right checks it off, left picks its date. Not on a board,
+  where swiping goes to the next column.
+- "Added to Inbox" only shows when the new task isn't on the page you're looking at.
 - A reminder you missed because the app was closed still comes up: until half an hour after the task's time, or for the rest
   of the day when it has a time of its own. More than three at once come as one message.
 

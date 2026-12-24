@@ -39,6 +39,8 @@ interface Store {
   completeForever(id: string): void
   completeTasks(ids: string[]): void
   uncompleteTask(id: string): void
+  /** Say that these were just added, with Undo. */
+  sayAdded(ids: string[]): void
   addComment(taskId: string, text: string): void
   updateComment(id: string, text: string): void
   deleteComment(id: string): void
@@ -128,6 +130,24 @@ export function descendants(tasks: Task[], id: string): Task[] {
   }
   walk(id)
   return out
+}
+
+/** The finished tasks this one is in. When it opens again they do too, or it wouldn't be anywhere. */
+function finishedAround(tasks: Task[], id: string): Task[] {
+  const inside = tasks.find((t) => t.id === id)?.parent_id
+  const parent = inside && tasks.find((t) => t.id === inside)
+  return parent ? [...(parent.completed_at ? [parent] : []), ...finishedAround(tasks, parent.id)] : []
+}
+
+/** Opens finished tasks again. What was finished along with them stays done. */
+function reopened(d: TasksData, ids: string[]): TasksData {
+  const at = new Map(d.tasks.filter((t) => ids.includes(t.id)).map((t) => [t.id, t.completed_at]))
+  return {
+    ...d,
+    // A repeating task also has the earlier times it was done; those stay.
+    completions: d.completions.filter((c) => at.get(c.task_id) !== c.completed_at),
+    tasks: d.tasks.map((t) => (at.has(t.id) ? { ...t, completed_at: null } : t)),
+  }
 }
 
 /** A repeating task on another date: its deadline keeps its distance. */
@@ -315,6 +335,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     },
     [copyTask, dataRef, remove, undoable],
   )
+  const sayAdded = useCallback((ids: string[]) => undoable(ids.length === 1 ? '1 task added' : `${ids.length} tasks added`, () => remove('task', ...ids)), [remove, undoable])
   const restore = useCallback(
     (d: Deletion) => {
       setData((x) => ({ ...x, deletions: x.deletions.filter((y) => y.id !== d.id) }))
@@ -326,16 +347,16 @@ export function TasksProvider({ children }: { children: ReactNode }) {
 
   const undoCompletion = useCallback(
     (c: Completion) => {
-      setData((d) => ({
-        ...d,
-        completions: d.completions.filter((x) => x.id !== c.id),
-        tasks: d.tasks.map((t) => {
+      setData((d) => {
+        const tasks = d.tasks.map((t) => {
           if (t.id === c.task_id) return { ...t, completed_at: null, ...(c.prev_due_date ? { ...moved(t, c.prev_due_date), due_time: c.prev_due_time } : {}) }
           if (c.closed_ids.includes(t.id)) return { ...t, completed_at: null }
           const was = c.reopened.find(([id]) => id === t.id)
           return was ? { ...t, completed_at: was[1] } : t
-        }),
-      }))
+        })
+        const around = finishedAround(tasks, c.task_id).map((t) => t.id)
+        return reopened({ ...d, tasks, completions: d.completions.filter((x) => x.id !== c.id) }, around)
+      })
       send('POST', `/completions/${c.id}/undo`)
     },
     [send],
@@ -398,10 +419,15 @@ export function TasksProvider({ children }: { children: ReactNode }) {
 
   const uncompleteTask = useCallback(
     (id: string) => {
-      const c = dataRef.current.completions.find((x) => x.task_id === id)
-      if (c) undoCompletion(c)
+      const { tasks, completions } = dataRef.current
+      const at = tasks.find((t) => t.id === id)?.completed_at
+      const c = completions.find((x) => x.task_id === id && x.completed_at === at)
+      if (c) return undoCompletion(c)
+      // It was finished along with the task it's in.
+      setData((d) => reopened(d, [id, ...finishedAround(d.tasks, id).map((t) => t.id)]))
+      send('POST', `/items/${id}/reopen`)
     },
-    [undoCompletion],
+    [dataRef, send, setData, undoCompletion],
   )
 
   // ---- comments ----
@@ -673,6 +699,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       completeForever,
       completeTasks,
       uncompleteTask,
+      sayAdded,
       addComment,
       updateComment,
       deleteComment,

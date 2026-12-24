@@ -1,6 +1,8 @@
+import { plain } from '../../../core/find'
 import { addDays, parseDue, todayLocal } from './dates'
 import type { Priority, Task, TasksData } from './model'
 import { withInner } from './projects'
+import { normalizeName } from './quickAdd'
 
 /**
  * Saved filters: one line that says which tasks to show.
@@ -22,14 +24,13 @@ interface Node {
 }
 
 const SIGNS = '&|!(),'
-const plain = (s: string) => s.toLowerCase().replace(/[\s_-]+/g, '')
 export const escapeName = (name: string) => name.replace(/[&|!(),\\*]/g, '\\$&')
 
 /** Compares a name with what was typed; * stands for any letters. */
 function named(typed: string): (name: string) => boolean {
-  const parts = typed.split(/(\\.|\*)/).map((p) => (p === '*' ? '.*' : plain(p.replace(/^\\/, '')).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+  const parts = typed.split(/(\\.|\*)/).map((p) => (p === '*' ? '.*' : normalizeName(p.replace(/^\\/, '')).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
   const re = new RegExp(`^${parts.join('')}$`)
-  return (name) => re.test(plain(name))
+  return (name) => re.test(normalizeName(name))
 }
 
 /** The lists a filter shows, or what's wrong with it. */
@@ -229,13 +230,10 @@ function dayOf(text: string, today: string): string | null {
   return due && !due.recurrence && !due.time ? due.date : null
 }
 
-/** The task's name, description or a comment has these words (all lower case). */
-export function holds(t: Task, words: string, data: TasksData): boolean {
-  return (
-    t.content.toLowerCase().includes(words) ||
-    t.description.toLowerCase().includes(words) ||
-    data.comments.some((c) => c.task_id === t.id && c.text.toLowerCase().includes(words))
-  )
+/** The task's name, description or a comment has these words. */
+function holds(t: Task, words: string, data: TasksData): boolean {
+  const comments = data.comments.filter((c) => c.task_id === t.id).map((c) => c.text)
+  return [t.content, t.description, ...comments].some((text) => plain(text).includes(plain(words)))
 }
 
 /** The same filter after a project (#), section (/) or label (@) got another name. */
@@ -244,7 +242,7 @@ export function renameInFilter(query: string, sign: '#' | '/' | '@', from: strin
     .split(/((?<!\\)[&|!(),])/)
     .map((part) => {
       const m = part.match(/^(\s*)(##?|\/|@)(.*?)(\s*)$/s)
-      if (!m || m[2][0] !== sign || plain(m[3].replace(/\\(.)/g, '$1')) !== plain(from)) return part
+      if (!m || m[2][0] !== sign || normalizeName(m[3].replace(/\\(.)/g, '$1')) !== normalizeName(from)) return part
       return `${m[1]}${m[2]}${escapeName(to)}${m[4]}`
     })
     .join('')

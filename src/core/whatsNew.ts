@@ -15,6 +15,34 @@ export interface Change {
 export const whatsNew: Change[] = [
   {
     date: '2026-12-24',
+    section: 'Tasks',
+    title: 'Swipe a task on your phone',
+    text: 'Swipe a task to the right to check it off, or to the left to pick its date.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Tasks',
+    title: 'Read finished tasks, and nothing typed gets lost',
+    text: 'On Completed, press a task from the last 30 days to read its notes and comments. When a new task lands on another page, a message says where. A sub-task in Today says what it’s a part of. Undo takes back a whole pasted list. Fixed: a step added to a task the other one just finished disappeared, very long names were cut off, and closing Quick add by accident lost what you typed.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'The whole app',
+    title: 'Search finds more, and double taps do no harm',
+    text: 'Searching doesn’t mind accents or one and more: “cafe” finds Café, “battery” finds batteries. Fixed: a double tap on Save also pressed what was behind the window. The tab at the top of the phone stays marked on the pages you open from it.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'House',
+    title: 'A thing shows its repairs',
+    text: 'Open a thing to see its repairs and maintenance in the same window. Adding a place that already exists says so.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
     section: 'Routines',
     title: 'Did it without the app, or the other one did',
     text: 'Mark as done counts a routine you did without playing it, also for yesterday, and your streak goes on. Today says when the other person already did a routine you share, and a routine can be set to “one of us is enough”, like locking up at night. Links in a step’s notes can be pressed. Fixed: playing just one step no longer counts as the whole routine.',

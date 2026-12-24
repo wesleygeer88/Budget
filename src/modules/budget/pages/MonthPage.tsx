@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { addDays } from '../../../core/days'
+import { mentions } from '../../../core/find'
 import { useToast } from '../../../core/feedback'
 import { useAsked } from '../../../core/useAsked'
 import { useBudget, useMonthTxns } from '../lib/store'
@@ -95,11 +96,12 @@ export function MonthPage() {
 
   const uncategorized = (monthTxns ?? []).filter((t) => needsCategory(t, data.categories))
   const categorize = useCategorize(uncategorized)
-  const has = (...words: (string | undefined)[]) => words.some((w) => w?.toLowerCase().includes(filter.toLowerCase()))
-  const txns = (monthTxns ?? []).filter((t) => !pickedCat || t.categoryId === pickedCat.id).filter((t) => !filter || has(t.description))
+  const found = mentions(filter)
+  const has = (...words: (string | undefined)[]) => found(words.join(' '))
+  const txns = (monthTxns ?? []).filter((t) => !pickedCat || t.categoryId === pickedCat.id).filter((t) => has(t.description))
   const moves = data.moves
     .filter((m) => monthOf(m.date) === month && (!pickedCat || m.from === pickedCat.id || m.to === pickedCat.id))
-    .filter((m) => !filter || has(m.note, catName(data.categories, m.from), catName(data.categories, m.to)))
+    .filter((m) => has(m.note, catName(data.categories, m.from), catName(data.categories, m.to)))
   const listed = [...txns.map((txn) => ({ date: txn.date, txn })), ...moves.map((move) => ({ date: move.date, move }))].sort((a, b) => b.date.localeCompare(a.date))
   const emptyText = filter
     ? 'Nothing matches.'

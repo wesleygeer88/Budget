@@ -120,7 +120,7 @@ export function ArchivedPage() {
 
 /** Your goals, and everything either of you finished, newest first. */
 export function CompletedView() {
-  const { data, today, undoCompletion } = useTasks()
+  const { data, today, undoCompletion, openTask } = useTasks()
   const toast = useToast()
   /** Fetched with Show older. */
   const [older, setOlder] = useState<Completion[]>([])
@@ -152,7 +152,7 @@ export function CompletedView() {
   const person = (email: string | null) => (email ? (data.people.find((p) => p.email === email)?.name ?? email) : '')
   return (
     <div className="tasks-page">
-      <header className="tasks-head">
+      <header className="tasks-head wraps">
         <h1>Completed</h1>
         {data.people.length > 1 && (
           <select className="push" aria-label="Who" value={who} onChange={(e) => setWho(e.target.value)}>
@@ -178,7 +178,8 @@ export function CompletedView() {
           {list.map((c) => {
             const project = data.projects.find((p) => p.id === c.project_id)
             // Only the latest completion of a task can be undone (repeating tasks complete many times).
-            const stillThere = data.tasks.some((t) => t.id === c.task_id) && data.completions.find((x) => x.task_id === c.task_id) === c
+            const task = data.tasks.find((t) => t.id === c.task_id)
+            const latest = task && data.completions.find((x) => x.task_id === c.task_id) === c
             return (
               <div key={c.id} className="done-row">
                 <span className="check done static" aria-hidden>
@@ -187,14 +188,20 @@ export function CompletedView() {
                   </svg>
                 </span>
                 <span className="done-text">
-                  {c.content}
+                  {task ? (
+                    <button type="button" className="done-name" onClick={() => openTask(task.id)}>
+                      {c.content}
+                    </button>
+                  ) : (
+                    c.content
+                  )}
                   <span className="muted small">
                     {' '}
                     · {person(c.completed_by)} · {new Date(c.completed_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} ·{' '}
                     {project?.name ?? 'Inbox'}
                   </span>
                 </span>
-                {stillThere && (
+                {latest && (
                   <button type="button" className="link small" onClick={() => undoCompletion(c)}>
                     Undo
                   </button>

@@ -138,16 +138,40 @@ async function withDescendants(db: D1Database, id: string, openOnly: boolean): P
 }
 
 /**
- * The other person can have deleted the project, section or task this one is going into. Then it goes where there still
- * is a place, in the end Inbox, instead of disappearing along with it.
+ * The other person can have deleted the project, section or task this one is going into, or finished that task. Then it
+ * goes where there still is a place, in the end Inbox, instead of disappearing along with it.
  */
 async function whereThereIsRoom(db: D1Database, fields: Json): Promise<Json> {
-  const gone = async (table: string, id: unknown) => typeof id === 'string' && !!(await db.prepare(`SELECT 1 FROM ${table} WHERE id = ?1 AND deletion_id IS NOT NULL`).bind(id).first())
+  const gone = async (table: string, id: unknown, how = 'deletion_id IS NOT NULL') =>
+    typeof id === 'string' && !!(await db.prepare(`SELECT 1 FROM ${table} WHERE id = ?1 AND (${how})`).bind(id).first())
   const out = { ...fields }
   if (await gone('task_projects', out.project_id)) Object.assign(out, { project_id: null, section_id: null, parent_id: null })
   if (await gone('task_sections', out.section_id)) out.section_id = null
-  if (await gone('tasks', out.parent_id)) out.parent_id = null
+  if (await gone('tasks', out.parent_id, 'deletion_id IS NOT NULL OR completed_at IS NOT NULL')) out.parent_id = null
   return out
+}
+
+/** Opens finished tasks again. What was finished along with them stays done. */
+const reopen = (db: D1Database, ids: string[], who: string | null) =>
+  ids.flatMap((id) => [
+    // A repeating task also has the earlier times it was done; those stay.
+    db.prepare('DELETE FROM task_completions WHERE task_id = ?1 AND completed_at = (SELECT completed_at FROM tasks WHERE id = ?1)').bind(id),
+    db.prepare('UPDATE tasks SET completed_at = NULL, updated_at = ?2, updated_by = ?3 WHERE id = ?1 AND completed_at IS NOT NULL').bind(id, now(), who),
+  ])
+
+/** The finished tasks this one is in, any depth. When it opens again they do too, or it wouldn't be anywhere. */
+async function finishedAround(db: D1Database, id: unknown): Promise<string[]> {
+  const rows = await db
+    .prepare(
+      `WITH RECURSIVE up(id) AS (
+         SELECT parent_id FROM tasks WHERE id = ?1 UNION
+         SELECT tasks.parent_id FROM tasks JOIN up ON tasks.id = up.id
+       )
+       SELECT id FROM tasks WHERE id IN (SELECT id FROM up) AND completed_at IS NOT NULL`,
+    )
+    .bind(id)
+    .all<{ id: string }>()
+  return rows.results.map((r) => r.id)
 }
 
 /** What each person can set for themselves, and what counts until they do. */
@@ -331,6 +355,7 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
         .bind(c.task_id, c.prev_due_date ?? null, c.prev_due_time ?? null, now(), who),
       ...closed.map((t) => db.prepare('UPDATE tasks SET completed_at = NULL, updated_at = ?2 WHERE id = ?1').bind(t, now())),
       ...reopened.map(([t, at]) => db.prepare('UPDATE tasks SET completed_at = ?2, updated_at = ?3 WHERE id = ?1 AND completed_at IS NULL').bind(t, at, now())),
+      ...reopen(db, await finishedAround(db, c.task_id), who),
     ]
     return commit(db, stmts)
   }
@@ -426,6 +451,9 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
     const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 200) : undefined
     return commit(db, await deleteStatements(db, table, id, deletion, who, name), { deletion_id: deletion })
   }
+
+  // One that was finished along with the task it's in opens again by itself.
+  if (table === 'tasks' && action === 'reopen' && method === 'POST' && id) return commit(db, reopen(db, [id, ...(await finishedAround(db, id))], who))
 
   // Complete: a repeating task moves to its next date and its checked-off sub-tasks open again; others close along with
   // their open sub-tasks.

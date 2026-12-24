@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { trapTab, useDialogKeys } from '../../../core/dialogKeys'
+import { useAskToClose } from '../../../core/feedback'
 import { Popover } from '../../../core/Popover'
 import { describeRecurrence, formatDue } from '../lib/dates'
 import type { Task } from '../lib/model'
+import { shortName } from '../lib/quickAdd'
 import { useTasks } from '../lib/store'
 import { AssigneeSelect, CheckCircle, DeadlineChip, DuePanel, Flag, LabelPanel, NO_DUE, PriorityPanel, ProjectSelect, CalendarIcon, Dot, typedDue } from './bits'
 import { Comments } from './Comments'
@@ -35,6 +37,8 @@ function TaskWindow({ task }: { task: Task }) {
   /** "Not a date" was pressed for what's typed. */
   const [noDate, setNoDate] = useState(false)
   const [showDone, setShowDone] = useState(false)
+  /** When the other person finishes the task just now, what's being typed for it stays. */
+  const [wasOpen] = useState(!task.completed_at)
   const box = useRef<HTMLDivElement>(null)
   const nameRef = useRef<HTMLTextAreaElement>(null)
   /** Saved once, also when closing the window takes the cursor out of the name. */
@@ -59,9 +63,12 @@ function TaskWindow({ task }: { task: Task }) {
   }, [])
   function saveText() {
     const patch: Partial<Task> = {}
+    let description = desc
     if (nameTyped.current && line.content) {
       const { project, section, newSection, person, priority, deadline, due, labels } = line
-      if (line.content !== task.content) patch.content = line.content
+      const { content, rest } = shortName(line.content)
+      if (content !== task.content) patch.content = content
+      description = [desc, rest].filter(Boolean).join('\n\n')
       if (due) Object.assign(patch, typedDue(task, due.due))
       if (deadline) patch.deadline = deadline
       if (priority) patch.priority = priority
@@ -72,7 +79,7 @@ function TaskWindow({ task }: { task: Task }) {
       if (newSection) patch.section_id = addSection({ name: newSection, project_id: project ? project.id : task.project_id }).id
       for (const r of remindersIn(line, day)) addReminder(task.id, r)
     }
-    if (desc !== task.description) patch.description = desc
+    if (description !== task.description) patch.description = description
     if (Object.keys(patch).length) updateTask(task.id, patch)
     nameTyped.current = false
     setTypedName(null)
@@ -161,6 +168,7 @@ function TaskWindow({ task }: { task: Task }) {
             <textarea
               className="desc-input"
               placeholder="Description"
+              aria-label="Description"
               value={desc}
               rows={Math.min(12, Math.max(3, desc.split('\n').length + 1))}
               onChange={(e) => setTypedDesc(e.target.value)}
@@ -175,7 +183,7 @@ function TaskWindow({ task }: { task: Task }) {
               <div role="list">
                 <TaskTree tasks={openKids} />
               </div>
-              {!task.completed_at && (
+              {(wasOpen || !task.completed_at) && (
                 <AddTaskLine
                   label="Add sub-task"
                   defaults={{ parent_id: task.id, project_id: task.project_id, section_id: task.section_id }}
@@ -280,11 +288,13 @@ export function QuickAddDialog() {
 
 function QuickAdd() {
   const { quickAdd, closeQuickAdd } = useTasks()
-  useDialogKeys(closeQuickAdd)
+  const [typed, setTyped] = useState(false)
+  const close = useAskToClose(typed, closeQuickAdd)
+  useDialogKeys(() => void close())
   return (
-    <div className="dialog-backdrop top" onMouseDown={(e) => e.target === e.currentTarget && closeQuickAdd()}>
+    <div className="dialog-backdrop top" onMouseDown={(e) => e.target === e.currentTarget && void close()}>
       <div className="dialog quick-add" role="dialog" aria-modal="true" aria-label="Quick add">
-        <TaskEditor defaults={quickAdd.defaults} onClose={closeQuickAdd} keepOpen={false} />
+        <TaskEditor defaults={quickAdd.defaults} onClose={closeQuickAdd} onTyped={setTyped} keepOpen={false} />
       </div>
     </div>
   )

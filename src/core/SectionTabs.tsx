@@ -39,7 +39,7 @@ export function SectionTabs({ tabs, help, children }: { tabs: Page[]; help: stri
     <nav className="section-tabs" aria-label="Pages">
       <div className="tabs-scroll" ref={row}>
         {tabs.map((t) => (
-          <NavLink key={t.to} to={t.to} end={t.end}>
+          <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => (isActive || t.holds?.some((p) => pathname.startsWith(p)) ? 'active' : undefined)}>
             {t.label}
           </NavLink>
         ))}

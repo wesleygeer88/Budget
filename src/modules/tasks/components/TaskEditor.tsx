@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useAskToClose, useToast } from '../../../core/feedback'
 import { Popover } from '../../../core/Popover'
 import { formatDue } from '../lib/dates'
 import type { Priority, Task } from '../lib/model'
-import { listLines } from '../lib/quickAdd'
+import { listLines, shortName } from '../lib/quickAdd'
 import type { When } from '../lib/reminders'
 import { useTasks } from '../lib/store'
 import { AssigneeSelect, CalendarIcon, DuePanel, Flag, LabelPanel, NO_DUE, PriorityPanel, ProjectSelect, dueFrom, type DueValue } from './bits'
@@ -19,14 +20,18 @@ export function TaskEditor({
   keepOpen = true,
   autoFocus = true,
   submitLabel = 'Add task',
+  onTyped,
 }: {
   defaults?: Partial<Task>
   onClose: () => void
   keepOpen?: boolean
   autoFocus?: boolean
   submitLabel?: string
+  /** Something was typed that isn't saved yet, or not any more. */
+  onTyped?(typed: boolean): void
 }) {
-  const { data, today, addTask, addReminder, labelIds, addSection } = useTasks()
+  const { data, today, addTask, addReminder, labelIds, addSection, sayAdded, openTask } = useTasks()
+  const toast = useToast()
   const [text, setText] = useState(defaults?.content ?? '')
   const [description, setDescription] = useState('')
   const [noDate, setNoDate] = useState(false)
@@ -73,9 +78,10 @@ export function TaskEditor({
     const u = understand(q)
     // "/New section" creates it, like typing a new label does.
     const section = q.newSection ? addSection({ name: q.newSection, project_id: u.projectId }).id : u.sectionId
+    const { content, rest } = shortName(q.content.trim())
     const task = addTask({
-      content: q.content.trim(),
-      description: description.trim(),
+      content,
+      description: [description.trim(), rest].filter(Boolean).join('\n\n'),
       project_id: u.projectId,
       section_id: section,
       // In another project it isn't a sub-task of this one any more.
@@ -90,23 +96,35 @@ export function TaskEditor({
     for (const r of [...reminders, ...remindersIn(q, u.due.due_date)]) addReminder(task.id, r)
     return task
   }
+  /** Say where it went, unless it's on the page. */
+  const sayWhere = ({ id, project_id }: Task) =>
+    setTimeout(() => {
+      if (document.querySelector(`.task-row[data-task="${id}"]`)) return
+      toast(`Added to ${data.projects.find((p) => p.id === project_id)?.name ?? 'Inbox'}`, { action: { label: 'Open', run: () => openTask(id) } })
+    }, 100)
   const done = () => {
     if (keepOpen) reset()
     else onClose()
   }
   const submit = () => {
     if (!q.content.trim()) return
-    add(q)
+    sayWhere(add(q))
     done()
   }
   const addEach = (lines: string[]) => {
-    let position: number | undefined
+    const added: Task[] = []
     for (const line of lines) {
       const parsed = read(line)
-      if (parsed.content) position = add(parsed, position === undefined ? undefined : position + 1).position
+      const last = added.at(-1)
+      if (parsed.content) added.push(add(parsed, last && last.position + 1))
     }
+    if (added.length) sayAdded(added.map((t) => t.id))
     done()
   }
+
+  const typed = text !== (defaults?.content ?? '') || !!description.trim()
+  const leave = useAskToClose(typed, onClose)
+  useEffect(() => onTyped?.(typed), [onTyped, typed])
 
   const labelName = (id: string) => data.labels.find((l) => l.id === id)?.name ?? '?'
   const allLabels = [...existingLabelIds.map(labelName), ...q.labels]
@@ -121,7 +139,7 @@ export function TaskEditor({
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation()
-          onClose()
+          void leave()
         }
       }}
     >
@@ -167,6 +185,7 @@ export function TaskEditor({
       <textarea
         className="te-desc"
         placeholder="Description"
+        aria-label="Description"
         rows={1}
         value={description}
         onChange={(e) => setDescription(e.target.value)}

@@ -26,7 +26,7 @@ export const houseHelp: HelpTopic[] = [
           <strong>Things</strong> lists what you own, by room. Add a room with <strong>+ Room</strong> or <strong>+ Outside</strong>, and a shelf, closet or drawer with <strong>+ Spot</strong> after choosing a room. Then type in “Add a thing…” and press <strong>Add</strong>.
         </p>
         <p>
-          Press a thing to set its place, category, how many, notes, facts (like a size) and the Budget purchase it came from. A bin is a thing too: open it and list what's in it under <strong>Inside</strong>. What's in a bin moves along with it.
+          Press a thing to set its place, category, how many, notes, facts (like a size) and the Budget purchase it came from. A bin is a thing too: open it and list what's in it under <strong>Inside</strong>. What's in a bin moves along with it. <strong>Repairs and maintenance</strong>, in the same window, lists what was done to it and what comes back.
         </p>
         <p>
           <strong>Categories</strong>, at the top, renames, adds or deletes them.
