@@ -27,11 +27,12 @@ A shared to-do list for both of us, separate from the budget.
 Guided routines for both of us: a routine is a short list of steps, each with its own timer, played one step at a time.
 - **Today**: the next routine due ("Up next", highlighted when it's time to start), everything scheduled today with done / later / missed, and a Mine / Everyone's switch.
 - **Routine page**: emoji, name, cue ("After waking up"), days, start time, reminder, who it's for, color. Steps have an emoji, a length (`5`, `90s`, `1:30`, `1h 10m`) and notes; drag to reorder, play a single step, add from suggestions. Shows the finish time, streaks and recent runs.
-- **Player**: big countdown ring for the current step; the next step starts only when you check this one off (**Space**). It keeps counting into overtime. **Do later** (L) moves the step to the end of this run, **Skip** (S), **Pause** (P), **+1 min**, **Back**; shows what's up next, ahead/behind the plan and the expected finish. Chimes when a step's time is up; shrinks to a mini bar (Esc). Survives a page reload.
-- **Week**: a week planner with each scheduled routine placed at its start time and sized by its length; past days show done/missed.
+- **Player**: big countdown ring for the current step; the next step starts only when you check this one off (**Space**). It keeps counting into overtime. **Up next** lists every step still to come (press one to do it now; the ones skipped over come right after). **Do later** (L) moves the step to the end of this run, **Skip** (S), **Pause** (P), **+1 min**, **Back**; shows ahead/behind the plan and the expected finish. Chimes when a step's time is up, keeps the screen on, shrinks to a mini bar (Esc). Survives a page reload. Starting another routine asks first.
+- **Week**: a week planner with each scheduled routine placed at its start time and sized by its length, side by side when they overlap; past days show done/missed. On phones it opens at today.
 - **Stats**: past-year heatmap, streaks, 30-day completion, time spent, per-step time insights (average vs planned, with a one-click "use the average"), and full run history.
 - **Templates**: morning, evening wind-down, focus session, workout, leaving the house, weekly reset, bedtime.
-- Reminders show as a toast and a browser notification at the start time while the app is open in a tab.
+- Reminders show as a message with Start (it stays until answered) and a browser notification at the start time, while the app is open in a tab.
+- Deleting a routine, step or run shows **Undo**; routines stay in **Recently deleted** (bottom of the Routines page) for 30 days. Rows are only marked `deleted_at`, never erased.
 - Data: `routines`, `routine_steps`, `routine_runs` (one row per play), `routine_run_steps` (one row per step played) in `migrations/0004_routines.sql`; the API is `worker/routines.ts`; player and time logic in `src/modules/routines/lib/` (unit tested).
 
 ## House: how it works

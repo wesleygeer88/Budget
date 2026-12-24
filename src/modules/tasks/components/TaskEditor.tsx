@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { Popover } from '../../../core/Popover'
 import { describeRecurrence, formatDue } from '../lib/dates'
 import type { Priority, Task } from '../lib/model'
 import { listLines, matchByName, parseQuickAdd, type QuickParse } from '../lib/quickAdd'
@@ -10,7 +11,6 @@ import {
   Flag,
   LabelPanel,
   NO_DUE,
-  Popover,
   PriorityPanel,
   ProjectSelect,
   dueFrom,

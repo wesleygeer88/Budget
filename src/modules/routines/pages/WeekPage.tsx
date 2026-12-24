@@ -1,12 +1,14 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { colorOf } from '../components/bits'
-import { byTime, totalSec } from '../lib/derive'
+import { byTime, lanes, madeOn, totalSec } from '../lib/derive'
 import type { Routine } from '../lib/model'
 import { useNow, useRoutines } from '../lib/store'
 import { addDays, formatTime, hasDay, minutesOf, weekday } from '../lib/time'
 
 const HOUR_PX = 44
+/** Shorter routines are still drawn this tall, so their name fits. */
+const MIN_PX = 22
 
 /** Visual week planner: each scheduled routine placed at its start time, as tall as it is long. */
 export function WeekPage() {
@@ -29,6 +31,22 @@ export function WeekPage() {
   const doneOn = (r: Routine, date: string) => data.runs.find((x) => x.routine_id === r.id && x.local_date === date && (everyone || !data.me || x.run_by === data.me))
   const d = new Date(now)
   const nowMin = d.getHours() * 60 + d.getMinutes()
+  /** Start and end as drawn, in minutes. */
+  const span = (r: Routine): [number, number] => {
+    const start = minutesOf(r.start_time!)
+    return [start, start + Math.max(lenMin(r), (MIN_PX / HOUR_PX) * 60)]
+  }
+
+  // On a phone the week is wider than the screen: open it at today (other weeks at Monday).
+  const grid = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = grid.current
+    if (!el) return
+    const day = el.querySelector('.rt-week-day.today')
+    const hours = el.querySelector('.rt-week-corner')
+    el.scrollLeft = 0
+    if (day && hours) el.scrollLeft = day.getBoundingClientRect().left - hours.getBoundingClientRect().right
+  }, [offset])
 
   return (
     <div className="rt-page wide">
@@ -54,7 +72,7 @@ export function WeekPage() {
           </button>
         </div>
       </div>
-      <div className="rt-week" style={{ ['--hour' as string]: `${HOUR_PX}px` }}>
+      <div className="rt-week" ref={grid} style={{ ['--hour' as string]: `${HOUR_PX}px` }}>
         <div className="rt-week-corner" />
         {days.map((date) => {
           const [y, m, dd] = date.split('-').map(Number)
@@ -71,7 +89,7 @@ export function WeekPage() {
             {untimed
               .filter((r) => hasDay(r.days_mask, weekday(date)))
               .map((r) => (
-                <Block key={r.id} r={r} done={!!doneOn(r, date)} past={date < today && date >= r.created_at.slice(0, 10)} />
+                <Block key={r.id} r={r} done={!!doneOn(r, date)} past={date < today && date >= madeOn(r)} />
               ))}
           </div>
         ))}
@@ -88,13 +106,15 @@ export function WeekPage() {
               <div key={h} className="rt-week-line" style={{ top: (h - fromH) * HOUR_PX }} />
             ))}
             {date === today && nowMin >= fromH * 60 && nowMin <= toH * 60 && <div className="rt-week-now" style={{ top: ((nowMin - fromH * 60) / 60) * HOUR_PX }} />}
-            {timed
-              .filter((r) => hasDay(r.days_mask, weekday(date)))
-              .map((r) => {
-                const top = ((minutesOf(r.start_time!) - fromH * 60) / 60) * HOUR_PX
-                const h = Math.max(22, (lenMin(r) / 60) * HOUR_PX - 2)
-                return <Block key={r.id} r={r} done={!!doneOn(r, date)} past={date < today && date >= r.created_at.slice(0, 10)} style={{ top, height: h }} />
-              })}
+            {lanes(
+              timed.filter((r) => hasDay(r.days_mask, weekday(date))),
+              span,
+            ).map(({ item: r, lane, of }) => {
+              const top = ((minutesOf(r.start_time!) - fromH * 60) / 60) * HOUR_PX
+              const height = Math.max(MIN_PX, (lenMin(r) / 60) * HOUR_PX - 2)
+              const place = { top, height, left: `calc(${(lane / of) * 100}% + 2px)`, width: `calc(${100 / of}% - 4px)` }
+              return <Block key={r.id} r={r} done={!!doneOn(r, date)} past={date < today && date >= madeOn(r)} style={place} />
+            })}
           </div>
         ))}
       </div>

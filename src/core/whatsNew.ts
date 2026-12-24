@@ -15,6 +15,20 @@ export interface Change {
 export const whatsNew: Change[] = [
   {
     date: '2026-12-24',
+    section: 'Routines',
+    title: 'See every step while a routine runs, and jump to any of them',
+    text: 'Up next shows all the steps still to come, now on phones too (scroll down). Press one to do it now. Notes stay when you go Back, the screen stays on, and starting another routine asks first instead of throwing away the one you were doing.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Routines',
+    title: 'Undo, and reminders that wait for you',
+    text: 'Deleting a routine, a step or a run shows Undo, and deleted routines are under Recently deleted for 30 days. A reminder stays on the screen until you press Start or close it. On a phone, Week opens at today, steps have a ⋯ menu, and you can drag them with a finger. Routines at the same time sit side by side in Week.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
     section: 'Tasks',
     title: 'Repeating tasks do what you mean',
     text: 'A daily task you finish late moves to tomorrow instead of back to today. Sub-tasks of a repeating task open up again for next time. Moving one to another day keeps it repeating. New: “every 2nd sat”, “every other month on the 15th”, “every first workday”, “until june 1” and more (see Repeating tasks in Help).',

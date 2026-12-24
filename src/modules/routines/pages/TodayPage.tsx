@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { colorOf } from '../components/bits'
-import { byTime, finishTime, runsFor, scheduledOn, streaks, todayState, totalSec, type TodayState } from '../lib/derive'
+import { byTime, finishTime, runsFor, scheduledOn, stepCount, streaks, todayState, totalSec, type TodayState } from '../lib/derive'
 import type { Routine } from '../lib/model'
 import { useNow, useRoutines } from '../lib/store'
 import { formatTime, humanDuration, minutesOf } from '../lib/time'
@@ -122,7 +122,7 @@ function UpNext({ routine: r, state, nowMin, onStart }: { routine: Routine; stat
         </Link>
         <div className="muted small">
           {r.cue && <>{r.cue} · </>}
-          {when} · {steps.length} steps · {humanDuration(totalSec(steps))}
+          {when} · {stepCount(steps.length)} · {humanDuration(totalSec(steps))}
           {fin && <> · done by {formatTime(fin)}</>}
           {st.current > 1 && <> · 🔥 {st.current} in a row</>}
         </div>
@@ -135,7 +135,7 @@ function UpNext({ routine: r, state, nowMin, onStart }: { routine: Routine; stat
 }
 
 function RoutineRow({ r, state }: { r: Routine; state: TodayState }) {
-  const { stepsOf, startRoutine, nameOf, play } = useRoutines()
+  const { stepsOf, startRoutine, nameOf } = useRoutines()
   const steps = stepsOf(r.id)
   return (
     <li className={`rt-row state-${state}`} style={{ ['--rt-color' as string]: colorOf(r.color) }}>
@@ -144,12 +144,12 @@ function RoutineRow({ r, state }: { r: Routine; state: TodayState }) {
       <Link to={`/routines/r/${r.id}`} className="rt-row-main">
         <span className="rt-row-name">{r.name}</span>
         <span className="muted small">
-          {steps.length} steps · {humanDuration(totalSec(steps))}
+          {stepCount(steps.length)} · {humanDuration(totalSec(steps))}
           {r.owner && <> · {nameOf(r.owner)}</>}
         </span>
       </Link>
       <span className={`rt-state ${state}`}>{state === 'done' ? '✓ Done' : STATE_LABEL[state]}</span>
-      <button type="button" className="small rt-play" onClick={() => startRoutine(r.id)} disabled={!steps.length || !!play} title="Start">
+      <button type="button" className="small rt-play" onClick={() => startRoutine(r.id)} disabled={!steps.length} title="Start">
         ▶
       </button>
     </li>

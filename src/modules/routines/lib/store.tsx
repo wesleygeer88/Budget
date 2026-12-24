@@ -1,9 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useToast, type ToastOptions } from '../../../core/feedback'
+import { useConfirm, useToast } from '../../../core/feedback'
 import { useServerCopy } from '../../../core/useServerCopy'
 import type { Routine, RoutinesData, Run, Step } from './model'
-import type { PlayState } from './player'
-import { runPayload, startPlay } from './player'
+import { runPayload, startPlay, type PlayState } from './player'
 import { hasDay, localDate, minutesOf } from './time'
 
 /**
@@ -17,11 +16,13 @@ interface Store {
   status: 'loading' | 'ready' | 'offline'
   data: RoutinesData
   today: string
-  toast(text: string, o?: ToastOptions): void
   stepsOf(routineId: string): Step[]
   addRoutine(r: Partial<Routine> & { name: string }, steps?: NewStep[]): Routine
   updateRoutine(id: string, patch: Partial<Routine>): void
+  /** Deleting shows a message with Undo. */
   deleteRoutine(id: string): void
+  /** Bring back a deleted routine with its steps and history. */
+  restoreRoutine(id: string): void
   duplicateRoutine(id: string): Routine | null
   addStep(routineId: string, s: NewStep, beforeId?: string): Step
   updateStep(id: string, patch: Partial<Step>): void
@@ -33,6 +34,7 @@ interface Store {
   /** The routine being played in this browser, if any. */
   play: PlayState | null
   setPlay(fn: (p: PlayState) => PlayState): void
+  /** Start playing; when another routine is being played, ask first. */
   startRoutine(id: string, onlyStepId?: string): void
   /** Save what was played (finished or stopped part way) and close the player. */
   endPlay(save: boolean): Run | null
@@ -40,7 +42,7 @@ interface Store {
   mine(r: Routine): boolean
 }
 
-const EMPTY: RoutinesData = { version: 0, me: null, routines: [], steps: [], runs: [], stepStats: [], people: [] }
+const EMPTY: RoutinesData = { version: 0, me: null, routines: [], steps: [], runs: [], stepStats: [], people: [], deleted: [] }
 const PLAY_KEY = 'life-app.routines.playing'
 
 const Ctx = createContext<Store | null>(null)
@@ -48,14 +50,14 @@ const Ctx = createContext<Store | null>(null)
 export const newId = () => crypto.randomUUID()
 const nextPosition = (items: { position: number }[]) => (items.length ? Math.max(...items.map((i) => i.position)) + 1 : 1)
 
-function loadPlay(): PlayState | null {
+function readPlay(raw: string | null): PlayState | null {
   try {
-    const raw = localStorage.getItem(PLAY_KEY)
     return raw ? (JSON.parse(raw) as PlayState) : null
   } catch {
     return null
   }
 }
+const inOrder = (a: Step, b: Step) => a.position - b.position
 
 function useToday() {
   const [today, setToday] = useState(localDate())
@@ -69,7 +71,8 @@ function useToday() {
 export function RoutinesProvider({ children }: { children: ReactNode }) {
   const { data, setData, latest: dataRef, status, send } = useServerCopy<RoutinesData>('/routines', EMPTY)
   const toast = useToast()
-  const [play, setPlayState] = useState<PlayState | null>(loadPlay)
+  const confirm = useConfirm()
+  const [play, setPlayState] = useState<PlayState | null>(() => readPlay(localStorage.getItem(PLAY_KEY)))
   const today = useToday()
   const playRef = useRef(play)
   playRef.current = play
@@ -79,7 +82,14 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
     else localStorage.removeItem(PLAY_KEY)
   }, [play])
 
-  const stepsOf = useCallback((rid: string) => data.steps.filter((s) => s.routine_id === rid).sort((a, b) => a.position - b.position), [data.steps])
+  // The app open in two tabs of this browser: both show the same routine playing.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => e.key === PLAY_KEY && setPlayState(readPlay(e.newValue))
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
+  const stepsOf = useCallback((rid: string) => data.steps.filter((s) => s.routine_id === rid).sort(inOrder), [data.steps])
 
   const addRoutine = useCallback(
     (r: Partial<Routine> & { name: string }, steps: NewStep[] = []): Routine => {
@@ -118,17 +128,30 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
     [send],
   )
 
+  const restoreRoutine = useCallback(
+    (id: string) => {
+      setData((x) => ({ ...x, deleted: x.deleted.filter((d) => d.id !== id) }))
+      // The server still has all of it: reload to show its steps and history again.
+      send('POST', `/routines/${id}/restore`, undefined, { reload: true })
+    },
+    [send],
+  )
+
   const deleteRoutine = useCallback(
     (id: string) => {
+      const r = dataRef.current.routines.find((x) => x.id === id)
+      if (!r) return
       setData((x) => ({
         ...x,
         routines: x.routines.filter((r) => r.id !== id),
         steps: x.steps.filter((s) => s.routine_id !== id),
         runs: x.runs.map((r) => (r.routine_id === id ? { ...r, routine_id: null } : r)),
+        deleted: [{ id, name: r.name, emoji: r.emoji, deleted_at: new Date().toISOString() }, ...x.deleted],
       }))
       send('DELETE', `/routines/${id}`)
+      toast(`“${r.name}” deleted`, { action: { label: 'Undo', run: () => restoreRoutine(id) } })
     },
-    [send],
+    [restoreRoutine, send, toast],
   )
 
   const duplicateRoutine = useCallback(
@@ -136,7 +159,7 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
       const d = dataRef.current
       const r = d.routines.find((x) => x.id === id)
       if (!r) return null
-      const steps = d.steps.filter((s) => s.routine_id === id).sort((a, b) => a.position - b.position)
+      const steps = d.steps.filter((s) => s.routine_id === id).sort(inOrder)
       const { id: _i, position: _p, created_at: _c, updated_at: _u, ...rest } = r
       return addRoutine(
         { ...rest, name: `${r.name} (copy)` },
@@ -149,7 +172,7 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
   const addStep = useCallback(
     (routineId: string, s: NewStep, beforeId?: string): Step => {
       const d = dataRef.current
-      const list = d.steps.filter((x) => x.routine_id === routineId).sort((a, b) => a.position - b.position)
+      const list = d.steps.filter((x) => x.routine_id === routineId).sort(inOrder)
       let position = nextPosition(list)
       const at = beforeId ? list.findIndex((x) => x.id === beforeId) : -1
       if (at >= 0) position = at === 0 ? list[0].position - 1 : (list[at - 1].position + list[at].position) / 2
@@ -171,10 +194,17 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
 
   const deleteStep = useCallback(
     (id: string) => {
+      const step = dataRef.current.steps.find((s) => s.id === id)
+      if (!step) return
       setData((x) => ({ ...x, steps: x.steps.filter((s) => s.id !== id) }))
       send('DELETE', `/steps/${id}`)
+      const undo = () => {
+        setData((x) => ({ ...x, steps: [...x.steps.filter((s) => s.id !== id), step] }))
+        send('POST', `/steps/${id}/restore`)
+      }
+      toast(`“${step.name}” deleted`, { action: { label: 'Undo', run: undo } })
     },
-    [send],
+    [send, toast],
   )
 
   const moveStep = useCallback(
@@ -182,7 +212,7 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
       const d = dataRef.current
       const step = d.steps.find((s) => s.id === id)
       if (!step) return
-      const list = d.steps.filter((s) => s.routine_id === step.routine_id && s.id !== id).sort((a, b) => a.position - b.position)
+      const list = d.steps.filter((s) => s.routine_id === step.routine_id && s.id !== id).sort(inOrder)
       const i = Math.max(0, Math.min(toIndex, list.length))
       const before = list[i - 1]?.position
       const after = list[i]?.position
@@ -194,10 +224,17 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
 
   const deleteRun = useCallback(
     (id: string) => {
+      const run = dataRef.current.runs.find((r) => r.id === id)
+      if (!run) return
       setData((x) => ({ ...x, runs: x.runs.filter((r) => r.id !== id) }))
-      send('DELETE', `/runs/${id}`)
+      send('DELETE', `/runs/${id}`, undefined, { reload: true })
+      const undo = () => {
+        setData((x) => ({ ...x, runs: [...x.runs.filter((r) => r.id !== id), run].sort((a, b) => b.started_at.localeCompare(a.started_at)) }))
+        send('POST', `/runs/${id}/restore`, undefined, { reload: true })
+      }
+      toast('Run deleted', { action: { label: 'Undo', run: undo } })
     },
-    [send],
+    [send, toast],
   )
 
   const nameOf = useCallback(
@@ -209,21 +246,6 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
   )
 
   const setPlay = useCallback((fn: (p: PlayState) => PlayState) => setPlayState((p) => (p ? fn(p) : p)), [])
-
-  const startRoutine = useCallback(
-    (id: string, onlyStepId?: string) => {
-      const d = dataRef.current
-      const r = d.routines.find((x) => x.id === id)
-      if (!r) return
-      const steps = d.steps.filter((s) => s.routine_id === id).sort((a, b) => a.position - b.position)
-      if (!steps.length) {
-        toast('Add a step first')
-        return
-      }
-      setPlayState(startPlay(r, steps, Date.now(), onlyStepId))
-    },
-    [toast],
-  )
 
   const endPlay = useCallback(
     (save: boolean): Run | null => {
@@ -257,6 +279,32 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
     [send],
   )
 
+  /** Reminder messages on the screen, by routine. */
+  const nudges = useRef(new Map<string, () => void>())
+
+  const startRoutine = useCallback(
+    async (id: string, onlyStepId?: string) => {
+      const r = dataRef.current.routines.find((x) => x.id === id)
+      if (!r) return
+      const playing = playRef.current
+      if (playing) {
+        const ok = await confirm({
+          title: `Stop ${playing.routineName} and start ${r.name}?`,
+          text: `You're on step ${playing.results.length + 1} of ${playing.results.length + playing.queue.length}. What you've done so far goes into your history.`,
+          confirm: `Start ${r.name}`,
+          cancel: 'Keep going',
+        })
+        if (!ok) return
+        endPlay(true)
+      }
+      const steps = dataRef.current.steps.filter((s) => s.routine_id === id).sort(inOrder)
+      if (!steps.length) return void toast('Add a step first')
+      nudges.current.get(id)?.()
+      setPlayState(startPlay(r, steps, Date.now(), onlyStepId))
+    },
+    [confirm, endPlay, toast],
+  )
+
   const mine = useCallback((r: Routine) => !r.owner || !data.me || r.owner === data.me, [data.me])
 
   // Reminders: while the app is open, nudge when a scheduled routine's start time comes.
@@ -273,17 +321,19 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
         const start = minutesOf(r.start_time)
         if (mins < start || mins > start + 5) continue
         if (d.runs.some((x) => x.routine_id === r.id && x.local_date === date && (!d.me || x.run_by === d.me))) continue
-        if (playRef.current) continue
+        if (playRef.current?.routineId === r.id) continue
         const key = `life-app.routines.reminded.${date}.${r.id}`
         if (localStorage.getItem(key)) continue
         localStorage.setItem(key, '1')
         const text = `${r.emoji} Time for ${r.name}`
-        toast(text, { action: { label: 'Start', run: () => startRoutine(r.id) }, seconds: 15 })
+        const begin = () => void startRoutine(r.id)
+        nudges.current.get(r.id)?.()
+        nudges.current.set(r.id, toast(text, { action: { label: 'Start', run: begin }, stay: true }))
         if ('Notification' in window && Notification.permission === 'granted') {
           const n = new Notification(text, { body: r.cue || 'Tap to start', tag: key })
           n.onclick = () => {
             window.focus()
-            startRoutine(r.id)
+            begin()
           }
         }
       }
@@ -298,11 +348,11 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
       status,
       data,
       today,
-      toast,
       stepsOf,
       addRoutine,
       updateRoutine,
       deleteRoutine,
+      restoreRoutine,
       duplicateRoutine,
       addStep,
       updateStep,
@@ -316,7 +366,7 @@ export function RoutinesProvider({ children }: { children: ReactNode }) {
       endPlay,
       mine,
     }),
-    [status, data, today, toast, stepsOf, addRoutine, updateRoutine, deleteRoutine, duplicateRoutine, addStep, updateStep, deleteStep, moveStep, deleteRun, nameOf, play, setPlay, startRoutine, endPlay, mine],
+    [status, data, today, stepsOf, addRoutine, updateRoutine, deleteRoutine, restoreRoutine, duplicateRoutine, addStep, updateStep, deleteStep, moveStep, deleteRun, nameOf, play, setPlay, startRoutine, endPlay, mine],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

@@ -279,6 +279,7 @@ situation('R21', 'A bedtime routine that runs past midnight counts for the eveni
 situation('R22', 'Deleted a step by mistake: Undo', 'both', async ({ page, app }) => {
   const r = await routine(app, 'Morning', [['Bed', 60], ['Coffee', 300], ['Pack lunch', 600]])
   await page.goto(`/routines/r/${r.id}`)
+  await expect(page.locator('.rt-step')).toHaveCount(3)
   const step = page.locator('.rt-step').filter({ hasText: 'Coffee' })
   const more = step.getByRole('button', { name: 'More' })
   if (await more.count()) await more.click()

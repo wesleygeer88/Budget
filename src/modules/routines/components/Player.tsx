@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { Dialog } from '../../../core/Dialog'
+import { dialogOpen } from '../../../core/dialogKeys'
 import type { Run } from '../lib/model'
-import { addTime, aheadBy, backStep, completeStep, doLater, isFinished, pause, remainingPlanned, resume, skipStep, stepElapsed, stepRemaining } from '../lib/player'
+import { addTime, aheadBy, backStep, completeStep, doLater, isFinished, jumpTo, pause, remainingPlanned, resume, skipStep, stepElapsed, stepRemaining } from '../lib/player'
 import { useNow, useRoutines } from '../lib/store'
 import { clock, humanDuration, shortDuration } from '../lib/time'
 import { colorOf } from './bits'
@@ -31,6 +33,33 @@ function chime() {
 
 const SOUND_KEY = 'life-app.routines.sound'
 
+/** Keep the screen from going dark while `on`. */
+function useScreenOn(on: boolean) {
+  useEffect(() => {
+    if (!on || !('wakeLock' in navigator)) return
+    let lock: WakeLockSentinel | null = null
+    let over = false
+    // Leaving the app lets go of the lock, so ask again on coming back.
+    const ask = async () => {
+      if (document.visibilityState !== 'visible') return
+      try {
+        const l = await navigator.wakeLock.request('screen')
+        if (over) void l.release()
+        else lock = l
+      } catch {
+        /* not allowed right now, e.g. low battery */
+      }
+    }
+    void ask()
+    document.addEventListener('visibilitychange', ask)
+    return () => {
+      over = true
+      document.removeEventListener('visibilitychange', ask)
+      void lock?.release()
+    }
+  }, [on])
+}
+
 /** The routine being played: full screen, or shrunk to a bar at the bottom. */
 export function PlayerOverlay() {
   const { play, endPlay } = useRoutines()
@@ -60,12 +89,14 @@ function Player({ onShrink, onStop }: { onShrink(): void; onStop(save: boolean):
   const [confirmStop, setConfirmStop] = useState(false)
   const [sound, setSound] = useState(() => localStorage.getItem(SOUND_KEY) !== 'off')
   const chimed = useRef<string | null>(null)
+  const body = useRef<HTMLDivElement>(null)
   const p = play!
   const cur = p.queue[0]
   const left = stepRemaining(p, now)
   const routine = data.routines.find((r) => r.id === p.routineId)
   const color = colorOf(routine?.color ?? 'green')
   const paused = p.pausedAt !== null
+  useScreenOn(!paused)
 
   // Chime once when the current step's time runs out; notify too if the tab is in the background.
   useEffect(() => {
@@ -77,16 +108,24 @@ function Player({ onShrink, onStop }: { onShrink(): void; onStop(save: boolean):
     }
   }, [left, cur, paused, sound])
 
+  // The time left in the browser tab, for when you're in another one.
+  const tabTitle = `${clock(left)} · ${cur?.name ?? ''}`
   useEffect(() => {
-    document.title = `${clock(left)} · ${cur?.name ?? ''}`
+    const before = document.title
     return () => {
-      document.title = 'Life App'
+      document.title = before
     }
-  }, [left, cur?.name])
+  }, [])
+  useEffect(() => {
+    document.title = tabTitle
+  }, [tabTitle])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey) return
+      const at = e.target as HTMLElement
+      if (dialogOpen() || at.closest('input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
+      // A button reached with Tab does what it says; after a click, Space still means Done.
+      if ((e.key === ' ' || e.key === 'Enter') && at.closest('button, a')?.matches(':focus-visible')) return
       const t = Date.now()
       if (e.key === ' ' || e.key === 'Enter') setPlay((x) => completeStep(x, t))
       else if (e.key === 'l' || e.key === 'L') setPlay((x) => doLater(x, t))
@@ -109,9 +148,13 @@ function Player({ onShrink, onStop }: { onShrink(): void; onStop(save: boolean):
   const R = 120
   const C = 2 * Math.PI * R
   const act = (fn: (x: typeof p, t: number) => typeof p) => setPlay((x) => fn(x, Date.now()))
+  const jump = (key: string) => {
+    act((x, t) => jumpTo(x, key, t))
+    body.current?.scrollTo({ top: 0 })
+  }
 
   return (
-    <div className="rt-player" style={{ ['--rt-color' as string]: color }}>
+    <div className="rt-player" role="region" aria-label="Routine player" style={{ ['--rt-color' as string]: color }}>
       <header className="rt-player-head">
         <button type="button" className="icon" onClick={onShrink} title="Shrink (Esc)" aria-label="Shrink player">
           ⌄
@@ -145,7 +188,7 @@ function Player({ onShrink, onStop }: { onShrink(): void; onStop(save: boolean):
         ))}
       </div>
 
-      <div className="rt-player-body">
+      <div className="rt-player-body" ref={body}>
         <div className="rt-stage">
           <div className={`rt-ring ${over ? 'over' : ''} ${paused ? 'paused' : ''}`}>
             <svg viewBox="0 0 280 280" aria-hidden>
@@ -196,16 +239,18 @@ function Player({ onShrink, onStop }: { onShrink(): void; onStop(save: boolean):
 
         <aside className="rt-upnext">
           <h2>Up next</h2>
-          {p.queue.length < 2 && <p className="muted small">This is the last step.</p>}
+          {p.queue.length < 2 ? <p className="muted small">This is the last step.</p> : <p className="muted small">Press a step to do it now.</p>}
           <ol>
             {p.queue.slice(1).map((s) => (
               <li key={s.key}>
-                <span className="e">{s.emoji}</span>
-                <span className="n">
-                  {s.name}
-                  {s.postponed && <span className="rt-tag">later</span>}
-                </span>
-                <span className="d">{shortDuration(s.planned_sec)}</span>
+                <button type="button" title={`Do ${s.name} now`} onClick={() => jump(s.key)}>
+                  <span className="e">{s.emoji}</span>
+                  <span className="n">
+                    {s.name}
+                    {s.postponed && <span className="rt-tag">later</span>}
+                  </span>
+                  <span className="d">{shortDuration(Math.max(0, s.planned_sec - s.carried_ms / 1000))}</span>
+                </button>
               </li>
             ))}
           </ol>
@@ -228,25 +273,22 @@ function Player({ onShrink, onStop }: { onShrink(): void; onStop(save: boolean):
       </div>
 
       {confirmStop && (
-        <div className="dialog-backdrop" onClick={() => setConfirmStop(false)}>
-          <div className="dialog rt-confirm" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="End routine">
-            <h2>End {p.routineName} now?</h2>
-            <p className="muted">
-              {p.results.length} of {total} steps done. Saving keeps it in your history as a partial run.
-            </p>
-            <div className="rt-confirm-actions">
-              <button type="button" onClick={() => setConfirmStop(false)}>
-                Keep going
-              </button>
-              <button type="button" className="danger" onClick={() => onStop(false)}>
-                Discard
-              </button>
-              <button type="button" className="primary" onClick={() => onStop(true)} disabled={!p.results.length}>
-                Save and end
-              </button>
-            </div>
+        <Dialog title={`End ${p.routineName} now?`} onClose={() => setConfirmStop(false)}>
+          <p className="ask-text">
+            {p.results.length} of {total} steps done. Saving keeps it in your history as a partial run.
+          </p>
+          <div className="ask-foot">
+            <button type="button" className="danger push-left" onClick={() => onStop(false)}>
+              Discard
+            </button>
+            <button type="button" onClick={() => setConfirmStop(false)}>
+              Keep going
+            </button>
+            <button type="button" className="primary" onClick={() => onStop(true)} disabled={!p.results.length}>
+              Save and end
+            </button>
           </div>
-        </div>
+        </Dialog>
       )}
     </div>
   )
@@ -283,34 +325,30 @@ function Summary({ run, onClose }: { run: Run; onClose(): void }) {
   const wall = Math.round((Date.parse(run.finished_at) - Date.parse(run.started_at)) / 1000)
   const done = run.status === 'done'
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
-      <div className="dialog rt-summary" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Routine finished">
-        <div className="rt-summary-emoji">{done ? '🎉' : run.routine_emoji || '👍'}</div>
-        <h2>{done ? `${run.routine_name} done!` : `${run.routine_name} saved`}</h2>
-        <div className="rt-summary-stats">
-          <div>
-            <strong>
-              {run.steps_done}/{run.steps_total}
-            </strong>
-            <span>steps</span>
-          </div>
-          <div>
-            <strong>{humanDuration(run.actual_sec)}</strong>
-            <span>on steps</span>
-          </div>
-          <div>
-            <strong className={diff >= 0 ? 'good' : 'bad'}>{diff === 0 ? 'On time' : humanDuration(Math.abs(diff))}</strong>
-            <span>{diff === 0 ? 'vs plan' : diff > 0 ? 'under plan' : 'over plan'}</span>
-          </div>
+    <Dialog title={done ? `🎉 ${run.routine_name} done!` : `${run.routine_emoji || '👍'} ${run.routine_name} saved`} label="Routine finished" className="rt-summary" onClose={onClose}>
+      <div className="rt-summary-stats">
+        <div>
+          <strong>
+            {run.steps_done}/{run.steps_total}
+          </strong>
+          <span>steps</span>
         </div>
-        <p className="muted small">
-          Planned {humanDuration(run.planned_sec)}, start to finish {humanDuration(wall)}
-          {run.steps_skipped ? `, ${run.steps_skipped} skipped` : ''}.
-        </p>
-        <button type="button" className="primary" onClick={onClose} autoFocus>
-          Close
-        </button>
+        <div>
+          <strong>{humanDuration(run.actual_sec)}</strong>
+          <span>on steps</span>
+        </div>
+        <div>
+          <strong className={diff >= 0 ? 'good' : 'bad'}>{diff === 0 ? 'On time' : humanDuration(Math.abs(diff))}</strong>
+          <span>{diff === 0 ? 'vs plan' : diff > 0 ? 'under plan' : 'over plan'}</span>
+        </div>
       </div>
-    </div>
+      <p className="muted small">
+        Planned {humanDuration(run.planned_sec)}, start to finish {humanDuration(wall)}
+        {run.steps_skipped ? `, ${run.steps_skipped} skipped` : ''}.
+      </p>
+      <button type="button" className="primary" onClick={onClose} autoFocus>
+        Close
+      </button>
+    </Dialog>
   )
 }
