@@ -95,7 +95,7 @@ function useOpenTask(): [string | null, (id: string | null) => void] {
 }
 
 export function TasksProvider({ children }: { children: ReactNode }) {
-  const { data, setData, latest: dataRef, status, send } = useServerCopy<TasksData>('/tasks', EMPTY)
+  const { data, setData, latest: dataRef, status, send } = useServerCopy<TasksData>('/tasks', EMPTY, undefined, ['/house'])
   const toast = useToast()
   const [quickAdd, setQuickAdd] = useState<{ open: boolean; defaults?: Partial<Task> }>({ open: false })
   const [openTaskId, openTask] = useOpenTask()

@@ -30,8 +30,9 @@ const RETRY_EVERY = 5_000
  * A section's data, kept in memory and in step with the server. Changes show here at once and go to the server in
  * order. With no connection they wait (in this browser, so closing the app doesn't lose them) and go out when it's
  * back. Other people's changes arrive by checking a version number every 15 seconds and when you come back to the app.
+ * `follows` names sections whose changes show here too (House shows upkeep from Tasks): it checks right after they save.
  */
-export function useServerCopy<T extends { version: number }>(base: string, empty: T, onLoad?: (data: T) => void): ServerCopy<T> {
+export function useServerCopy<T extends { version: number }>(base: string, empty: T, onLoad?: (data: T) => void, follows?: readonly string[]): ServerCopy<T> {
   const toast = useToast()
   const [data, setData] = useState<T>(empty)
   const [status, setStatus] = useState<ServerCopy<T>['status']>('loading')
@@ -47,6 +48,8 @@ export function useServerCopy<T extends { version: number }>(base: string, empty
   const holds = useRef(0)
   const loaded = useRef(onLoad)
   loaded.current = onLoad
+  const followed = useRef(follows)
+  followed.current = follows
   const busy = useCallback(() => waiting.current.length > 0 || holds.current > 0, [])
   /** Keep the "Saving… / Saved" sign right. */
   const shown = useRef(false)
@@ -81,7 +84,7 @@ export function useServerCopy<T extends { version: number }>(base: string, empty
   }, [busy, load, sign])
 
   const flush = useCallback(async () => {
-    if (sending.current) return
+    if (sending.current || !waiting.current.length) return
     sending.current = true
     while (waiting.current.length) {
       const c = waiting.current[0]
@@ -99,6 +102,7 @@ export function useServerCopy<T extends { version: number }>(base: string, empty
     }
     sending.current = false
     settle()
+    if (!waiting.current.length) window.dispatchEvent(new CustomEvent(SAVED, { detail: base }))
   }, [base, key, settle, toast])
 
   const send = useCallback<ServerCopy<T>['send']>(
@@ -138,14 +142,17 @@ export function useServerCopy<T extends { version: number }>(base: string, empty
     const checking = setInterval(check, CHECK_EVERY)
     const retrying = setInterval(() => waiting.current.length && void flush(), RETRY_EVERY)
     document.addEventListener('visibilitychange', check)
+    const onSaved = (e: Event) => void (followed.current?.includes((e as CustomEvent<string>).detail) && check())
     window.addEventListener('online', check)
     window.addEventListener(TRY_AGAIN, check)
+    window.addEventListener(SAVED, onSaved)
     return () => {
       clearInterval(checking)
       clearInterval(retrying)
       document.removeEventListener('visibilitychange', check)
       window.removeEventListener('online', check)
       window.removeEventListener(TRY_AGAIN, check)
+      window.removeEventListener(SAVED, onSaved)
     }
   }, [base, flush, load])
 
@@ -154,6 +161,8 @@ export function useServerCopy<T extends { version: number }>(base: string, empty
 
 /** Ask every section to try the server again now (the button in ConnectionBar). */
 export const TRY_AGAIN = 'life-app:try-again'
+/** A section has sent all its changes; `detail` says which. */
+const SAVED = 'life-app:saved'
 
 function readWaiting(key: string): Change[] {
   try {

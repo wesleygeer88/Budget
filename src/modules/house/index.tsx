@@ -1,4 +1,4 @@
-import { NavLink, Route, Routes } from 'react-router-dom'
+import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import type { LifeModule } from '../../core/module'
 import { NotFound } from '../../core/NotFound'
 import { SectionTabs } from '../../core/SectionTabs'
@@ -6,6 +6,7 @@ import { houseHelp } from './help'
 import { HouseProvider, useHouse } from './lib/store'
 import { AskPage } from './pages/AskPage'
 import { ContactsPage } from './pages/ContactsPage'
+import { DeletedPage } from './pages/DeletedPage'
 import { InfoPage } from './pages/InfoPage'
 import { JobsPage } from './pages/JobsPage'
 import { MaintenancePage } from './pages/MaintenancePage'
@@ -24,7 +25,8 @@ const PAGES = [
 ]
 
 function HouseRoot() {
-  const { status } = useHouse()
+  const { status, data } = useHouse()
+  const { pathname } = useLocation()
   if (status === 'loading') return <div className="hs-page muted">Loading the house…</div>
   if (status === 'offline')
     return (
@@ -44,8 +46,14 @@ function HouseRoot() {
         <Route path="jobs" element={<JobsPage />} />
         <Route path="contractors" element={<ContactsPage />} />
         <Route path="utilities" element={<ProvidersPage />} />
+        <Route path="deleted" element={<DeletedPage />} />
         <Route path="*" element={<NotFound to="/house" back="Go to Ask the house" />} />
       </Routes>
+      {data.deleted.length > 0 && !/^\/house\/?(deleted)?$/.test(pathname) && (
+        <p className="hs-foot small">
+          <Link to="/house/deleted">Recently deleted ({data.deleted.length})</Link>
+        </p>
+      )}
     </>
   )
 }

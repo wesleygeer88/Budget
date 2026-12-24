@@ -12,7 +12,7 @@ tests, Help, What's new and notes; merge when both checks are green.
 - [x] Bugs in Tasks
 - [x] Bugs in Routines
 - [x] Bugs in Budget
-- [ ] Bugs in House
+- [x] Bugs in House
 - [ ] Tasks features · Routines features · Budget features · House features · find anything (Ctrl+K)
 - [ ] Second round of situations
 - [ ] Morning summary for W: what's new, what was fixed, how the situations went, what needs W
@@ -45,3 +45,5 @@ tests, Help, What's new and notes; merge when both checks are green.
 
 **House**
 - A deleted reminder task just leaves its maintenance item without a schedule; the item stays.
+- Something in a bin is wherever the bin is; choosing another place for it takes it out of the bin.
+- Deleting is one step with Undo everywhere, instead of asking "really?" each time.

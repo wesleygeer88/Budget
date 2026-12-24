@@ -1,6 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
-import { bump, commit as commitTo, insert, rememberPerson, update, versionOf } from './db'
-import { deleteStatements } from './tasks'
+import { bump, insert, rememberPerson, update } from './db'
+import { deleteStatements, restoreStatements } from './tasks'
 import { DATE, ID, bad, json, notFound, now, readJson, type Json, type ModuleApi } from './http'
 import { askHouse } from './houseAi'
 
@@ -9,6 +9,9 @@ import { askHouse } from './houseAi'
  * providers are each their own table, one row per thing. The browser keeps a full copy (a house
  * is hundreds of rows, not millions) and sends small changes; every change bumps a version
  * number that other open browsers poll. Maintenance schedules are repeating tasks in Tasks.
+ *
+ * Deleting only marks a row (deleted_at), so undoing it puts everything back the way it was. What pointed at it keeps
+ * pointing; `withoutDeleted` works out what that looks like meanwhile.
  */
 
 type Field =
@@ -19,6 +22,8 @@ type Spec = Record<string, Field>
 interface Resource {
   table: string
   spec: Spec
+  /** Deleting erases the row; everything else is only marked, and can be brought back. */
+  erase?: boolean
   /** Value written when a NOT NULL column is cleared. */
   defaults?: Json
   /** Has created_by / updated_at columns. */
@@ -42,6 +47,7 @@ export const RESOURCES: Record<string, Resource> = {
   },
   categories: {
     table: 'house_categories',
+    erase: true,
     spec: { name: { type: 'text', required: true }, position: { type: 'num' } },
     defaults: { position: 0 },
   },
@@ -185,10 +191,16 @@ export function clean(body: Json, res: Pick<Resource, 'spec' | 'defaults'>, crea
   return out
 }
 
+/** House also shows when upkeep is due (Tasks) and what things cost (Budget), so their changes move its version on too. */
+const version = (db: D1Database) =>
+  db.prepare('SELECT (SELECT v FROM house_version WHERE id = 1) + (SELECT v FROM tasks_version WHERE id = 1) + (SELECT v FROM budget_version WHERE id = 1) AS v')
+const readVersion = (r: D1Result) => (r.results[0] as { v: number } | undefined)?.v ?? 0
+
 /** Run statements plus the version bump in one transaction and answer with the new version. */
 async function commit(db: D1Database, stmts: D1PreparedStatement[], extra: Json = {}): Promise<Response> {
   try {
-    return await commitTo(db, 'house_version', stmts, extra)
+    const res = await db.batch([...stmts, bump(db, 'house_version'), version(db)])
+    return json({ ok: true, version: readVersion(res[res.length - 1]), ...extra })
   } catch (e) {
     const why = (e as Error).message
     if (/FOREIGN KEY/i.test(why)) return bad('Something it points to (a place, item, contact or category) no longer exists. Reload and try again.')
@@ -197,7 +209,7 @@ async function commit(db: D1Database, stmts: D1PreparedStatement[], extra: Json 
   }
 }
 
-/** A repeating schedule sent with a maintenance item, already parsed by the browser. */
+/** A repeating schedule sent with a maintenance item, already parsed by the browser. Null takes it off. */
 interface Schedule {
   due_date: string
   due_string: string
@@ -205,8 +217,8 @@ interface Schedule {
 }
 
 export function parseSchedule(v: unknown): Schedule | null | string {
-  if (v === undefined) return null
-  if (!v || typeof v !== 'object') return 'schedule must be an object'
+  if (v === undefined || v === null) return null
+  if (typeof v !== 'object') return 'schedule must be an object'
   const s = v as Json
   if (typeof s.due_date !== 'string' || !DATE.test(s.due_date)) return 'schedule.due_date must be YYYY-MM-DD'
   if (typeof s.due_string !== 'string') return 'schedule.due_string is required'
@@ -226,6 +238,65 @@ async function maintenanceTask(db: D1Database, id: string): Promise<{ name: stri
     .first()
 }
 
+type Row = Json & { id: string; deleted_at: string | null }
+type Rows = Record<'places' | 'items' | 'facts' | 'maintenance' | 'contacts' | 'jobs' | 'providers', Row[]>
+
+/**
+ * The house without what's deleted. What was in a deleted room, shelf or bin shows one level up, a fact about a deleted
+ * thing goes with it, and a link to something deleted is empty.
+ */
+export function withoutDeleted(all: Rows): Rows {
+  const by = (rows: Row[]) => new Map(rows.map((r) => [r.id, r]))
+  const [places, items, contacts] = [by(all.places), by(all.items), by(all.contacts)]
+  const live = (rows: Map<string, Row>, id: unknown) => (typeof id === 'string' && rows.get(id)?.deleted_at === null ? id : null)
+  /** The place, or the nearest one around it that's still there. */
+  const placeOf = (id: unknown): string | null => {
+    let at = typeof id === 'string' ? places.get(id) : undefined
+    for (let i = 0; at?.deleted_at && i < 50; i++) at = places.get(at.parent_id as string)
+    return at && !at.deleted_at ? at.id : null
+  }
+  const here = (rows: Row[]) => rows.filter((r) => !r.deleted_at)
+  return {
+    places: here(all.places).map((p) => {
+      const parent_id = placeOf(p.parent_id)
+      return { ...p, parent_id, kind: !parent_id && p.kind === 'spot' ? 'room' : p.kind }
+    }),
+    items: here(all.items).map((i) => {
+      let place = i.place_id
+      let bin = items.get(i.in_item_id as string)
+      for (let n = 0; bin?.deleted_at && n < 50; n++) {
+        place ??= bin.place_id
+        bin = items.get(bin.in_item_id as string)
+      }
+      return { ...i, place_id: placeOf(place), in_item_id: bin && !bin.deleted_at ? bin.id : null }
+    }),
+    facts: here(all.facts)
+      .filter((f) => !f.item_id || live(items, f.item_id))
+      .map((f) => ({ ...f, place_id: placeOf(f.place_id) })),
+    maintenance: here(all.maintenance).map((m) => ({ ...m, item_id: live(items, m.item_id), place_id: placeOf(m.place_id) })),
+    contacts: here(all.contacts),
+    jobs: here(all.jobs).map((j) => ({ ...j, item_id: live(items, j.item_id), place_id: placeOf(j.place_id), contact_id: live(contacts, j.contact_id) })),
+    providers: here(all.providers),
+  }
+}
+
+/** How long something deleted is listed under Recently deleted. */
+const DELETED_DAYS = 30
+
+/** True when putting `id` inside `target` would put it inside itself, however far down. */
+async function insideItself(db: D1Database, table: 'house_places' | 'house_items', column: 'parent_id' | 'in_item_id', id: string, target: unknown): Promise<boolean> {
+  if (typeof target !== 'string') return false
+  const loop = await db
+    .prepare(
+      `WITH RECURSIVE up(id) AS (SELECT ?1 UNION SELECT t.${column} FROM ${table} t JOIN up ON t.id = up.id WHERE t.${column} IS NOT NULL)
+       SELECT 1 FROM up WHERE id = ?2`,
+    )
+    .bind(target, id)
+    .first()
+  return !!loop
+}
+export const itemInsideItself = (db: D1Database, id: string, bin: unknown) => insideItself(db, 'house_items', 'in_item_id', id, bin)
+
 /** The Tasks project that holds house maintenance; made on first use. */
 async function homeProjectId(db: D1Database): Promise<{ id: string; stmts: D1PreparedStatement[] }> {
   const found = await db.prepare("SELECT id FROM task_projects WHERE name = 'Home' AND archived = 0 AND deletion_id IS NULL ORDER BY position LIMIT 1").first<{ id: string }>()
@@ -235,11 +306,11 @@ async function homeProjectId(db: D1Database): Promise<{ id: string; stmts: D1Pre
   return { id, stmts: [db.prepare("INSERT INTO task_projects (id, name, color, position) VALUES (?1, 'Home', 'teal', ?2)").bind(id, pos?.p ?? 1)] }
 }
 
-async function loadAll(db: D1Database, who: string | null) {
+export async function loadHouse(db: D1Database, who: string | null) {
   await rememberPerson(db, who)
   const since = new Date(Date.now() - 400 * 86400000).toISOString().slice(0, 7)
   const [ver, places, categories, items, facts, maint, contacts, jobs, jobTxns, providers, budgetCats, spend, itemTxns, people] = await db.batch([
-    db.prepare('SELECT v FROM house_version WHERE id = 1'),
+    version(db),
     db.prepare('SELECT * FROM house_places ORDER BY position, name'),
     db.prepare('SELECT * FROM house_categories ORDER BY position, name'),
     db.prepare('SELECT * FROM house_items ORDER BY name COLLATE NOCASE'),
@@ -273,34 +344,42 @@ async function loadAll(db: D1Database, who: string | null) {
     ),
     db.prepare('SELECT * FROM app_people ORDER BY name'),
   ])
-  return {
-    version: (ver.results[0] as { v: number } | undefined)?.v ?? 0,
-    me: who,
-    places: places.results,
-    categories: categories.results,
-    items: items.results,
-    facts: facts.results,
+  const all: Rows = {
+    places: places.results as Row[],
+    items: items.results as Row[],
+    facts: facts.results as Row[],
     maintenance: maint.results.map((m) => {
-      const { live_task_id, ...row } = m as Json
-      return { ...row, task_id: live_task_id }
+      const { live_task_id, ...row } = m as Row
+      return { ...row, task_id: live_task_id } as unknown as Row
     }),
-    contacts: contacts.results,
-    jobs: jobs.results,
+    contacts: contacts.results as Row[],
+    jobs: jobs.results as Row[],
+    providers: providers.results as Row[],
+  }
+  const recently = new Date(Date.now() - DELETED_DAYS * 86400000).toISOString()
+  return {
+    version: readVersion(ver),
+    me: who,
+    ...withoutDeleted(all),
+    /** Recently deleted, newest first. */
+    deleted: Object.entries(all)
+      .flatMap(([kind, rows]) => rows.filter((r) => r.deleted_at && r.deleted_at > recently).map((r) => ({ kind, id: r.id, name: (r.name ?? r.title ?? r.label) as string, deleted_at: r.deleted_at! })))
+      .sort((a, b) => b.deleted_at.localeCompare(a.deleted_at)),
+    categories: categories.results as Json[],
     jobTxns: jobTxns.results,
-    providers: providers.results,
     budgetCategories: budgetCats.results.map((c) => ({ ...(c as Json), archived: !!(c as Json).archived })),
     providerSpend: spend.results,
     itemTxns: itemTxns.results,
     people: people.results,
   }
 }
-export type HouseData = Awaited<ReturnType<typeof loadAll>>
+export type HouseData = Awaited<ReturnType<typeof loadHouse>>
 
 export const houseApi: ModuleApi = async (req, db, who, path, env) => {
   const method = req.method
 
-  if (path === '/version' && method === 'GET') return json({ version: await versionOf(db, 'house_version') })
-  if (path === '' && method === 'GET') return json(await loadAll(db, who))
+  if (path === '/version' && method === 'GET') return json({ version: (await version(db).first<{ v: number }>())?.v ?? 0 })
+  if (path === '' && method === 'GET') return json(await loadHouse(db, who))
 
   // Search Budget transactions to link a purchase or a job's costs.
   if (path === '/txns' && method === 'GET') {
@@ -340,10 +419,23 @@ export const houseApi: ModuleApi = async (req, db, who, path, env) => {
     }
     return notFound()
   }
-  if (sub) return notFound()
 
   const res = Object.hasOwn(RESOURCES, kind) ? RESOURCES[kind] : undefined
   if (!res) return notFound()
+
+  // Bring back something deleted; a maintenance item's reminder task comes back with it.
+  if (id && sub === 'restore' && !subId && method === 'POST' && !res.erase) {
+    const stmts = [db.prepare(`UPDATE ${res.table} SET deleted_at = NULL WHERE id = ?1`).bind(id)]
+    if (kind === 'maintenance') {
+      const task = await db
+        .prepare('SELECT t.deletion_id FROM house_maintenance m JOIN tasks t ON t.id = m.task_id WHERE m.id = ?1 AND m.deleted_at IS NOT NULL AND t.deletion_id IS NOT NULL')
+        .bind(id)
+        .first<{ deletion_id: string }>()
+      if (task) stmts.push(...restoreStatements(db, task.deletion_id), bump(db, 'tasks_version'))
+    }
+    return commit(db, stmts)
+  }
+  if (sub) return notFound()
 
   if (method === 'POST' && !id) {
     const body = await readJson(req)
@@ -354,6 +446,7 @@ export const houseApi: ModuleApi = async (req, db, who, path, env) => {
     // Sent again after a lost answer: it's already there (and so is its task).
     const there = await db.prepare(`SELECT * FROM ${res.table} WHERE id = ?1`).bind(body.id).first<Json>()
     if (there) return commit(db, [], { row: there })
+    if (kind === 'items' && fields.in_item_id === body.id) return bad("An item can't go inside itself")
     const row: Json = { id: body.id, ...fields }
     if (res.stamps?.created) row.created_by = who
     const stmts: D1PreparedStatement[] = []
@@ -394,21 +487,19 @@ export const houseApi: ModuleApi = async (req, db, who, path, env) => {
     const fields = clean(body, res, false)
     if (typeof fields === 'string') return bad(fields)
     const stmts: D1PreparedStatement[] = []
-    if (kind === 'places' && fields.parent_id) {
-      // A place can't go inside itself or one of its own spots.
-      let at: string | null = fields.parent_id as string
-      for (let i = 0; at && i < 50; i++) {
-        if (at === id) return bad("A place can't go inside itself")
-        at = (await db.prepare('SELECT parent_id FROM house_places WHERE id = ?1').bind(at).first<{ parent_id: string | null }>())?.parent_id ?? null
-      }
-    }
-    if (kind === 'items' && fields.in_item_id === id) return bad("An item can't go inside itself")
+    if (!res.erase && (await db.prepare(`SELECT 1 FROM ${res.table} WHERE id = ?1 AND deleted_at IS NOT NULL`).bind(id).first()))
+      return bad('it was deleted meanwhile. It can be brought back under Recently deleted.')
+    if (kind === 'places' && (await insideItself(db, 'house_places', 'parent_id', id, fields.parent_id))) return bad("A place can't go inside itself")
+    if (kind === 'items' && (await itemInsideItself(db, id, fields.in_item_id))) return bad("An item can't go inside itself")
     if (kind === 'maintenance') {
       const sched = parseSchedule(body.schedule)
       if (typeof sched === 'string') return bad(sched)
       const m = await maintenanceTask(db, id)
       if (!m) return notFound()
-      if (m.task_id && (sched || fields.name)) {
+      if (body.schedule === null) {
+        // No reminder any more: its task goes, what was done stays.
+        if (m.task_id) stmts.push(...(await deleteStatements(db, 'tasks', m.task_id, crypto.randomUUID(), who)), bump(db, 'tasks_version'))
+      } else if (m.task_id && (sched || fields.name)) {
         const t: Json = { updated_at: now(), updated_by: who }
         if (fields.name) t.content = fields.name
         if (sched) Object.assign(t, { due_date: sched.due_date, due_string: sched.due_string, recurrence: sched.recurrence ? JSON.stringify(sched.recurrence) : null, completed_at: null })
@@ -442,29 +533,13 @@ export const houseApi: ModuleApi = async (req, db, who, path, env) => {
   }
 
   if (method === 'DELETE' && id) {
-    const stmts: D1PreparedStatement[] = []
-    if (kind === 'places') {
-      // What was in the place moves up to the place around it.
-      const p = await db.prepare('SELECT parent_id FROM house_places WHERE id = ?1').bind(id).first<{ parent_id: string | null }>()
-      const up = p?.parent_id ?? null
-      stmts.push(
-        db.prepare("UPDATE house_places SET parent_id = ?2, kind = CASE WHEN ?2 IS NULL AND kind = 'spot' THEN 'room' ELSE kind END WHERE parent_id = ?1").bind(id, up),
-        db.prepare('UPDATE house_items SET place_id = ?2 WHERE place_id = ?1').bind(id, up),
-      )
-    }
-    if (kind === 'items') {
-      // Things inside a deleted bin stay where the bin was.
-      const it = await db.prepare('SELECT place_id FROM house_items WHERE id = ?1').bind(id).first<{ place_id: string | null }>()
-      stmts.push(db.prepare('UPDATE house_items SET in_item_id = NULL, place_id = COALESCE(place_id, ?2) WHERE in_item_id = ?1').bind(id, it?.place_id ?? null))
-    }
+    if (res.erase) return commit(db, [db.prepare(`DELETE FROM ${res.table} WHERE id = ?1`).bind(id)])
+    const stmts = [db.prepare(`UPDATE ${res.table} SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL`).bind(id, now())]
     if (kind === 'maintenance') {
       // Its reminder task goes too; the done log (task completions) stays in Tasks history.
       const m = await maintenanceTask(db, id)
-      stmts.push(db.prepare(`DELETE FROM ${res.table} WHERE id = ?1`).bind(id))
       if (m?.task_id) stmts.push(...(await deleteStatements(db, 'tasks', m.task_id, crypto.randomUUID(), who)), bump(db, 'tasks_version'))
-      return commit(db, stmts)
     }
-    stmts.push(db.prepare(`DELETE FROM ${res.table} WHERE id = ?1`).bind(id))
     return commit(db, stmts)
   }
 

@@ -3,19 +3,19 @@ import { Link } from 'react-router-dom'
 import { Empty, Field, PlaceSelect, Sheet } from '../components/ui'
 import { TOPICS, type Fact, type FactTopic } from '../lib/model'
 import { placePath } from '../lib/places'
-import { useHouse } from '../lib/store'
+import { changes, useHouse, useOpen } from '../lib/store'
 
 const HINTS: Record<FactTopic, string> = {
   filter: 'e.g. Furnace filter · 16x25x1 MERV 8',
   shutoff: 'e.g. Water main · behind the basement stairs',
   size: 'e.g. Front door lock · Kwikset SmartKey',
-  other: 'e.g. Wi-Fi router · hallway closet',
+  other: 'e.g. Living room paint · Gray Owl, eggshell',
 }
 
 /** House facts: filters, shutoffs, sizes and anything else worth looking up later. */
 export function InfoPage() {
-  const { data, remove } = useHouse()
-  const [edit, setEdit] = useState<Partial<Fact> | null>(null)
+  const { data } = useHouse()
+  const [edit, setEdit] = useOpen(data.facts)
   const general = data.facts.filter((f) => !f.item_id)
   const onThings = data.facts.filter((f) => f.item_id)
 
@@ -29,7 +29,7 @@ export function InfoPage() {
       </div>
       {general.length === 0 && onThings.length === 0 && (
         <Empty icon="📝" title="No house facts yet">
-          <p className="muted">Filter sizes, where the shutoffs and breaker panel are, part numbers. Add them here or just tell the assistant.</p>
+          <p className="muted">Filter sizes, where the shutoffs and breaker panel are, paint colors, part numbers. Add them here or just tell the assistant.</p>
         </Empty>
       )}
       {TOPICS.map((t) => {
@@ -47,7 +47,11 @@ export function InfoPage() {
               <tbody>
                 {list.map((f) => (
                   <tr key={f.id} className="hs-click" onClick={() => setEdit(f)}>
-                    <td>{f.label}</td>
+                    <td>
+                      <button type="button" className="link hs-open">
+                        {f.label}
+                      </button>
+                    </td>
                     <td>
                       <strong>{f.value}</strong>
                       {f.notes && <div className="muted small">{f.notes}</div>}
@@ -85,24 +89,24 @@ export function InfoPage() {
           </table>
         </section>
       )}
-      {edit && <FactSheet fact={edit} onClose={() => setEdit(null)} onDelete={edit.id ? () => (remove('facts', edit.id!), setEdit(null)) : undefined} />}
+      {edit && <FactSheet key={edit.id} fact={edit} onClose={() => setEdit(null)} />}
     </div>
   )
 }
 
-function FactSheet({ fact, onClose, onDelete }: { fact: Partial<Fact>; onClose(): void; onDelete?(): void }) {
-  const { create, patch } = useHouse()
+function FactSheet({ fact, onClose }: { fact: Partial<Fact>; onClose(): void }) {
+  const { create, patch, remove } = useHouse()
   const [d, setD] = useState<Partial<Fact>>({ label: '', value: '', notes: '', place_id: null, ...fact })
   const save = () => {
     if (!d.label?.trim()) return
     const row = { topic: d.topic ?? 'other', label: d.label.trim(), value: d.value ?? '', notes: d.notes ?? '', place_id: d.place_id ?? null }
-    if (fact.id) patch('facts', fact.id, row)
+    if (fact.id) patch('facts', fact.id, changes<Fact>(fact, row))
     else create<Fact>('facts', { ...row, item_id: null, position: Date.now() / 1000 })
     onClose()
   }
   const [hintLabel, hintValue] = HINTS[d.topic ?? 'other'].replace('e.g. ', '').split(' · ')
   return (
-    <Sheet title={fact.id ? 'Edit fact' : 'New fact'} onClose={onClose} onSubmit={save} draft={d} footer={onDelete && <button type="button" className="danger" onClick={onDelete}>Delete</button>}>
+    <Sheet title={fact.id ? 'Edit fact' : 'New fact'} onClose={onClose} onSubmit={save} onDelete={fact.id ? () => remove('facts', fact.id!) : undefined} draft={d}>
       <div className="hs-form">
         <Field label="Kind">
           <select value={d.topic} onChange={(e) => setD({ ...d, topic: e.target.value as FactTopic })}>
@@ -117,7 +121,7 @@ function FactSheet({ fact, onClose, onDelete }: { fact: Partial<Fact>; onClose()
           <PlaceSelect value={d.place_id ?? null} onChange={(v) => setD({ ...d, place_id: v })} empty="Whole house" />
         </Field>
         <Field label="What" wide>
-          <input autoFocus value={d.label} placeholder={hintLabel} onChange={(e) => setD({ ...d, label: e.target.value })} required />
+          <input autoFocus={!fact.id} value={d.label} placeholder={hintLabel} onChange={(e) => setD({ ...d, label: e.target.value })} required />
         </Field>
         <Field label="Answer" wide>
           <input value={d.value} placeholder={hintValue} onChange={(e) => setD({ ...d, value: e.target.value })} />

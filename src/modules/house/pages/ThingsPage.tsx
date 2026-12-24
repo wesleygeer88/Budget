@@ -1,9 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useToast } from '../../../core/feedback'
 import { Empty, Field, ItemSelect, PlaceSelect, Sheet, TxnPicker } from '../components/ui'
 import type { Category, Fact, Item, Place, PlaceKind } from '../lib/model'
-import { itemsIn, matches, money, placeAndInside, placePath, placeTree, whereIs } from '../lib/places'
-import { newId, useHouse } from '../lib/store'
+import { itemAndInside, itemsIn, matches, money, placeAndInside, placePath, placeTree, whereIs } from '../lib/places'
+import { changes, newId, useHouse } from '../lib/store'
+import { onDate, onDay } from '../lib/words'
+
+const NEW_THING = { place_id: null, in_item_id: null, category_id: null, quantity: 1, notes: '', budget_txn_id: null }
 
 /** Everything you own, by place. */
 export function ThingsPage() {
@@ -14,6 +18,7 @@ export function ThingsPage() {
   const [q, setQ] = useState('')
   const [quick, setQuick] = useState('')
   const [editPlace, setEditPlace] = useState<Partial<Place> | null>(null)
+  const [categories, setCategories] = useState(false)
 
   const set = (k: string, v: string | null) => {
     const next = new URLSearchParams(params)
@@ -29,45 +34,38 @@ export function ThingsPage() {
     return m
   }, [data.places, data.items])
 
+  const found = useMemo(() => {
+    if (!q.trim()) return data.items
+    return data.items.filter((i) => {
+      const facts = data.facts.filter((f) => f.item_id === i.id)
+      const cat = data.categories.find((c) => c.id === i.category_id)?.name ?? ''
+      return matches(`${i.name} ${i.notes} ${cat} ${whereIs(data.places, data.items, i)} ${facts.map((f) => `${f.label} ${f.value}`).join(' ')}`, q)
+    })
+  }, [data, q])
   const list = useMemo(() => {
-    let items = place ? itemsIn(data.places, data.items, place.id) : data.items
-    if (q.trim()) {
-      items = items.filter((i) => {
-        const facts = data.facts.filter((f) => f.item_id === i.id)
-        const cat = data.categories.find((c) => c.id === i.category_id)?.name ?? ''
-        return matches(`${i.name} ${i.notes} ${cat} ${whereIs(data.places, data.items, i)} ${facts.map((f) => `${f.label} ${f.value}`).join(' ')}`, q)
-      })
-    }
-    return items
-  }, [place, data, q])
+    const here = place && new Set(itemsIn(data.places, data.items, place.id))
+    return found.filter((i) => !here || here.has(i)).sort((a, b) => a.name.localeCompare(b.name))
+  }, [data.items, data.places, found, place])
 
   const addQuick = () => {
     const name = quick.trim()
     if (!name) return
-    create<Item>('items', {
-      name,
-      place_id: place?.id ?? null,
-      in_item_id: null,
-      category_id: null,
-      quantity: 1,
-      notes: '',
-      budget_txn_id: null,
-      created_by: data.me,
-      created_at: '',
-      updated_by: data.me,
-      updated_at: '',
-    })
+    create<Item>('items', { ...NEW_THING, name, place_id: place?.id ?? null })
     setQuick('')
   }
 
   const tree = placeTree(data.places)
   const item = data.items.find((i) => i.id === itemId)
+  const placeFacts = place ? data.facts.filter((f) => f.place_id === place.id && !f.item_id) : []
 
   return (
     <div className="hs-page wide">
       <div className="hs-head">
         <h1>{place ? placePath(data.places, place.id) : 'All things'}</h1>
-        <input className="hs-search" type="search" placeholder="Search things" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button type="button" className="small" onClick={() => setCategories(true)}>
+          Categories
+        </button>
+        <input className="hs-search" type="search" placeholder="Search things" aria-label="Search things" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <div className="hs-split">
         <aside className="hs-tree">
@@ -103,6 +101,16 @@ export function ThingsPage() {
         </aside>
 
         <section className="hs-main">
+          {place && (place.notes || placeFacts.length > 0) && (
+            <div className="hs-about small">
+              {placeFacts.map((f) => (
+                <div key={f.id}>
+                  {f.label}: <strong>{f.value}</strong>
+                </div>
+              ))}
+              {place.notes && <div className="muted">{place.notes}</div>}
+            </div>
+          )}
           <form
             className="hs-quick"
             onSubmit={(e) => {
@@ -115,30 +123,40 @@ export function ThingsPage() {
               Add
             </button>
           </form>
-          {list.length === 0 ? (
-            data.items.length === 0 ? (
-              <Empty icon="📦" title="Nothing here yet">
-                <p className="muted">Add rooms on the left, then add things here, or just tell the assistant on the Ask page where you put something.</p>
-              </Empty>
+          {data.items.length === 0 ? (
+            <Empty icon="📦" title="Nothing here yet">
+              <p className="muted">Add your rooms with + Room, then the things in them. Or just tell the assistant on the Ask page where you put something.</p>
+            </Empty>
+          ) : list.length === 0 ? (
+            q.trim() ? (
+              <p className="muted">
+                Nothing{place ? ` in ${place.name}` : ''} matches “{q.trim()}”.{' '}
+                {place && found.length > 0 && (
+                  <button type="button" className="link" onClick={() => set('place', null)}>
+                    Show the {found.length === 1 ? 'one' : found.length} elsewhere
+                  </button>
+                )}
+              </p>
             ) : (
-              <p className="muted">Nothing matches.</p>
+              <p className="muted">Nothing in {place?.name} yet.</p>
             )
           ) : (
             <ul className="hs-list">
               {list.map((i) => (
-                <ItemRow key={i.id} item={i} showWhere onOpen={() => set('item', i.id)} />
+                <ItemRow key={i.id} item={i} onOpen={() => set('item', i.id)} />
               ))}
             </ul>
           )}
         </section>
       </div>
-      {item && <ItemSheet item={item} onClose={() => set('item', null)} />}
-      {editPlace && <PlaceSheet place={editPlace} onClose={() => setEditPlace(null)} />}
+      {item && <ItemSheet key={item.id} item={item} onOpen={(id) => set('item', id)} onClose={() => set('item', null)} />}
+      {editPlace && <PlaceSheet place={editPlace} onClose={() => setEditPlace(null)} onDeleted={() => editPlace.id === placeId && set('place', null)} />}
+      {categories && <CategoriesSheet onClose={() => setCategories(false)} />}
     </div>
   )
 }
 
-function ItemRow({ item, showWhere, onOpen }: { item: Item; showWhere?: boolean; onOpen(): void }) {
+function ItemRow({ item, onOpen }: { item: Item; onOpen(): void }) {
   const { data } = useHouse()
   const cat = data.categories.find((c) => c.id === item.category_id)?.name
   const facts = data.facts.filter((f) => f.item_id === item.id)
@@ -148,10 +166,11 @@ function ItemRow({ item, showWhere, onOpen }: { item: Item; showWhere?: boolean;
       <button type="button" className="hs-row-btn" onClick={onOpen}>
         <span className="hs-grow">
           <strong>{item.name}</strong>
-          {item.quantity !== 1 && <span className="muted"> ×{item.quantity}</span>}
+          {item.quantity > 1 && <span className="muted"> ×{item.quantity}</span>}
+          {item.quantity === 0 && <span className="tag hs-no">None left</span>}
           {inside > 0 && <span className="tag">{inside} inside</span>}
           {cat && <span className="tag">{cat}</span>}
-          {showWhere && <div className="muted small">{whereIs(data.places, data.items, item) || 'Place unknown'}</div>}
+          <div className="muted small">{whereIs(data.places, data.items, item) || 'Place unknown'}</div>
           {facts.length > 0 && <div className="small hs-facts-inline">{facts.map((f) => `${f.label}: ${f.value}`).join(' · ')}</div>}
         </span>
       </button>
@@ -159,15 +178,24 @@ function ItemRow({ item, showWhere, onOpen }: { item: Item; showWhere?: boolean;
   )
 }
 
-function ItemSheet({ item, onClose }: { item: Item; onClose(): void }) {
+function ItemSheet({ item, onOpen, onClose }: { item: Item; onOpen(id: string): void; onClose(): void }) {
   const { data, patch, remove, create, nameOf } = useHouse()
+  const [was] = useState(item)
   const [draft, setDraft] = useState(item)
   const [newCat, setNewCat] = useState('')
+  const [newInside, setNewInside] = useState('')
   const [picking, setPicking] = useState(false)
-  const [confirm, setConfirm] = useState(false)
   const facts = data.facts.filter((f) => f.item_id === item.id)
   const txn = data.itemTxns.find((t) => t.id === draft.budget_txn_id)
   const inside = data.items.filter((i) => i.in_item_id === item.id)
+  const notInto = useMemo(() => itemAndInside(data.items, item.id), [data.items, item.id])
+  /** Something in a bin is wherever the bin is. */
+  const bin = data.items.find((i) => i.id === draft.in_item_id)
+  const outer = useMemo(() => {
+    let at = bin
+    for (let i = 0; at?.in_item_id && i < 30; i++) at = data.items.find((x) => x.id === at!.in_item_id) ?? at
+    return at
+  }, [bin, data.items])
 
   const save = () => {
     let category_id = draft.category_id
@@ -175,47 +203,30 @@ function ItemSheet({ item, onClose }: { item: Item; onClose(): void }) {
       const existing = data.categories.find((c) => c.name.toLowerCase() === newCat.trim().toLowerCase())
       category_id = existing?.id ?? create<Category>('categories', { name: newCat.trim(), position: data.categories.length + 1 })
     } else if (category_id === '__new') category_id = null
-    const changed: Record<string, unknown> = {}
-    for (const k of ['name', 'place_id', 'in_item_id', 'quantity', 'notes', 'budget_txn_id'] as const) if (draft[k] !== item[k]) changed[k] = draft[k]
-    if (category_id !== item.category_id) changed.category_id = category_id
-    if (Object.keys(changed).length) patch('items', item.id, changed)
+    const { name, in_item_id, place_id, quantity, notes, budget_txn_id } = draft
+    if (!name.trim()) return
+    patch('items', item.id, changes<Item>(was, { name: name.trim(), in_item_id, place_id: bin ? null : place_id, quantity, notes, budget_txn_id, category_id }))
+    addInside()
     onClose()
+  }
+  const addInside = () => {
+    if (!newInside.trim()) return
+    create<Item>('items', { ...NEW_THING, name: newInside.trim(), in_item_id: item.id })
+    setNewInside('')
   }
 
   return (
-    <Sheet
-      title={item.name}
-      onClose={onClose}
-      onSubmit={save}
-      draft={[draft, newCat]}
-      footer={
-        confirm ? (
-          <button
-            type="button"
-            className="danger"
-            onClick={() => {
-              remove('items', item.id)
-              onClose()
-            }}
-          >
-            Really delete
-          </button>
-        ) : (
-          <button type="button" className="danger" onClick={() => setConfirm(true)}>
-            Delete
-          </button>
-        )
-      }
-    >
+    <Sheet title={item.name} onClose={onClose} onSubmit={save} onDelete={() => remove('items', item.id)} draft={[draft, newCat, newInside]}>
       <div className="hs-form">
         <Field label="Name" wide>
           <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} required />
         </Field>
         <Field label="Place">
-          <PlaceSelect value={draft.place_id} onChange={(v) => setDraft({ ...draft, place_id: v })} empty="Place unknown" />
+          <PlaceSelect value={bin ? (outer?.place_id ?? null) : draft.place_id} onChange={(v) => setDraft({ ...draft, place_id: v, in_item_id: null })} empty="Place unknown" />
+          {bin && <span className="small">It's wherever {bin.name} is. Choose another place to take it out.</span>}
         </Field>
         <Field label="Inside (bin or box)">
-          <ItemSelect value={draft.in_item_id} onChange={(v) => setDraft({ ...draft, in_item_id: v })} filter={(id) => id !== item.id} />
+          <ItemSelect value={draft.in_item_id} onChange={(v) => setDraft({ ...draft, in_item_id: v, place_id: v ? null : (outer?.place_id ?? draft.place_id) })} filter={(id) => !notInto.has(id)} />
         </Field>
         <Field label="Category">
           <select value={draft.category_id ?? ''} onChange={(e) => setDraft({ ...draft, category_id: e.target.value || null })}>
@@ -230,7 +241,7 @@ function ItemSheet({ item, onClose }: { item: Item; onClose(): void }) {
           {draft.category_id === '__new' && <input placeholder="Category name" value={newCat} onChange={(e) => setNewCat(e.target.value)} autoFocus />}
         </Field>
         <Field label="How many">
-          <input type="number" min={0} value={draft.quantity} onChange={(e) => setDraft({ ...draft, quantity: Math.max(0, Number(e.target.value) || 0) })} />
+          <input type="number" inputMode="numeric" min={0} value={draft.quantity} onChange={(e) => setDraft({ ...draft, quantity: Math.max(0, Math.round(Number(e.target.value)) || 0) })} />
         </Field>
         <Field label="Notes" wide>
           <textarea rows={2} value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} />
@@ -239,17 +250,37 @@ function ItemSheet({ item, onClose }: { item: Item; onClose(): void }) {
 
       <FactsEditor facts={facts} newFact={{ item_id: item.id, place_id: null, topic: 'size' }} />
 
-      {inside.length > 0 && (
+      <div className="hs-facts">
         <div className="small">
-          <strong>Inside:</strong> {inside.map((i) => i.name).join(', ')}
+          <strong>Inside</strong> <span className="muted">if it's a bin, box or drawer: what's in it</span>
         </div>
-      )}
+        {inside.length > 0 && (
+          <div className="hs-inline">
+            {inside.map((i) => (
+              <button key={i.id} type="button" className="small" onClick={() => onOpen(i.id)}>
+                {i.name}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="hs-quick">
+          <input
+            placeholder={`Add something in ${item.name}…`}
+            value={newInside}
+            onChange={(e) => setNewInside(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && newInside.trim() && (e.preventDefault(), addInside())}
+          />
+          <button type="button" className="small" onClick={addInside} disabled={!newInside.trim()}>
+            Add
+          </button>
+        </div>
+      </div>
 
       <div className="hs-inline small">
         <strong>Purchase:</strong>
         {draft.budget_txn_id ? (
           <>
-            <span>{txn ? `${txn.date} · ${txn.description} · ${money(txn.amount_cents)}` : 'Linked Budget purchase'}</span>
+            <span>{txn ? `${onDate(txn.date)} · ${txn.description} · ${money(txn.amount_cents)}` : 'Linked Budget purchase'}</span>
             <button type="button" className="link" onClick={() => setDraft({ ...draft, budget_txn_id: null })}>
               Unlink
             </button>
@@ -261,8 +292,8 @@ function ItemSheet({ item, onClose }: { item: Item; onClose(): void }) {
         )}
       </div>
       <p className="muted small">
-        Added {item.created_by ? `by ${nameOf(item.created_by)} ` : ''}
-        {item.created_at ? `on ${item.created_at.slice(0, 10)}` : ''}
+        Added{item.created_by ? ` by ${nameOf(item.created_by)}` : ''} {onDay(item.created_at)}
+        {item.updated_at > item.created_at && `, changed${item.updated_by ? ` by ${nameOf(item.updated_by)}` : ''} ${onDay(item.updated_at)}`}
       </p>
       {picking && (
         <TxnPicker
@@ -277,7 +308,7 @@ function ItemSheet({ item, onClose }: { item: Item; onClose(): void }) {
   )
 }
 
-/** Edit facts in place: label, value, delete; plus a row to add one. */
+/** Edit facts in place: label, value, delete; plus a row to add one. Each is saved when you leave it. */
 export function FactsEditor({ facts, newFact }: { facts: Fact[]; newFact: Pick<Fact, 'item_id' | 'place_id' | 'topic'> }) {
   const { patch, remove, create } = useHouse()
   const [label, setLabel] = useState('')
@@ -288,28 +319,25 @@ export function FactsEditor({ facts, newFact }: { facts: Fact[]; newFact: Pick<F
     setLabel('')
     setValue('')
   }
+  const enterSaves = (e: React.KeyboardEvent<HTMLInputElement>) => e.key === 'Enter' && (e.preventDefault(), e.currentTarget.blur())
   return (
     <div className="hs-facts">
       <div className="small">
-        <strong>Facts</strong> <span className="muted">sizes, part numbers, settings</span>
+        <strong>Facts</strong> <span className="muted">sizes, part numbers, paint, settings</span>
       </div>
       {facts.map((f) => (
         <div key={f.id} className="hs-fact-row">
-          <input defaultValue={f.label} aria-label="Fact" onBlur={(e) => e.target.value.trim() && e.target.value !== f.label && patch('facts', f.id, { label: e.target.value.trim() })} />
-          <input defaultValue={f.value} aria-label="Value" onBlur={(e) => e.target.value !== f.value && patch('facts', f.id, { value: e.target.value })} />
+          <input defaultValue={f.label} aria-label="Fact" onKeyDown={enterSaves} onBlur={(e) => e.target.value.trim() && e.target.value !== f.label && patch('facts', f.id, { label: e.target.value.trim() })} />
+          <input defaultValue={f.value} aria-label={`Value of ${f.label}`} onKeyDown={enterSaves} onBlur={(e) => e.target.value !== f.value && patch('facts', f.id, { value: e.target.value })} />
           <button type="button" className="icon" aria-label={`Delete ${f.label}`} onClick={() => remove('facts', f.id)}>
             ✕
           </button>
         </div>
       ))}
-      <div className="hs-fact-row">
-        <input
-          placeholder="e.g. Socket size"
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())}
-        />
-        <input placeholder="e.g. 10 mm" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())} />
+      {/* A fact that's all typed in is added when you go on to something else, like Save. */}
+      <div className="hs-fact-row" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && value.trim() && add()}>
+        <input placeholder="e.g. Socket size" aria-label="New fact" value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())} />
+        <input placeholder="e.g. 10 mm" aria-label="Value of the new fact" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())} />
         <button type="button" className="small" onClick={add} disabled={!label.trim()}>
           Add
         </button>
@@ -318,51 +346,32 @@ export function FactsEditor({ facts, newFact }: { facts: Fact[]; newFact: Pick<F
   )
 }
 
-function PlaceSheet({ place, onClose }: { place: Partial<Place>; onClose(): void }) {
+function PlaceSheet({ place, onClose, onDeleted }: { place: Partial<Place>; onClose(): void; onDeleted(): void }) {
   const { data, create, patch, remove } = useHouse()
   const [draft, setDraft] = useState<Partial<Place>>({ name: '', notes: '', ...place })
-  const [confirm, setConfirm] = useState(false)
-  const existing = place.id ? data.places.find((p) => p.id === place.id) : undefined
-  const exclude = existing ? placeAndInside(data.places, existing.id) : undefined
-  const facts = existing ? data.facts.filter((f) => f.place_id === existing.id && !f.item_id) : []
+  const exclude = place.id ? placeAndInside(data.places, place.id) : undefined
+  const facts = place.id ? data.facts.filter((f) => f.place_id === place.id && !f.item_id) : []
 
   const save = () => {
     const name = draft.name?.trim()
     if (!name) return
     const kind: PlaceKind = draft.parent_id ? 'spot' : draft.kind === 'outside' ? 'outside' : 'room'
-    if (existing) patch('places', existing.id, { name, parent_id: draft.parent_id ?? null, kind, notes: draft.notes ?? '' })
-    else create<Place>('places', { id: newId(), name, parent_id: draft.parent_id ?? null, kind, notes: draft.notes ?? '', position: Date.now() / 1000 })
+    const row = { name, parent_id: draft.parent_id ?? null, kind, notes: draft.notes ?? '' }
+    if (place.id) patch('places', place.id, changes<Place>(place, row))
+    else create<Place>('places', { id: newId(), ...row, position: Date.now() / 1000 })
     onClose()
   }
   return (
     <Sheet
-      title={existing ? `Edit ${existing.name}` : draft.parent_id ? 'New spot' : draft.kind === 'outside' ? 'New outside area' : 'New room'}
+      title={place.id ? `Edit ${place.name}` : draft.parent_id ? 'New spot' : draft.kind === 'outside' ? 'New outside area' : 'New room'}
       onClose={onClose}
       onSubmit={save}
+      onDelete={place.id ? () => (remove('places', place.id!), onDeleted()) : undefined}
       draft={draft}
-      footer={
-        existing &&
-        (confirm ? (
-          <button
-            type="button"
-            className="danger"
-            onClick={() => {
-              remove('places', existing.id)
-              onClose()
-            }}
-          >
-            Really delete
-          </button>
-        ) : (
-          <button type="button" className="danger" onClick={() => setConfirm(true)} title="Things and spots inside move up a level">
-            Delete
-          </button>
-        ))
-      }
     >
       <div className="hs-form">
         <Field label="Name" wide>
-          <input autoFocus value={draft.name ?? ''} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder={draft.parent_id ? 'e.g. Top shelf' : 'e.g. Garage'} required />
+          <input autoFocus={!place.id} value={draft.name ?? ''} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder={draft.parent_id ? 'e.g. Top shelf' : 'e.g. Garage'} required />
         </Field>
         <Field label="Inside">
           <PlaceSelect value={draft.parent_id ?? null} onChange={(v) => setDraft({ ...draft, parent_id: v })} exclude={exclude} empty="Nothing (top level)" />
@@ -379,8 +388,53 @@ function PlaceSheet({ place, onClose }: { place: Partial<Place>; onClose(): void
           <textarea rows={2} value={draft.notes ?? ''} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} />
         </Field>
       </div>
-      {existing && <FactsEditor facts={facts} newFact={{ item_id: null, place_id: existing.id, topic: 'other' }} />}
-      {confirm && <p className="small muted">Things and spots inside {existing?.name} will move up a level; nothing else is deleted.</p>}
+      {place.id && <FactsEditor facts={facts} newFact={{ item_id: null, place_id: place.id, topic: 'other' }} />}
+    </Sheet>
+  )
+}
+
+/** Rename, add and delete categories. Each change is saved when you leave its field. */
+function CategoriesSheet({ onClose }: { onClose(): void }) {
+  const { data, create, patch, remove } = useHouse()
+  const toast = useToast()
+  const [name, setName] = useState('')
+  const taken = (n: string, except?: string) => data.categories.some((c) => c.id !== except && c.name.toLowerCase() === n.toLowerCase())
+  const rename = (c: Category, field: HTMLInputElement) => {
+    const n = field.value.trim()
+    if (n && n !== c.name && !taken(n, c.id)) return patch('categories', c.id, { name: n })
+    if (n !== c.name && n) toast(`There's already a category called ${n}.`, { bad: true })
+    field.value = c.name
+  }
+  const add = () => {
+    const n = name.trim()
+    if (!n) return
+    if (taken(n)) return void toast(`There's already a category called ${n}.`, { bad: true })
+    create<Category>('categories', { name: n, position: Math.max(0, ...data.categories.map((c) => c.position)) + 1 })
+    setName('')
+  }
+  return (
+    <Sheet title="Categories" onClose={onClose}>
+      <p className="muted small">Change a name and it changes on every thing. Deleting a category keeps its things.</p>
+      <div className="hs-cats">
+        {data.categories.map((c) => {
+          const n = data.items.filter((i) => i.category_id === c.id).length
+          return (
+            <div key={c.id} className="hs-cat">
+              <input defaultValue={c.name} aria-label={c.name} onBlur={(e) => rename(c, e.target)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+              <span className="muted small num">{n ? `${n} thing${n === 1 ? '' : 's'}` : ''}</span>
+              <button type="button" className="icon" aria-label={`Delete ${c.name}`} onClick={() => remove('categories', c.id)}>
+                ✕
+              </button>
+            </div>
+          )
+        })}
+        <div className="hs-cat">
+          <input placeholder="New category" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())} />
+          <button type="button" className="small" onClick={add} disabled={!name.trim()}>
+            Add
+          </button>
+        </div>
+      </div>
     </Sheet>
   )
 }

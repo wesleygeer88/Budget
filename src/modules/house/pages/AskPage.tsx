@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { preparePhoto } from '../../../core/photo'
-import { matches, placePath, whereIs } from '../lib/places'
+import { findInHouse } from '../lib/find'
 import { useHouse } from '../lib/store'
 
 const EXAMPLES = ['Where is the drill?', 'I put the camping tent in the attic', 'The lawn mower blade bolt takes a 15 mm socket', 'What size furnace filter do we use?']
@@ -27,19 +27,7 @@ export function AskPage() {
   }
 
   // Instant matches while typing, without waiting for the assistant.
-  const hits = useMemo(() => {
-    const q = text.trim()
-    if (q.length < 2) return []
-    const out: { key: string; label: string; detail: string; to: string }[] = []
-    for (const i of data.items) {
-      const facts = data.facts.filter((f) => f.item_id === i.id)
-      if (matches(`${i.name} ${i.notes} ${facts.map((f) => `${f.label} ${f.value}`).join(' ')}`, q))
-        out.push({ key: i.id, label: i.name, detail: whereIs(data.places, data.items, i) || 'place unknown', to: `/house/things?item=${i.id}` })
-    }
-    for (const f of data.facts.filter((f) => !f.item_id))
-      if (matches(`${f.label} ${f.value} ${f.notes}`, q)) out.push({ key: f.id, label: `${f.label}: ${f.value}`, detail: placePath(data.places, f.place_id), to: '/house/info' })
-    return out.slice(0, 6)
-  }, [text, data])
+  const hits = useMemo(() => (text.trim().length < 2 ? [] : findInHouse(data, text).slice(0, 6)), [text, data])
 
   return (
     <div className="hs-page hs-ask">
@@ -105,7 +93,6 @@ export function AskPage() {
             ref={fileRef}
             type="file"
             accept="image/*"
-            capture="environment"
             hidden
             onChange={async (e) => {
               const f = e.target.files?.[0]
@@ -137,7 +124,7 @@ export function AskPage() {
             {hits.map((h) => (
               <li key={h.key}>
                 <Link to={h.to}>
-                  <strong>{h.label}</strong> <span className="muted">{h.detail}</span>
+                  <span aria-hidden>{h.icon}</span> <strong>{h.label}</strong> <span className="muted">{h.detail}</span>
                 </Link>
               </li>
             ))}

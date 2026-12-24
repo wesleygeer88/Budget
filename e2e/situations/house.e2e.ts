@@ -1,4 +1,4 @@
-import { ANN, day, expect, id, month, situation, type App, type Page } from '../app'
+import { ANN, comeBack, day, expect, id, month, situation, type App, type Page } from '../app'
 import { book, txn } from './book'
 
 type Row = Record<string, unknown> & { id: string }
@@ -12,11 +12,8 @@ const house = (app: App) => app.send('get', '/house') as unknown as Promise<Reco
 const sheet = (page: Page) => page.getByRole('dialog').last()
 const save = (page: Page) => sheet(page).getByRole('button', { name: 'Save' }).click()
 const undo = (page: Page) => page.getByRole('status').getByRole('button', { name: 'Undo' }).click()
-/** The first Delete in an open window, then its "really?" step. */
-async function deleteOpen(page: Page) {
-  await sheet(page).getByRole('button', { name: /^Delete/ }).click()
-  await page.getByRole('button', { name: /Really delete|^Delete/ }).last().click()
-}
+/** Delete what's in the open window. */
+const deleteOpen = (page: Page) => sheet(page).getByRole('button', { name: 'Delete', exact: true }).click()
 
 situation('H1', 'Put the drill in the garage today, ask where it is next month', 'both', async ({ page, app }) => {
   await add(app, 'places', { name: 'Garage', kind: 'room' })
@@ -39,7 +36,7 @@ situation('H2', 'Move the ornament bin to the attic and what is in it moves too'
   const bin = await add(app, 'items', { name: 'Red bin', place_id: garage.id })
   await add(app, 'items', { name: 'Ornaments', in_item_id: bin.id })
   await page.goto('/house/things')
-  await page.getByRole('button', { name: /Red bin 1 inside|Red bin/ }).first().click()
+  await page.getByRole('button', { name: /^Red bin/ }).click()
   await sheet(page).getByLabel('Place').selectOption({ label: 'Attic' })
   await save(page)
   await expect(page.getByRole('listitem').filter({ hasText: 'Ornaments' })).toContainText('Attic › in Red bin')
@@ -262,8 +259,8 @@ situation('H21', 'Checked off the gutters in Tasks: Maintenance shows it the nex
   const row = page.getByRole('listitem').filter({ hasText: 'Clean gutters' })
   await expect(row).toContainText('not done yet')
   const task = (await app.tasks()).tasks[0]
-  await app.send('post', `/tasks/items/${task.id}/complete`, { date: day(), next_due: day(92) }, ANN)
-  await page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')))
+  await app.send('post', `/tasks/items/${task.id}/complete`, { completion_id: id('c'), next_due: { date: day(92), time: null } }, ANN)
+  await comeBack(page)
   await expect(row).toContainText('last done')
 })
 
@@ -274,4 +271,86 @@ situation('H22', 'Is the roof repair still under warranty?', 'both', async ({ pa
   await expect(page.getByRole('listitem').filter({ hasText: 'Roof leak' })).toContainText(/warranty (to|until)/i)
   await expect(page.getByRole('listitem').filter({ hasText: 'Old gutter fix' })).toContainText(/warranty (ended|expired)/i)
   await expect(page.getByRole('main')).not.toContainText(month())
+})
+
+situation('H23', 'Deleted the garage by mistake: Undo puts the shelf, the bin and everything back', 'both', async ({ page, app }) => {
+  const garage = await add(app, 'places', { name: 'Garage' })
+  const shelf = await add(app, 'places', { name: 'Tool shelf', kind: 'spot', parent_id: garage.id })
+  const bin = await add(app, 'items', { name: 'Red bin', place_id: shelf.id })
+  await add(app, 'items', { name: 'Tent', in_item_id: bin.id })
+  await add(app, 'items', { name: 'Mower', place_id: garage.id })
+  await page.goto('/house/things')
+  const row = (name: string) => page.locator('.hs-list').getByRole('listitem').filter({ hasText: name })
+  await page.getByRole('button', { name: 'Edit Garage' }).click()
+  await deleteOpen(page)
+  await expect(row('Mower')).toContainText('Place unknown')
+  await expect(row('Tent')).toContainText('Tool shelf › in Red bin')
+  await undo(page)
+  await expect(row('Mower')).toContainText('Garage')
+  await expect(row('Tent')).toContainText('Garage › Tool shelf › in Red bin')
+  await page.reload()
+  await expect(row('Tent')).toContainText('Garage › Tool shelf › in Red bin')
+})
+
+situation('H24', 'Both of us fixing the same plumber at once: the phone number and the note are both kept', 'both', async ({ page, ann, app }) => {
+  await add(app, 'contacts', { name: 'Pat Plumber', phone: '555-0100' })
+  for (const p of [page, ann]) {
+    await p.goto('/house/contractors')
+    await p.getByRole('button', { name: /Pat Plumber/ }).click()
+  }
+  await sheet(page).getByLabel('Phone').fill('555-0199')
+  await sheet(ann).getByLabel('Notes').fill('Nice, but always late')
+  await save(page)
+  await save(ann)
+  await expect.poll(async () => (await house(app)).contacts[0]).toMatchObject({ phone: '555-0199', notes: 'Nice, but always late' })
+})
+
+situation('H25', 'Deleted a contractor last week and need them after all', 'both', async ({ page, app }) => {
+  const pat = await add(app, 'contacts', { name: 'Pat Plumber', phone: '555-0100' })
+  await app.send('delete', `/house/contacts/${pat.id}`, undefined, ANN)
+  await page.goto('/house/contractors')
+  await expect(page.getByRole('main')).toContainText('No contractors yet')
+  await page.getByRole('link', { name: /Recently deleted/ }).click()
+  await page.getByRole('listitem').filter({ hasText: 'Pat Plumber' }).getByRole('button', { name: 'Bring back' }).click()
+  await expect(page.getByRole('main')).toContainText('Nothing deleted lately')
+  await page.goBack()
+  await expect(page.getByRole('link', { name: /555-0100/ })).toBeVisible()
+})
+
+situation('H26', 'Packing the Christmas bin: list what goes in it without leaving its window', 'both', async ({ page, app }) => {
+  const attic = await add(app, 'places', { name: 'Attic' })
+  await add(app, 'items', { name: 'Christmas bin', place_id: attic.id })
+  await page.goto('/house/things')
+  await page.getByRole('button', { name: /^Christmas bin/ }).click()
+  for (const t of ['Lights', 'Stockings', 'Wreath']) {
+    await sheet(page).getByPlaceholder(/Add something in/).fill(t)
+    await page.keyboard.press('Enter')
+  }
+  await save(page)
+  await expect(page.getByRole('listitem').filter({ hasText: 'Stockings' })).toContainText('Attic › in Christmas bin')
+  await expect(page.getByRole('listitem').filter({ hasText: 'Christmas bin' }).first()).toContainText('3 inside')
+  await expect.poll(async () => (await house(app)).items.filter((i) => i.in_item_id).length).toBe(3)
+})
+
+situation('H27', '"Where is the drill?" typed as a question finds it before the assistant answers', 'both', async ({ page, app }) => {
+  const garage = await add(app, 'places', { name: 'Garage' })
+  await add(app, 'items', { name: 'Cordless drill', place_id: garage.id })
+  await page.goto('/house')
+  await page.getByPlaceholder(/Ask or tell me/).fill('Where is the drill?')
+  await page.locator('.hs-hits').getByRole('link', { name: /Cordless drill.*Garage/ }).click()
+  await expect(sheet(page).getByLabel('Name')).toHaveValue('Cordless drill')
+})
+
+situation('H28', 'The gutters are somebody else\'s job now: take the reminder off, keep the history', 'computer', async ({ page, app }) => {
+  await chore(app, 'Clean gutters')
+  await page.goto('/house/maintenance')
+  const row = page.getByRole('listitem').filter({ hasText: 'Clean gutters' })
+  await row.getByRole('button', { name: /Done/ }).click()
+  await expect(row).toContainText('last done today')
+  await row.getByRole('button', { name: /^Clean gutters/ }).click()
+  await sheet(page).getByLabel('How often').fill('')
+  await save(page)
+  await expect(row).toContainText('No schedule · last done today')
+  await expect(row.getByRole('button', { name: /Done/ })).toHaveCount(0)
+  await expect.poll(async () => (await app.tasks()).tasks.length).toBe(0)
 })

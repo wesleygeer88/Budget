@@ -1,8 +1,8 @@
 /// <reference types="@cloudflare/workers-types" />
 import Anthropic from '@anthropic-ai/sdk'
-import { ID, bad, json, now, type Json } from './http'
+import { DATE, ID, bad, json, now, type Json } from './http'
 import { bump, insert, update } from './db'
-import { clean, RESOURCES } from './house'
+import { clean, itemInsideItself, loadHouse, RESOURCES } from './house'
 
 /**
  * The House assistant: ask where something is or what size it takes, tell it where you put
@@ -127,6 +127,16 @@ export function describeHouse(d: { places: Row[]; items: Row[]; categories: Row[
     return names.join(' > ')
   }
   const item = new Map(d.items.map((i) => [i.id as string, i]))
+  /** Something in a bin is where the bin is. */
+  const whereOf = (i: Row): string => {
+    const bins: string[] = []
+    let place = i.place_id
+    for (let at = item.get(i.in_item_id as string); at && bins.length < 20; at = item.get(at.in_item_id as string)) {
+      bins.unshift(`in "${at.name}"`)
+      place = at.place_id ?? place
+    }
+    return [pathOf(place), ...bins].filter(Boolean).join(' ') || 'place unknown'
+  }
   const cat = new Map(d.categories.map((c) => [c.id as string, c.name as string]))
   const factsOf = (key: 'item_id' | 'place_id', id: unknown) =>
     d.facts.filter((f) => f[key] === id && (key === 'place_id' ? !f.item_id : true)).map((f) => `${f.label}: ${f.value}`)
@@ -135,10 +145,8 @@ export function describeHouse(d: { places: Row[]; items: Row[]; categories: Row[
   if (!d.places.length) lines.push('(none yet)')
   lines.push('', 'ITEMS (id | name | where | category | qty | notes | facts)')
   for (const i of d.items) {
-    const bin = i.in_item_id ? item.get(i.in_item_id as string) : undefined
-    const where = [pathOf(i.place_id ?? bin?.place_id), bin ? `in "${bin.name}"` : ''].filter(Boolean).join(' ') || 'place unknown'
     const facts = factsOf('item_id', i.id)
-    lines.push(`${i.id} | ${i.name} | ${where} | ${cat.get(i.category_id as string) ?? ''} | ${i.quantity}${i.notes ? ` | ${i.notes}` : ''}${facts.length ? ` | ${facts.join('; ')}` : ''}`)
+    lines.push(`${i.id} | ${i.name} | ${whereOf(i)} | ${cat.get(i.category_id as string) ?? ''} | ${i.quantity}${i.notes ? ` | ${i.notes}` : ''}${facts.length ? ` | ${facts.join('; ')}` : ''}`)
   }
   if (!d.items.length) lines.push('(none yet)')
   const general = d.facts.filter((f) => !f.item_id && !f.place_id)
@@ -153,14 +161,16 @@ export function describeHouse(d: { places: Row[]; items: Row[]; categories: Row[
       lines.push(`${m.name} | ${[item.get(m.item_id as string)?.name, pathOf(m.place_id)].filter(Boolean).join(', ')} | ${m.due_string ?? ''}${m.season ? ` (${m.season})` : ''} | ${m.due_date ?? ''} | ${m.last_done_at ?? 'never'}`)
   }
   if (d.contacts.length) {
-    lines.push('', 'CONTRACTORS (name | trade | phone | hire again | notes)')
-    for (const c of d.contacts) lines.push(`${c.name} | ${c.trade} | ${c.phone} | ${c.hire_again === 1 ? 'yes' : c.hire_again === 0 ? 'no' : '?'}${c.notes ? ` | ${c.notes}` : ''}`)
+    lines.push('', 'CONTRACTORS (name | trade | phone, email, website | hire again | notes)')
+    for (const c of d.contacts) lines.push(`${c.name} | ${c.trade} | ${[c.phone, c.email, c.website].filter(Boolean).join(', ')} | ${c.hire_again === 1 ? 'yes' : c.hire_again === 0 ? 'no' : '?'}${c.notes ? ` | ${c.notes}` : ''}`)
   }
   if (d.jobs.length) {
     const contact = new Map(d.contacts.map((c) => [c.id as string, c.name as string]))
-    lines.push('', 'REPAIRS AND PROJECTS (kind | title | status | by | dates | notes)')
+    lines.push('', 'REPAIRS AND PROJECTS (kind | title | for | status | by | dates | warranty on the work until | notes)')
     for (const j of d.jobs)
-      lines.push(`${j.kind} | ${j.title} | ${j.status} | ${contact.get(j.contact_id as string) ?? ''} | ${[j.started_on, j.done_on].filter(Boolean).join(' to ')}${j.notes ? ` | ${j.notes}` : ''}`)
+      lines.push(
+        `${j.kind} | ${j.title} | ${[item.get(j.item_id as string)?.name, pathOf(j.place_id)].filter(Boolean).join(', ')} | ${j.status} | ${contact.get(j.contact_id as string) ?? ''} | ${[j.started_on, j.done_on].filter(Boolean).join(' to ')} | ${j.warranty_until ?? ''}${j.notes ? ` | ${j.notes}` : ''}`,
+      )
   }
   if (d.providers.length) {
     lines.push('', 'PROVIDERS (service | name | account | phone | website)')
@@ -169,34 +179,11 @@ export function describeHouse(d: { places: Row[]; items: Row[]; categories: Row[
   return lines.join('\n')
 }
 
-async function loadForPrompt(db: D1Database) {
-  const [places, items, categories, facts, maintenance, contacts, jobs, providers] = await db.batch([
-    db.prepare('SELECT * FROM house_places ORDER BY position, name'),
-    db.prepare('SELECT * FROM house_items ORDER BY name COLLATE NOCASE'),
-    db.prepare('SELECT * FROM house_categories ORDER BY position, name'),
-    db.prepare('SELECT * FROM house_facts ORDER BY position, created_at'),
-    db.prepare('SELECT m.*, t.due_date, t.due_string, (SELECT MAX(c.completed_at) FROM task_completions c WHERE c.task_id = m.task_id) AS last_done_at FROM house_maintenance m LEFT JOIN tasks t ON t.id = m.task_id AND t.deletion_id IS NULL'),
-    db.prepare('SELECT * FROM house_contacts ORDER BY name'),
-    db.prepare('SELECT * FROM house_jobs ORDER BY created_at DESC LIMIT 200'),
-    db.prepare('SELECT * FROM house_providers ORDER BY service, name'),
-  ])
-  return {
-    places: places.results as Row[],
-    items: items.results as Row[],
-    categories: categories.results as Row[],
-    facts: facts.results as Row[],
-    maintenance: maintenance.results as Row[],
-    contacts: contacts.results as Row[],
-    jobs: jobs.results as Row[],
-    providers: providers.results as Row[],
-  }
-}
-
 const idOrNull = (v: unknown) => (typeof v === 'string' && ID.test(v) ? v : null)
 
 /** Carry out one tool call. Returns text for the model and, on success, a line for the person. */
 async function runTool(db: D1Database, who: string | null, name: string, input: Json): Promise<{ result: string; change?: string; error?: boolean }> {
-  const exists = async (table: string, id: string | null) => !id || !!(await db.prepare(`SELECT 1 FROM ${table} WHERE id = ?1`).bind(id).first())
+  const exists = async (table: string, id: string | null) => !id || !!(await db.prepare(`SELECT 1 FROM ${table} WHERE id = ?1 AND deleted_at IS NULL`).bind(id).first())
   switch (name) {
     case 'add_place': {
       const parent = idOrNull(input.parent_id)
@@ -244,7 +231,7 @@ async function runTool(db: D1Database, who: string | null, name: string, input: 
     }
     case 'update_item': {
       const id = idOrNull(input.item_id)
-      const cur = id ? await db.prepare('SELECT name FROM house_items WHERE id = ?1').bind(id).first<{ name: string }>() : null
+      const cur = id ? await db.prepare('SELECT name FROM house_items WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<{ name: string }>() : null
       if (!id || !cur) return { result: 'item_id not found', error: true }
       const patch: Json = {}
       if (typeof input.name === 'string' && input.name.trim()) patch.name = input.name
@@ -256,7 +243,8 @@ async function runTool(db: D1Database, who: string | null, name: string, input: 
       if (input.in_item_id === '') patch.in_item_id = null
       else if (input.in_item_id !== null && input.in_item_id !== undefined) {
         const bin = idOrNull(input.in_item_id)
-        if (!bin || bin === id || !(await exists('house_items', bin))) return { result: 'in_item_id not found', error: true }
+        if (!bin || !(await exists('house_items', bin))) return { result: 'in_item_id not found', error: true }
+        if (await itemInsideItself(db, id, bin)) return { result: "An item can't go inside itself or something that is in it", error: true }
         patch.in_item_id = bin
       }
       if (typeof input.quantity === 'number') patch.quantity = input.quantity
@@ -321,8 +309,9 @@ export async function askHouse(body: Json, db: D1Database, who: string | null, a
   const { history, text, image } = parsed
 
   const client = new Anthropic({ apiKey })
-  const record = describeHouse(await loadForPrompt(db))
-  const today = new Date().toISOString().slice(0, 10)
+  const record = describeHouse(await loadHouse(db, who))
+  // The person's own day: after 7 or 8 in the evening the server's date is already tomorrow's.
+  const today = typeof body.today === 'string' && DATE.test(body.today) ? body.today : new Date().toISOString().slice(0, 10)
   const userContent: Anthropic.Beta.BetaContentBlockParam[] = []
   if (image) userContent.push({ type: 'image', source: { type: 'base64', media_type: image.media_type, data: image.data } })
   userContent.push({ type: 'text', text: text || 'Add what you see in this photo.' })
