@@ -14,6 +14,7 @@ const PROJECT: Spec = {
   name: { type: 'text', required: true },
   color: { type: 'text' },
   position: { type: 'num' },
+  parent_id: { type: 'ref' },
   favorite: { type: 'bool' },
   archived: { type: 'bool' },
 }
@@ -26,7 +27,9 @@ const LABEL: Spec = {
   name: { type: 'text', required: true },
   color: { type: 'text' },
   position: { type: 'num' },
+  favorite: { type: 'bool' },
 }
+const FILTER: Spec = { ...LABEL, query: { type: 'text', required: true } }
 const TASK: Spec = {
   content: { type: 'text', required: true },
   description: { type: 'longtext' },
@@ -101,9 +104,15 @@ function clean(body: Json, spec: Spec, creating: boolean): Json | string {
   return out
 }
 
-function parseRow(row: Json, jsonCols: string[]): Json {
-  const r = { ...row }
+function parseRow(row: unknown, jsonCols: string[]): Json {
+  const r = { ...(row as Json) }
   for (const c of jsonCols) if (typeof r[c] === 'string') r[c] = JSON.parse(r[c] as string)
+  return r
+}
+/** SQLite keeps yes and no as 1 and 0. */
+const flags = (row: unknown): Json => {
+  const r = { ...(row as Json) }
+  for (const c of ['favorite', 'archived']) if (c in r) r[c] = !!r[c]
   return r
 }
 
@@ -169,7 +178,7 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
 
   if (path === '' && method === 'GET') {
     await rememberPerson(db, who)
-    const [ver, projects, sections, labels, tasks, completions, people, deletions, comments] = await db.batch([
+    const [ver, projects, sections, labels, tasks, completions, people, deletions, comments, filters] = await db.batch([
       db.prepare('SELECT v FROM tasks_version WHERE id = 1'),
       db.prepare('SELECT * FROM task_projects WHERE deletion_id IS NULL ORDER BY position'),
       db.prepare('SELECT * FROM task_sections WHERE deletion_id IS NULL ORDER BY position'),
@@ -184,15 +193,17 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
            WHERE c.deleted_at IS NULL AND t.deletion_id IS NULL AND (t.completed_at IS NULL OR t.completed_at > ?1) ORDER BY c.created_at`,
         )
         .bind(daysAgo(30)),
+      db.prepare('SELECT * FROM task_filters ORDER BY position, name'),
     ])
     return json({
       version: (ver.results[0] as { v: number } | undefined)?.v ?? 0,
       me: who,
-      projects: projects.results.map((p) => ({ ...(p as Json), favorite: !!(p as Json).favorite, archived: !!(p as Json).archived })),
+      projects: projects.results.map(flags),
       sections: sections.results,
-      labels: labels.results,
-      tasks: tasks.results.map((t) => parseRow(t as Json, ['labels', 'recurrence'])),
-      completions: completions.results.map((c) => parseRow(c as Json, ['closed_ids', 'reopened'])),
+      labels: labels.results.map(flags),
+      filters: filters.results.map(flags),
+      tasks: tasks.results.map((t) => parseRow(t, ['labels', 'recurrence'])),
+      completions: completions.results.map((c) => parseRow(c, ['closed_ids', 'reopened'])),
       people: people.results,
       deletions: deletions.results,
       comments: comments.results,
@@ -216,6 +227,7 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
     projects: ['task_projects', PROJECT],
     sections: ['task_sections', SECTION],
     labels: ['task_labels', LABEL],
+    filters: ['task_filters', FILTER],
     items: ['tasks', TASK],
     comments: ['task_comments', COMMENT],
   }
@@ -279,6 +291,8 @@ export const tasksApi: ModuleApi = async (req, db, who, path) => {
 
   if (table === 'task_comments' && id && ((method === 'DELETE' && !action) || (method === 'POST' && action === 'restore')))
     return commit(db, [db.prepare('UPDATE task_comments SET deleted_at = ?2 WHERE id = ?1').bind(id, action ? null : now())])
+
+  if (table === 'task_filters' && method === 'DELETE' && id && !action) return commit(db, [db.prepare('DELETE FROM task_filters WHERE id = ?1').bind(id)])
 
   // Label: take it off every task too.
   if (table === 'task_labels' && method === 'DELETE' && id && !action) {

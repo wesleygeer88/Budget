@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Popover } from '../../../core/Popover'
 import { addDays, dayHeading, daysBetween, formatDue, MONTH_NAMES, WEEKDAY_NAMES, weekday } from '../lib/dates'
+import type { FilterList } from '../lib/filter'
 import type { Task } from '../lib/model'
 import { byDue, useTasks } from '../lib/store'
 import { DuePanel, moveTo, NO_DUE } from '../components/bits'
@@ -8,7 +9,8 @@ import { SelectButton } from '../components/SelectBar'
 import { DropZone, EmptyState, TaskRow } from '../components/TaskList'
 import { AddTaskLine } from '../components/TaskEditor'
 
-function FlatList({ tasks }: { tasks: Task[] }) {
+/** Tasks one after another, each with its project. */
+export function FlatList({ tasks }: { tasks: Task[] }) {
   const { data } = useTasks()
   return (
     <div role="list">
@@ -62,8 +64,8 @@ function Overdue({ tasks }: { tasks: Task[] }) {
 const longDate = (d: string) => `${WEEKDAY_NAMES[weekday(d)].slice(0, 3)} ${MONTH_NAMES[+d.slice(5, 7) - 1]} ${+d.slice(8)}`
 
 export function TodayView() {
-  const { data, today } = useTasks()
-  const open = data.tasks.filter((t) => !t.completed_at && t.due_date)
+  const { data, open: all, today } = useTasks()
+  const open = all.filter((t) => t.due_date)
   const overdue = open.filter((t) => t.due_date! < today).sort(byDue)
   const due = open.filter((t) => t.due_date === today).sort(byDue)
   const doneToday = data.completions.filter((c) => isLocalToday(c.completed_at, today)).length
@@ -100,9 +102,9 @@ const isLocalToday = (iso: string, today: string) => {
 }
 
 export function UpcomingView() {
-  const { data, today, updateTask } = useTasks()
+  const { data, open: all, today, updateTask } = useTasks()
   const [days, setDays] = useState(14)
-  const open = data.tasks.filter((t) => !t.completed_at && t.due_date)
+  const open = all.filter((t) => t.due_date)
   const overdue = open.filter((t) => t.due_date! < today).sort(byDue)
   const end = addDays(today, days)
   const later = open.filter((t) => t.due_date! >= end).sort(byDue)
@@ -153,24 +155,40 @@ export function UpcomingView() {
   )
 }
 
-/** Tasks matching a filter, sorted by date: labels, assigned to me, search. */
-export function FilterView({ title, filter, empty, defaults }: { title: string; filter: (t: Task) => boolean; empty: string; defaults?: Partial<Task> }) {
-  const { data } = useTasks()
-  const list = data.tasks.filter((t) => !t.completed_at && filter(t)).sort(byDue)
+/** Tasks that belong together some other way than by project, in order of date: a label, assigned to me. */
+export function FilterView({ title, filter, empty, defaults, menu }: { title: string; filter: (t: Task) => boolean; empty: string; defaults?: Partial<Task>; menu?: ReactNode }) {
+  return <Lists title={title} menu={menu} lists={[{ title: '', match: filter, defaults: defaults ?? {} }]} empty={empty} />
+}
+
+/** One or more lists of tasks under one title. */
+export function Lists({ title, hint, menu, lists, empty }: { title: string; hint?: string; menu?: ReactNode; lists: FilterList[]; empty: string }) {
+  const { open } = useTasks()
+  const found = lists.map((l) => ({ ...l, tasks: open.filter(l.match).sort(byDue) }))
+  const total = new Set(found.flatMap((l) => l.tasks)).size
   return (
     <div className="tasks-page">
       <header className="tasks-head">
         <h1>{title}</h1>
-        <span className="muted small">{list.length || ''}</span>
+        <span className="muted small">{total || ''}</span>
         <span className="head-actions">
           <SelectButton />
+          {menu}
         </span>
       </header>
-      <section className="task-group">
-        <FlatList tasks={list} />
-        {defaults && <AddTaskLine defaults={defaults} />}
-      </section>
-      {!list.length && <EmptyState title={empty} />}
+      {hint && <p className="muted small query">{hint}</p>}
+      {found.map((l, i) => (
+        <section key={i} className="task-group">
+          {found.length > 1 && (
+            <header className="section-head">
+              <h2>{l.title}</h2>
+              <span className="muted small">{l.tasks.length || ''}</span>
+            </header>
+          )}
+          <FlatList tasks={l.tasks} />
+          <AddTaskLine defaults={l.defaults} />
+        </section>
+      ))}
+      {!total && <EmptyState title={empty} />}
     </div>
   )
 }

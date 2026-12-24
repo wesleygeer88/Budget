@@ -34,7 +34,7 @@ export function TaskEditor({
   autoFocus?: boolean
   submitLabel?: string
 }) {
-  const { data, today, addTask, labelIds, addSection } = useTasks()
+  const { data, projects, today, addTask, labelIds, addSection } = useTasks()
   const [text, setText] = useState('')
   const [description, setDescription] = useState('')
   const [noDate, setNoDate] = useState(false)
@@ -50,7 +50,7 @@ export function TaskEditor({
 
   /** What a typed line becomes, together with the buttons and the defaults. */
   const understand = (q: QuickParse) => {
-    const typedProject = q.project ? matchByName(data.projects.filter((p) => !p.archived), q.project) : undefined
+    const typedProject = q.project ? matchByName(projects.map((p) => p.project), q.project) : undefined
     const projectId = place ? place.project_id : typedProject ? typedProject.id : (defaults?.project_id ?? null)
     const typedSection = q.section ? matchByName(data.sections.filter((s) => s.project_id === projectId), q.section) : undefined
     const sectionId = place ? place.section_id : typedSection ? typedSection.id : typedProject ? null : (defaults?.section_id ?? null)

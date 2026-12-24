@@ -229,7 +229,31 @@ export function LabelPanel({ value, onChange }: { value: string[]; onChange: (id
   )
 }
 
-/** Project (and section) picker as one select: values are "projectId|sectionId". */
+/** Inbox, every project and their sections, for a select. Values are "projectId|sectionId". */
+export function PlaceOptions() {
+  const { data, projects } = useTasks()
+  return [null, ...projects].map((p) => {
+    const id = p?.project.id ?? null
+    const name = p?.project.name ?? 'Inbox'
+    const inset = '\u00a0\u00a0'.repeat(p?.depth ?? 0)
+    return [
+      <option key={id} value={`${id ?? ''}|`}>
+        {p ? `${inset}# ${name}` : name}
+      </option>,
+      ...data.sections
+        .filter((s) => s.project_id === id)
+        .sort((a, b) => a.position - b.position)
+        .map((s) => (
+          <option key={s.id} value={`${id ?? ''}|${s.id}`}>
+            {inset}
+            {name} / {s.name}
+          </option>
+        )),
+    ]
+  })
+}
+
+/** Project (and section) picker as one select. */
 export function ProjectSelect({
   projectId,
   sectionId,
@@ -241,35 +265,24 @@ export function ProjectSelect({
   onChange: (projectId: string | null, sectionId: string | null) => void
   className?: string
 }) {
-  const { data } = useTasks()
-  const projects = data.projects.filter((p) => !p.archived)
-  const opts = (pid: string | null) => data.sections.filter((s) => s.project_id === pid).sort((a, b) => a.position - b.position)
+  const { data, projects } = useTasks()
+  const archived = projectId && !projects.some((p) => p.project.id === projectId) ? data.projects.find((p) => p.id === projectId) : undefined
   return (
     <select
       className={className}
       aria-label="Project"
-      value={`${projectId ?? ''}|${sectionId ?? ''}`}
+      value={archived ? 'archived' : `${projectId ?? ''}|${sectionId ?? ''}`}
       onChange={(e) => {
         const [p, s] = e.target.value.split('|')
         onChange(p || null, s || null)
       }}
     >
-      <option value="|">Inbox</option>
-      {opts(null).map((s) => (
-        <option key={s.id} value={`|${s.id}`}>
-          Inbox / {s.name}
+      {archived && (
+        <option value="archived" disabled>
+          {archived.name} (archived)
         </option>
-      ))}
-      {projects.map((p) => [
-        <option key={p.id} value={`${p.id}|`}>
-          # {p.name}
-        </option>,
-        ...opts(p.id).map((s) => (
-          <option key={s.id} value={`${p.id}|${s.id}`}>
-            {p.name} / {s.name}
-          </option>
-        )),
-      ])}
+      )}
+      <PlaceOptions />
     </select>
   )
 }

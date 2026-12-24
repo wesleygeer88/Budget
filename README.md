@@ -17,7 +17,9 @@ Working on it? Start with [CLAUDE.md](CLAUDE.md) (how we work, where things are,
 
 ## Tasks: how it works
 A shared to-do list for both of us, separate from the budget.
-- **Inbox, Today, Upcoming**, projects with sections, sub-tasks, labels, priorities (P1–P4), assigning to a person, search, and a Completed log. On phones, **Browse** has the projects, labels, search and the rest.
+- **Inbox, Today, Upcoming**, projects with sections, sub-tasks, labels, priorities (P1–P4), assigning to a person, search (names, descriptions, comments), and a Completed log. On phones, **Browse** has the projects, filters, labels, search and the rest.
+- **Filters** save a list in one line, like `(overdue | today) & p1` or `#Home & !@waiting, no date`; the language is in `lib/filter.ts` (unit tested) and in Help. Filters follow when a project, section or label gets another name.
+- **Projects** can sit inside each other (`lib/projects.ts`), be dragged into order, marked as favorite (labels and filters too), duplicated, and archived: then their tasks don't show anywhere else.
 - **Quick add** (press **Q** anywhere, or "Add task"): one line holds everything, e.g. `Pay water bill tomorrow 5pm #Home /Bills @errand p1 +Allie`.
 - **Dates in plain words**: `today`, `fri`, `next week`, `in 3 days`, `dec 25`, `5pm`, `in 2 hours`; repeating: `every day`, `every mon, fri`, `every other month on the 15th`, `every 2nd sat`, `every last workday`, `every day until june 1`, `every! 3 days` (counts from when it's done). When completed, a repeating task moves to its next date after today and its sub-tasks open up again.
 - Paste several lines to add several tasks at once. **Select tasks** (or Ctrl/⌘ and Shift + click) changes several at once; **Reschedule** moves everything overdue. Lists work from the keyboard (`lib/useListKeys.ts`; the keys are in Help).

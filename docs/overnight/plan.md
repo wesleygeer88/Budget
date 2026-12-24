@@ -14,7 +14,8 @@ tests, Help, What's new and notes; merge when both checks are green.
 - [x] Bugs in Budget
 - [x] Bugs in House
 - [x] Tasks: comments, several at once, keyboard shortcuts, Duplicate, Complete forever, Reschedule
-- [ ] Tasks: saved filters, favorites, archive, sub-projects, board view, sorting and grouping
+- [x] Tasks: saved filters, favorites, archive, sub-projects, Duplicate for projects
+- [ ] Tasks: board view, sorting and grouping, deadlines
 - [ ] Budget features · find anything (Ctrl+K) · Routines features
 - [ ] Second round of situations
 - [ ] Morning summary for W: what's new, what was fixed, how the situations went, what needs W
@@ -41,6 +42,8 @@ tests, Help, What's new and notes; merge when both checks are green.
 - Clicking a task opens it; Ctrl/⌘ or Shift + click selects. Phones have the Select tasks button for that.
 - Only the person who wrote a comment can edit or delete it.
 - A duplicated task keeps its date, labels and person, but not its comments.
+- Deleting a project leaves the projects inside it; they move out to the top. Archiving puts them away together.
+- Favorites are shared, like everything else in Tasks.
 
 **Routines**
 - The next step never starts by itself unless you turn that on.

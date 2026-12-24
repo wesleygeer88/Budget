@@ -5,7 +5,7 @@ import { Popover } from '../../../core/Popover'
 import { formatDue } from '../lib/dates'
 import type { Task } from '../lib/model'
 import { useTasks } from '../lib/store'
-import { CalendarIcon, DuePanel, Flag, moveTo, NO_DUE, PriorityPanel } from './bits'
+import { CalendarIcon, DuePanel, Flag, moveTo, NO_DUE, PlaceOptions, PriorityPanel } from './bits'
 
 /** Starts picking tasks to change together; at the top of every list. */
 export function SelectButton() {
@@ -46,7 +46,6 @@ export function SelectBar() {
     select(null)
   }
   const none = !ids.length
-  const names = data.projects.filter((p) => !p.archived)
   return (
     <div className="select-bar" role="toolbar" aria-label="Selected tasks">
       <strong>{ids.length} selected</strong>
@@ -69,7 +68,7 @@ export function SelectBar() {
             value=""
             onChange={(e) => {
               const [p, s] = e.target.value.split('|')
-              const name = p ? names.find((x) => x.id === p)?.name : 'Inbox'
+              const name = data.projects.find((x) => x.id === p)?.name ?? 'Inbox'
               // A sub-task that moves without the task it was in stands on its own.
               change((t) => ({ project_id: p || null, section_id: s || null, ...(t.parent_id && !selected.has(t.parent_id) ? { parent_id: null } : {}) }), `moved to ${name}`)
             }}
@@ -77,18 +76,7 @@ export function SelectBar() {
             <option value="" disabled hidden>
               Move to…
             </option>
-            {[null, ...names].map((p) => [
-              <option key={p?.id ?? ''} value={`${p?.id ?? ''}|`}>
-                {p ? `# ${p.name}` : 'Inbox'}
-              </option>,
-              ...data.sections
-                .filter((x) => x.project_id === (p?.id ?? null))
-                .map((x) => (
-                  <option key={x.id} value={`${p?.id ?? ''}|${x.id}`}>
-                    {p?.name ?? 'Inbox'} / {x.name}
-                  </option>
-                )),
-            ])}
+            <PlaceOptions />
           </select>
           <Popover button={<><Flag p={4} /> Priority</>} title="Priority">
             {(close) => <PriorityPanel value={null} onChange={(priority) => change(() => ({ priority }), priority === 4 ? 'without a priority now' : `set to priority ${priority}`)} close={close} />}

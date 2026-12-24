@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useConfirm, usePrompt } from '../../../core/feedback'
 import { NotFound } from '../../../core/NotFound'
 import { Popover } from '../../../core/Popover'
-import { COLORS, type Section } from '../lib/model'
+import type { Section } from '../lib/model'
 import { nextPosition, useTasks } from '../lib/store'
 import { Dot } from '../components/bits'
 import { SelectButton } from '../components/SelectBar'
@@ -14,12 +14,11 @@ import { AddTaskLine } from '../components/TaskEditor'
 export function ProjectView({ inbox }: { inbox?: boolean }) {
   const { id } = useParams()
   const projectId = inbox ? null : (id ?? null)
-  const { data, updateTask, addSection, updateProject, deleteProject } = useTasks()
+  const { data, projects, updateTask, addSection, updateProject, archiveProject, duplicateProject, deleteProject, edit } = useTasks()
   const navigate = useNavigate()
   const project = projectId ? data.projects.find((p) => p.id === projectId) : null
   const [addingSection, setAddingSection] = useState(false)
   const confirm = useConfirm()
-  const prompt = usePrompt()
 
   if (!inbox && !project) return <NotFound what="project" to="/tasks/today" back="Go to Today" />
 
@@ -29,9 +28,16 @@ export function ProjectView({ inbox }: { inbox?: boolean }) {
   const moveTo = (sectionId: string | null) => (taskId: string) =>
     updateTask(taskId, { project_id: projectId, section_id: sectionId, parent_id: null, position: nextPosition(top(sectionId)) })
   const loose = top(null)
+  const outer = data.projects.find((p) => p.id === project?.parent_id)
+  const archived = !!project && !projects.some((p) => p.project.id === project.id)
 
   return (
     <div className="tasks-page">
+      {outer && (
+        <p className="small outer">
+          <Link to={`/tasks/projects/${outer.id}`}>{outer.name}</Link> ›
+        </p>
+      )}
       <header className="tasks-head">
         <h1>
           {project && <Dot color={project.color} />} {project ? project.name : 'Inbox'}
@@ -40,61 +46,63 @@ export function ProjectView({ inbox }: { inbox?: boolean }) {
           <SelectButton />
           {project && (
             <Popover button="⋯" className="icon-btn" title="Project options" align="right">
-              {(close) => (
-                <div className="menu">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      close()
-                      const name = await prompt({ title: 'Edit project', label: 'Name', value: project.name })
-                      if (name) updateProject(project.id, { name })
-                    }}
-                  >
-                    Rename
-                  </button>
-                  <div className="color-row">
-                    {COLORS.map((c) => (
-                      <button
-                        type="button"
-                        key={c.id}
-                        className={`swatch ${project.color === c.id ? 'on' : ''}`}
-                        title={c.name}
-                        aria-label={c.name}
-                        style={{ background: c.hex }}
-                        onClick={() => updateProject(project.id, { color: c.id })}
-                      />
-                    ))}
+              {(close) => {
+                const does = (run: () => void) => () => {
+                  close()
+                  run()
+                }
+                return (
+                  <div className="menu">
+                    <button type="button" onClick={does(() => edit({ kind: 'project', id: project.id }))}>
+                      Edit
+                    </button>
+                    <button type="button" onClick={does(() => updateProject(project.id, { favorite: !project.favorite }))}>
+                      {project.favorite ? 'Remove from favorites' : 'Add to favorites'}
+                    </button>
+                    <button type="button" onClick={does(() => setAddingSection(true))}>
+                      Add section
+                    </button>
+                    <button
+                      type="button"
+                      onClick={does(() => {
+                        const made = duplicateProject(project.id)
+                        if (made) navigate(`/tasks/projects/${made.id}`)
+                      })}
+                    >
+                      Duplicate
+                    </button>
+                    <button type="button" onClick={does(() => archiveProject(project.id, !archived))}>
+                      {archived ? 'Unarchive' : 'Archive'}
+                    </button>
+                    <button
+                      type="button"
+                      className="danger"
+                      onClick={does(async () => {
+                        const n = data.tasks.filter((t) => t.project_id === project.id && !t.completed_at).length
+                        const text = n ? `Its ${n} open task${n > 1 ? 's go' : ' goes'} too. It stays in Recently deleted for 30 days.` : undefined
+                        if (await confirm({ title: `Delete “${project.name}”?`, text, confirm: 'Delete', danger: true })) {
+                          deleteProject(project.id)
+                          navigate('/tasks/today')
+                        }
+                      })}
+                    >
+                      Delete project
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      close()
-                      setAddingSection(true)
-                    }}
-                  >
-                    Add section
-                  </button>
-                  <button
-                    type="button"
-                    className="danger"
-                    onClick={async () => {
-                      close()
-                      const n = data.tasks.filter((t) => t.project_id === project.id && !t.completed_at).length
-                      const text = n ? `Its ${n} open task${n > 1 ? 's go' : ' goes'} too. It stays in Recently deleted for 30 days.` : undefined
-                      if (await confirm({ title: `Delete “${project.name}”?`, text, confirm: 'Delete', danger: true })) {
-                        deleteProject(project.id)
-                        navigate('/tasks/today')
-                      }
-                    }}
-                  >
-                    Delete project
-                  </button>
-                </div>
-              )}
+                )
+              }}
             </Popover>
           )}
         </span>
       </header>
+      {archived && (
+        <div className="notice">
+          <span>This project is archived. Its tasks don't show anywhere else.</span>
+          <button type="button" className="small" onClick={() => archiveProject(project.id, false)}>
+            Unarchive
+          </button>
+        </div>
+      )}
 
       <DropZone className="task-group" onDropTask={moveTo(null)}>
         <div role="list">

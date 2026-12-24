@@ -4,16 +4,24 @@ import { useToast } from '../../../core/feedback'
 import { useServerCopy } from '../../../core/useServerCopy'
 import { describeRecurrence, formatDue, nextDue, todayLocal } from './dates'
 import { COLORS } from './model'
-import type { Comment, Completion, Deletion, Label, Project, Section, Task, TasksData } from './model'
+import type { Comment, Completion, Deletion, Filter, Label, Project, Section, Task, TasksData } from './model'
+import { renameInFilter } from './filter'
+import { archivedIds, projectTree, withInner, type Placed } from './projects'
 import { normalizeName } from './quickAdd'
 
 /** The tasks store: a full copy of the open tasks (see useServerCopy) and everything you can do with them. */
 
 type NewTask = Partial<Task> & { content: string }
+/** Which window to add or change something is open; without an id it's a new one. */
+export type Editing = { kind: 'project' | 'label' | 'filter'; id?: string }
 
 interface Store {
   status: 'loading' | 'ready' | 'offline'
   data: TasksData
+  /** The open tasks, without those of archived projects. Every list starts from these. */
+  open: Task[]
+  /** The projects that aren't archived, in the order they show. */
+  projects: Placed[]
   today: string
   addTask(t: NewTask): Task
   updateTask(id: string, patch: Partial<Task>): void
@@ -38,6 +46,10 @@ interface Store {
   restore(d: Deletion): void
   addProject(p: Partial<Project> & { name: string }): Project
   updateProject(id: string, patch: Partial<Project>): void
+  /** Put a project away, with the projects inside it, or take it out again. */
+  archiveProject(id: string, archived: boolean): void
+  /** A copy with its sections and open tasks. */
+  duplicateProject(id: string): Project | null
   deleteProject(id: string): void
   addSection(s: Partial<Section> & { name: string; project_id: string | null }): Section
   updateSection(id: string, patch: Partial<Section>): void
@@ -45,6 +57,11 @@ interface Store {
   addLabel(name: string, color?: string): Label
   updateLabel(id: string, patch: Partial<Label>): void
   deleteLabel(id: string): void
+  addFilter(f: Pick<Filter, 'name' | 'query' | 'color' | 'favorite'>): Filter
+  updateFilter(id: string, patch: Partial<Filter>): void
+  deleteFilter(id: string): void
+  editing: Editing | null
+  edit(what: Editing | null): void
   /** Label ids for these names, creating any that don't exist yet. */
   labelIds(names: string[]): string[]
   renamePerson(email: string, name: string): void
@@ -57,7 +74,7 @@ interface Store {
   openTask(id: string | null, o?: { comment?: boolean }): void
 }
 
-const EMPTY: TasksData = { version: 0, me: null, projects: [], sections: [], labels: [], tasks: [], completions: [], comments: [], people: [], deletions: [] }
+const EMPTY: TasksData = { version: 0, me: null, projects: [], sections: [], labels: [], filters: [], tasks: [], completions: [], comments: [], people: [], deletions: [] }
 
 const Ctx = createContext<Store | null>(null)
 
@@ -111,10 +128,18 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   const { data, setData, latest: dataRef, status, send } = useServerCopy<TasksData>('/tasks', EMPTY, undefined, ['/house'])
   const toast = useToast()
   const [quickAdd, setQuickAdd] = useState<{ open: boolean; defaults?: Partial<Task> }>({ open: false })
+  const [editing, edit] = useState<Editing | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string> | null>(null)
   const select = useCallback((ids: Iterable<string> | null) => setSelected(ids && new Set(ids)), [])
   const [openTaskId, openTask] = useOpenTask()
   const today = useToday()
+  const { open, projects } = useMemo(() => {
+    const away = archivedIds(data.projects)
+    return {
+      open: data.tasks.filter((t) => !t.completed_at && !(t.project_id && away.has(t.project_id))),
+      projects: projectTree(data.projects.filter((p) => !away.has(p.id))),
+    }
+  }, [data.tasks, data.projects])
   const undoable = useCallback((text: string, run: () => void) => toast(text, { action: { label: 'Undo', run } }), [toast])
 
   const patchTasks = (fn: (ts: Task[]) => Task[]) => setData((d) => ({ ...d, tasks: fn(d.tasks) }))
@@ -224,24 +249,28 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   )
   const deleteTasks = useCallback((ids: string[]) => ids.length && remove('task', ...ids), [remove])
 
+  /** Copies a task with its sub-tasks, all of them open. */
+  const copyTask = useCallback(
+    (t: Task, more: Partial<Task>): Task => {
+      const { id: _id, completed_at: _c, created_at: _a, created_by: _b, updated_at: _u, updated_by: _ub, ...rest } = t
+      const made = addTask({ ...rest, ...more })
+      for (const kid of dataRef.current.tasks.filter((k) => k.parent_id === t.id)) copyTask(kid, { ...more, position: kid.position, parent_id: made.id })
+      return made
+    },
+    [addTask, dataRef],
+  )
   const duplicateTasks = useCallback(
     (ids: string[]) => {
       const { tasks } = dataRef.current
-      const copy = (t: Task, more: Partial<Task>) => {
-        const { id: _id, completed_at: _c, created_at: _a, created_by: _b, updated_at: _u, updated_by: _ub, ...rest } = t
-        const made = addTask({ ...rest, ...more })
-        for (const kid of tasks.filter((k) => k.parent_id === t.id)) copy(kid, { parent_id: made.id })
-        return made
-      }
       const made = ids.flatMap((id) => {
         const t = tasks.find((x) => x.id === id)
         if (!t) return []
         const next = tasks.filter((x) => x.project_id === t.project_id && x.section_id === t.section_id && x.parent_id === t.parent_id && x.position > t.position)
-        return copy(t, { position: next.length ? (t.position + Math.min(...next.map((x) => x.position))) / 2 : t.position + 1 }).id
+        return copyTask(t, { position: next.length ? (t.position + Math.min(...next.map((x) => x.position))) / 2 : t.position + 1 }).id
       })
       if (made.length) undoable(made.length === 1 ? 'Task duplicated' : `${made.length} tasks duplicated`, () => remove('task', ...made))
     },
-    [addTask, dataRef, remove, undoable],
+    [copyTask, dataRef, remove, undoable],
   )
   const restore = useCallback(
     (d: Deletion) => {
@@ -361,19 +390,51 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   // ---- projects, sections, labels ----
   const addProject = useCallback(
     (p: Partial<Project> & { name: string }): Project => {
-      const proj: Project = { id: newId(), color: COLORS[1 + (dataRef.current.projects.length % (COLORS.length - 1))].id, position: nextPosition(dataRef.current.projects), favorite: false, archived: false, ...p }
+      const proj: Project = { id: newId(), color: COLORS[1 + (dataRef.current.projects.length % (COLORS.length - 1))].id, position: nextPosition(dataRef.current.projects), parent_id: null, favorite: false, archived: false, ...p }
       setData((d) => ({ ...d, projects: [...d.projects, proj] }))
       send('POST', '/projects', proj)
       return proj
     },
     [send],
   )
+  const updateFilter = useCallback(
+    (id: string, patch: Partial<Filter>) => {
+      setData((d) => ({ ...d, filters: d.filters.map((f) => (f.id === id ? { ...f, ...patch } : f)) }))
+      send('PATCH', `/filters/${id}`, patch)
+    },
+    [send, setData],
+  )
+  /** Saved filters name projects, sections and labels, so they follow a new name. */
+  const renamed = useCallback(
+    (sign: '#' | '/' | '@', from: string | undefined, to: string | undefined) => {
+      if (!from || !to || from === to) return
+      for (const f of dataRef.current.filters) {
+        const query = renameInFilter(f.query, sign, from, to)
+        if (query !== f.query) updateFilter(f.id, { query })
+      }
+    },
+    [dataRef, updateFilter],
+  )
   const updateProject = useCallback(
     (id: string, patch: Partial<Project>) => {
+      renamed('#', dataRef.current.projects.find((p) => p.id === id)?.name, patch.name)
       setData((d) => ({ ...d, projects: d.projects.map((p) => (p.id === id ? { ...p, ...patch } : p)) }))
       send('PATCH', `/projects/${id}`, patch)
     },
-    [send],
+    [dataRef, renamed, send, setData],
+  )
+  const archiveProject = useCallback(
+    (id: string, archived: boolean) => {
+      const { projects: all } = dataRef.current
+      const p = all.find((x) => x.id === id)
+      if (!p) return
+      updateProject(id, { archived })
+      // Taking it out of an archived project it's in takes it out of the archive too.
+      const outer = all.find((x) => x.id !== id && x.archived && withInner(all, x.id).has(id))
+      if (!archived && outer) updateProject(id, { parent_id: null })
+      undoable(archived ? `“${p.name}” archived` : `“${p.name}” is back`, () => updateProject(id, { archived: p.archived, parent_id: p.parent_id }))
+    },
+    [dataRef, undoable, updateProject],
   )
   const deleteProject = useCallback((id: string) => remove('project', id), [remove])
   const addSection = useCallback(
@@ -388,15 +449,31 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   )
   const updateSection = useCallback(
     (id: string, patch: Partial<Section>) => {
+      renamed('/', dataRef.current.sections.find((x) => x.id === id)?.name, patch.name)
       setData((d) => ({ ...d, sections: d.sections.map((s) => (s.id === id ? { ...s, ...patch } : s)) }))
       send('PATCH', `/sections/${id}`, patch)
     },
-    [send],
+    [dataRef, renamed, send, setData],
   )
   const deleteSection = useCallback((id: string) => remove('section', id), [remove])
+  const duplicateProject = useCallback(
+    (id: string): Project | null => {
+      const d = dataRef.current
+      const p = d.projects.find((x) => x.id === id)
+      if (!p) return null
+      const after = d.projects.filter((x) => x.parent_id === p.parent_id && x.position > p.position)
+      const made = addProject({ name: `Copy of ${p.name}`, color: p.color, parent_id: p.parent_id, position: after.length ? (p.position + Math.min(...after.map((x) => x.position))) / 2 : p.position + 1 })
+      const sections = new Map(d.sections.filter((x) => x.project_id === id).map((x) => [x.id, addSection({ name: x.name, position: x.position, project_id: made.id }).id]))
+      for (const t of d.tasks.filter((x) => x.project_id === id && !x.parent_id && !x.completed_at))
+        copyTask(t, { project_id: made.id, section_id: (t.section_id && sections.get(t.section_id)) || null })
+      undoable(`“${p.name}” duplicated`, () => remove('project', made.id))
+      return made
+    },
+    [addProject, addSection, copyTask, dataRef, remove, undoable],
+  )
   const addLabel = useCallback(
     (name: string, color = 'gray'): Label => {
-      const label: Label = { id: newId(), name: name.trim(), color, position: nextPosition(dataRef.current.labels) }
+      const label: Label = { id: newId(), name: name.trim(), color, position: nextPosition(dataRef.current.labels), favorite: false }
       dataRef.current = { ...dataRef.current, labels: [...dataRef.current.labels, label] }
       setData((d) => ({ ...d, labels: [...d.labels, label] }))
       send('POST', '/labels', label)
@@ -406,10 +483,11 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   )
   const updateLabel = useCallback(
     (id: string, patch: Partial<Label>) => {
+      renamed('@', dataRef.current.labels.find((l) => l.id === id)?.name, patch.name)
       setData((d) => ({ ...d, labels: d.labels.map((l) => (l.id === id ? { ...l, ...patch } : l)) }))
       send('PATCH', `/labels/${id}`, patch)
     },
-    [send],
+    [dataRef, renamed, send, setData],
   )
   const deleteLabel = useCallback(
     (id: string) => {
@@ -421,6 +499,28 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       send('DELETE', `/labels/${id}`)
     },
     [send],
+  )
+  const addFilter = useCallback(
+    (f: Pick<Filter, 'name' | 'query' | 'color' | 'favorite'>): Filter => {
+      const filter: Filter = { id: newId(), position: nextPosition(dataRef.current.filters), ...f }
+      setData((d) => ({ ...d, filters: [...d.filters, filter] }))
+      send('POST', '/filters', filter)
+      return filter
+    },
+    [dataRef, send, setData],
+  )
+  const deleteFilter = useCallback(
+    (id: string) => {
+      const f = dataRef.current.filters.find((x) => x.id === id)
+      if (!f) return
+      setData((d) => ({ ...d, filters: d.filters.filter((x) => x.id !== id) }))
+      send('DELETE', `/filters/${id}`)
+      undoable(`“${f.name}” deleted`, () => {
+        setData((d) => ({ ...d, filters: [...d.filters, f] }))
+        send('POST', '/filters', f)
+      })
+    },
+    [dataRef, send, setData, undoable],
   )
   const labelIds = useCallback(
     (names: string[]) =>
@@ -442,6 +542,8 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     () => ({
       status,
       data,
+      open,
+      projects,
       today,
       addTask,
       updateTask,
@@ -461,6 +563,8 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       restore,
       addProject,
       updateProject,
+      archiveProject,
+      duplicateProject,
       deleteProject,
       addSection,
       updateSection,
@@ -468,6 +572,11 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       addLabel,
       updateLabel,
       deleteLabel,
+      addFilter,
+      updateFilter,
+      deleteFilter,
+      editing,
+      edit,
       labelIds,
       renamePerson,
       quickAdd,
@@ -477,7 +586,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       openTask,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [status, data, today, quickAdd, openTaskId, openTask, selected],
+    [status, data, open, projects, today, quickAdd, openTaskId, openTask, selected, editing],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
@@ -492,7 +601,7 @@ export function useTasks(): Store {
 
 export const isOpen = (t: Task) => !t.completed_at
 
-export function bySort(a: Task, b: Task) {
+export function bySort(a: { position: number }, b: { position: number }) {
   return a.position - b.position
 }
 

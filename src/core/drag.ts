@@ -12,11 +12,11 @@ export interface DropTarget {
   drop(id: string): void
 }
 
-/** The row being dragged (one at a time). */
-let dragging: string | null = null
-export const draggingId = () => dragging
-export const setDragging = (id: string | null) => {
-  dragging = id
+/** The row being dragged (one at a time) and its kind, so that a project, say, can't land among tasks. */
+let dragging: { id: string; kind: string } | null = null
+export const draggingId = (kind = 'row') => (dragging?.kind === kind ? dragging.id : null)
+export const setDragging = (id: string | null, kind = 'row') => {
+  dragging = id ? { id, kind } : null
 }
 
 const targets = new WeakMap<Element, DropTarget>()
@@ -38,7 +38,7 @@ const HOLD_MS = 350
 const SLOP = 10
 
 /** Press, hold and drag with a finger. A press on something matching `ignore` is left alone. */
-export function useTouchDrag(ref: RefObject<HTMLElement | null>, id: string, label: string, enabled: boolean, ignore = 'button, input, a') {
+export function useTouchDrag(ref: RefObject<HTMLElement | null>, id: string, label: string, enabled: boolean, ignore = 'button, input, a', kind = 'row') {
   useEffect(() => {
     const el = ref.current
     if (!el || !enabled) return
@@ -55,7 +55,7 @@ export function useTouchDrag(ref: RefObject<HTMLElement | null>, id: string, lab
       return null
     }
     const lift = () => {
-      setDragging(id)
+      setDragging(id, kind)
       navigator.vibrate?.(15)
       el.classList.add('lifted')
       ghost = document.createElement('div')
@@ -119,7 +119,7 @@ export function useTouchDrag(ref: RefObject<HTMLElement | null>, id: string, lab
       el.removeEventListener('touchcancel', stop)
       el.removeEventListener('contextmenu', noMenu)
     }
-  }, [ref, id, label, enabled, ignore])
+  }, [ref, id, label, enabled, ignore, kind])
 }
 
 /** Fingers use press-and-hold instead of the browser's own drag. */

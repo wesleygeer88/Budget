@@ -16,7 +16,9 @@ afterAll(() => close())
 
 interface Loaded {
   version: number
-  projects: { id: string }[]
+  projects: { id: string; parent_id: string | null; archived: boolean; favorite: boolean }[]
+  labels: { id: string; favorite: boolean }[]
+  filters: { id: string; name: string; query: string; favorite: boolean }[]
   sections: { id: string }[]
   deletions: { id: string; kind: string; name: string; deleted_by: string }[]
   tasks: { id: string; content: string; due_date: string | null; completed_at: string | null; project_id: string | null; section_id: string | null; parent_id: string | null; labels: string[] }[]
@@ -199,5 +201,30 @@ describe('comments', () => {
     expect(await comments()).toEqual([])
     await call('POST', '/deletions/d-sink/undo')
     expect(await comments()).toHaveLength(2)
+  })
+})
+
+describe('filters, favorites and projects in projects', () => {
+  it('keeps saved filters, and a deleted one can be added again', async () => {
+    const filter = { id: 'f1', name: 'Do first', query: '(overdue | today) & p1', color: 'red', favorite: true, position: 1 }
+    expect((await call('POST', '/filters', { ...filter, query: '' })).body.error).toBe('query is required')
+    await call('POST', '/filters', filter)
+    await ann('PATCH', '/filters/f1', { name: 'First', favorite: false })
+    expect((await load()).filters).toEqual([{ ...filter, name: 'First', favorite: false }])
+    await call('DELETE', '/filters/f1')
+    expect((await load()).filters).toEqual([])
+    await call('POST', '/filters', filter)
+    expect((await load()).filters).toEqual([filter])
+  })
+
+  it('puts a project inside another, archives it, and marks favorites', async () => {
+    await call('POST', '/projects', { id: 'big', name: 'Big' })
+    await call('POST', '/projects', { id: 'small', name: 'Small', parent_id: 'big' })
+    await call('PATCH', '/projects/small', { archived: true, favorite: true })
+    expect((await load()).projects.find((p) => p.id === 'small')).toMatchObject({ parent_id: 'big', archived: true, favorite: true })
+    await call('PATCH', '/projects/small', { parent_id: null, archived: false })
+    expect((await load()).projects.find((p) => p.id === 'small')).toMatchObject({ parent_id: null, archived: false })
+    await call('POST', '/labels', { id: 'errand', name: 'errand', favorite: true })
+    expect((await load()).labels.find((l) => l.id === 'errand')).toMatchObject({ favorite: true })
   })
 })

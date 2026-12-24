@@ -16,6 +16,20 @@ export const whatsNew: Change[] = [
   {
     date: '2026-12-24',
     section: 'Tasks',
+    title: 'Filters: save a list of your own',
+    text: 'Under Filters & labels (it was called Labels), Add filter saves a list like “(overdue | today) & p1” or “#Home & !@waiting”. It tells you how many tasks that shows while you type. Help lists everything a filter can say.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Tasks',
+    title: 'Favorites, projects inside projects, Archive and Duplicate',
+    text: "A project's ⋯ menu can now put it under Favorites, inside another project, or away in the archive when it's finished, and copy it with all its sections and tasks. Projects can be dragged into order, and tasks can be dropped on a project in the sidebar.",
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Tasks',
     title: 'Comments on tasks',
     text: 'Open a task and leave each other a note under Comments. It shows who wrote it and when, and the list shows how many comments a task has.',
     by: 'Wesley Geer',
