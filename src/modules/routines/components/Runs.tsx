@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Dialog } from '../../../core/Dialog'
 import { api } from '../../../core/server'
-import { stepCount } from '../lib/derive'
+import { byHand, stepCount } from '../lib/derive'
 import type { Run, RunStep } from '../lib/model'
 import { useRoutines } from '../lib/store'
 import { humanDuration, shortDuration } from '../lib/time'
 
-const when = (iso: string, more: Intl.DateTimeFormatOptions = {}) =>
-  new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...more })
+/** When it was done; what was marked as done has a day, but no time. */
+const when = (run: Run, more: Intl.DateTimeFormatOptions = {}) =>
+  new Date(run.started_at).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', ...(byHand(run) ? {} : { hour: 'numeric', minute: '2-digit' }), ...more })
+
+const ended = (run: Run) => (run.status === 'done' ? 'Finished' : run.steps_done + run.steps_skipped < run.steps_total ? 'Stopped part way' : 'Just one step')
 
 /** Times a routine was played, newest first; press one to see how each step went. */
 export function RunList({ runs, named = true }: { runs: Run[]; named?: boolean }) {
@@ -19,15 +22,15 @@ export function RunList({ runs, named = true }: { runs: Run[]; named?: boolean }
         {runs.map((x) => (
           <li key={x.id}>
             <button type="button" className={`rt-run ${named ? 'named' : ''}`} onClick={() => setOpen(x)}>
-              <span title={x.status === 'done' ? 'Finished' : 'Stopped part way'}>{x.status === 'done' ? '✓' : '◐'}</span>
+              <span title={ended(x)}>{x.status === 'done' ? '✓' : '◐'}</span>
               {named && (
                 <span className="name">
                   {x.routine_emoji} {x.routine_name}
                 </span>
               )}
-              <span className="when">{when(x.started_at)}</span>
+              <span className="when">{when(x)}</span>
               <span className="figures">
-                {x.steps_done}/{stepCount(x.steps_total)} · {humanDuration(x.actual_sec)}
+                {byHand(x) ? 'marked as done' : `${x.steps_done}/${stepCount(x.steps_total)} · ${humanDuration(x.actual_sec)}`}
                 <span className="by">{nameOf(x.run_by)}</span>
               </span>
             </button>
@@ -51,11 +54,9 @@ function RunDialog({ run, onClose }: { run: Run; onClose(): void }) {
   return (
     <Dialog title={`${run.routine_emoji} ${run.routine_name}`} label="Run details" onClose={onClose}>
       <p className="muted small">
-        {when(run.started_at, { year: 'numeric' })} · {nameOf(run.run_by)} · {run.status === 'done' ? 'Finished' : 'Stopped part way'}
+        {when(run, { year: 'numeric' })} · {nameOf(run.run_by)} · {ended(run)}
       </p>
-      <p className="muted small">
-        Took {humanDuration(run.actual_sec)}, planned {humanDuration(run.planned_sec)}.
-      </p>
+      <p className="muted small">{byHand(run) ? 'Marked as done, without playing it. It has no times.' : `Took ${humanDuration(run.actual_sec)}, planned ${humanDuration(run.planned_sec)}.`}</p>
       {err && <p className="bad">Couldn't load the steps: {err}</p>}
       {!steps && !err && <p className="muted">Loading…</p>}
       {steps && (
@@ -76,7 +77,7 @@ function RunDialog({ run, onClose }: { run: Run; onClose(): void }) {
                 </td>
                 <td>{s.planned_sec ? shortDuration(s.planned_sec) : '—'}</td>
                 <td className={s.outcome === 'done' && s.planned_sec && s.actual_sec > s.planned_sec ? 'bad' : ''}>
-                  {s.outcome === 'done' ? shortDuration(s.actual_sec) : s.outcome === 'skipped' ? 'skipped' : 'not reached'}
+                  {s.outcome === 'done' ? (byHand(run) ? '✓' : shortDuration(s.actual_sec)) : s.outcome === 'skipped' ? 'skipped' : 'not reached'}
                 </td>
               </tr>
             ))}

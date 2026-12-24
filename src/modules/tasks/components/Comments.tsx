@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { formatDate, formatTime, todayLocal } from '../lib/dates'
 import type { Comment } from '../lib/model'
 import { useTasks } from '../lib/store'
-import { Rich } from './Rich'
+import { Rich } from '../../../core/Rich'
 
 /** What was typed but not sent yet, per task, so closing the window doesn't lose it. */
 const drafts = new Map<string, string>()

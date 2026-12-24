@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { colorOf } from '../components/bits'
-import { breaksOf, byTime, daysOff, lanes, madeOn, totalSec } from '../lib/derive'
+import { breaksOf, byTime, daysOff, lanes, madeOn, runsFor, totalSec } from '../lib/derive'
 import type { Routine } from '../lib/model'
 import { useNow, useRoutines } from '../lib/store'
 import { addDays, formatTime, hasDay, minutesOf, weekday } from '../lib/time'
@@ -28,7 +28,8 @@ export function WeekPage() {
   const fromH = Math.max(0, Math.min(6, ...starts.map((m) => Math.floor(m / 60))))
   const toH = Math.min(24, Math.max(22, ...ends.map((m) => Math.ceil(m / 60))))
   const hours = Array.from({ length: toH - fromH }, (_, i) => fromH + i)
-  const doneOn = (r: Routine, date: string) => data.runs.find((x) => x.routine_id === r.id && x.local_date === date && (everyone || !data.me || x.run_by === data.me))
+  const runs = runsFor(data.runs, everyone ? null : data.me, data.routines)
+  const doneOn = (r: Routine, date: string) => runs.find((x) => x.routine_id === r.id && x.local_date === date)
   const offOn = (r: Routine, date: string) => daysOff(breaksOf(data.breaks, r, r.owner ?? data.me))(date)
   const d = new Date(now)
   const nowMin = d.getHours() * 60 + d.getMinutes()

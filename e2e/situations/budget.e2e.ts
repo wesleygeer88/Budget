@@ -601,7 +601,8 @@ situation('B46', 'Tax time: everything we gave last year, as a file for the spre
   const year = Number(month().slice(0, 4)) - 1
   await app.budget(book({ txns: [txn(`${year}-03-02`, 500, 'Church, spring', 's-tithe'), txn(`${year}-10-02`, 250.5, 'Church', 's-tithe'), txn(`${year}-10-03`, 60, 'Shell', 's-fuel'), txn(thisMonth(), 700, 'Church', 's-tithe')] }))
   await page.goto('/budget/transactions')
-  await page.getByLabel('Category', { exact: true }).selectOption({ label: 'Tithing' })
+  // The first one is the filter; every transaction in the list has its own.
+  await page.getByLabel('Category', { exact: true }).first().selectOption({ label: 'Tithing' })
   await page.getByLabel('When').selectOption({ label: `All of ${year}` })
   await expect(page.getByText('$750.50').first()).toBeVisible()
   const saved = page.waitForEvent('download')

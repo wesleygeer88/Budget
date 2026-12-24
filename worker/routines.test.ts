@@ -15,9 +15,9 @@ beforeAll(async () => {
 afterAll(() => close())
 
 interface Loaded {
-  routines: { id: string; name: string; remind: boolean; remind_before: number; auto_next: boolean; days_mask: number }[]
+  routines: { id: string; name: string; remind: boolean; remind_before: number; auto_next: boolean; either: boolean; days_mask: number }[]
   steps: { id: string; routine_id: string; name: string; duration_sec: number }[]
-  runs: { id: string; routine_id: string | null; routine_name: string; status: string; actual_sec: number }[]
+  runs: { id: string; routine_id: string | null; routine_name: string; status: string; actual_sec: number; steps_done: number; steps_total: number }[]
   stepStats: { step_id: string; times: number; avg_sec: number }[]
   deleted: { id: string; name: string }[]
   breaks: { id: string; routine_id: string; who: string; from_date: string; to_date: string }[]
@@ -133,6 +133,32 @@ describe('routines api', () => {
     expect((await call('PATCH', '/routines/morning', { remind_before: -5 })).status).toBe(400)
     await call('PATCH', '/routines/morning', { auto_next: false, remind_before: null })
     expect((await load()).routines.find((r) => r.id === 'morning')).toMatchObject({ auto_next: false, remind_before: 0 })
+  })
+})
+
+describe('done without playing it', () => {
+  it('a run whose steps have no times leaves the averages alone', async () => {
+    const before = (await load()).stepStats
+    const byHand = run('byhand', 'morning', [
+      { id: 'bh1', step_id: null, name: 'Make bed', planned_sec: 120, actual_sec: 0, outcome: 'done' },
+      { id: 'bh2', step_id: null, name: 'Shower', planned_sec: 600, actual_sec: 0, outcome: 'done' },
+    ])
+    expect((await call('POST', '/runs', byHand)).status).toBe(200)
+    const d = await load()
+    expect(d.runs.find((r) => r.id === 'byhand')).toMatchObject({ status: 'done', steps_done: 2, steps_total: 2, actual_sec: 0 })
+    expect(d.stepStats).toEqual(before)
+  })
+})
+
+describe('one of us is enough', () => {
+  it('is off until it is chosen', async () => {
+    await call('POST', '/routines', { id: 'lock', name: 'Lock up' })
+    const lock = async () => (await load()).routines.find((r) => r.id === 'lock')
+    expect(await lock()).toMatchObject({ either: false })
+    expect((await call('PATCH', '/routines/lock', { either: true })).status).toBe(200)
+    expect(await lock()).toMatchObject({ either: true })
+    await call('PATCH', '/routines/lock', { owner: 'ann@example.com', either: null })
+    expect(await lock()).toMatchObject({ either: false })
   })
 })
 

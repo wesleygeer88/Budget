@@ -15,6 +15,13 @@ export interface Change {
 export const whatsNew: Change[] = [
   {
     date: '2026-12-24',
+    section: 'Routines',
+    title: 'Did it without the app, or the other one did',
+    text: 'Mark as done counts a routine you did without playing it, also for yesterday, and your streak goes on. Today says when the other person already did a routine you share, and a routine can be set to “one of us is enough”, like locking up at night. Links in a step’s notes can be pressed. Fixed: playing just one step no longer counts as the whole routine.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
     section: 'Tasks',
     title: 'Suggestions while you type a task',
     text: 'After #, /, @ or + in a task’s name, a list shows the projects, sections, labels or people that fit, and offers to create a project that doesn’t exist yet. All of it, and dates like “tomorrow 3pm”, now also works when you add it to the name of a task you already have.',

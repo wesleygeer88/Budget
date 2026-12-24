@@ -32,6 +32,7 @@ export const routinesHelp: HelpTopic[] = [
           <li>The arrow at the top left shrinks it to a small bar so you can use the rest of the app. End saves what you got done, or throws it away.</li>
           <li>⋯ has the sounds: when a step's time is up, softly halfway, or each step's name out loud. They are set per phone or computer.</li>
           <li>Edit the routine, also in ⋯, lets you change it while it plays: new steps join in, deleted ones go, and new lengths count right away.</li>
+          <li>A step's notes show while you do it, and web addresses in them can be pressed. Long ones, like a recipe, scroll by themselves.</li>
         </ul>
         <p>At the end, steps that took much longer or shorter than planned are listed; press Use to plan them that way from now on.</p>
         <p>Starting another routine while one is running asks first. On a computer: Space done, L later, S skip, P pause, Esc shrink.</p>
@@ -43,6 +44,35 @@ export const routinesHelp: HelpTopic[] = [
     title: 'Today and Week',
     words: 'schedule calendar missed plan',
     body: <p>Today lists the routines scheduled for today, with what's done, missed and up next. Week shows the whole week by the hour; routines without a start time are in the Any time row, and days off have a dashed line.</p>,
+  },
+  {
+    id: 'done',
+    title: 'Did it without the app',
+    words: 'mark as done forgot yesterday complete manually without playing streak timer',
+    body: (
+      <>
+        <p>
+          Press ⋯ next to a routine on Today and then <strong>Mark as done</strong>. For yesterday or an earlier day, open the routine and press Mark as done there. It counts for your streak, but not for how long the steps usually take.
+        </p>
+        <p>Playing just one step of a routine doesn't count as doing the routine.</p>
+      </>
+    ),
+  },
+  {
+    id: 'both',
+    title: 'Routines for both of us',
+    words: 'share everyone each other one is enough lock up together who did it',
+    body: (
+      <>
+        <p>Under ⚙ Schedule and settings, For says whose routine it is:</p>
+        <ul>
+          <li><strong>Everyone, each their own</strong>: you both do it, like brushing teeth, and each have your own streak.</li>
+          <li><strong>Everyone, one of us is enough</strong>: like locking up. When one of you did it, it's done for both, and the other gets no reminder.</li>
+          <li>A name: only that person sees it under Mine.</li>
+        </ul>
+        <p>When the other one already did a routine you share, Today says so, with the time.</p>
+      </>
+    ),
   },
   {
     id: 'break',
