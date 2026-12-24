@@ -17,23 +17,48 @@ export interface QuickParse {
   deadline?: string
   /** What came after each "!"; parseReminder reads it, for the date the task ends up with. */
   reminders: string[]
+  /** "#2" and "+1" when there's no such project or person: they stay in the name. */
+  unknown: string[]
+  /** The words that say where it goes, as typed: "#Home", "/Bills". */
+  place: string[]
+}
+
+export interface Reading {
+  noDate?: boolean
+  /** The name as it was, when a task is being changed: words that were there before stay words. */
+  was?: string
+  /** Is there a project ("#") or person ("+") like this? */
+  knows?: (sign: '#' | '+', name: string) => boolean
 }
 
 const SPECIAL = /^(?:#\S+|\/\S+|@\S+|\+\S+|p[1-4])$/i
 
 export const normalizeName = (s: string) => s.toLowerCase().replace(/[\s_-]+/g, '')
 
-export function parseQuickAdd(text: string, today: string, opts: { noDate?: boolean } = {}): QuickParse {
-  const out: QuickParse = { content: '', labels: [], reminders: [] }
+/** Which part of the text is new, from the first to the last letter that changed. */
+function changed(was: string, text: string): [number, number] {
+  const most = Math.min(was.length, text.length)
+  let a = 0
+  while (a < most && text[a] === was[a]) a++
+  let b = 0
+  while (b < most - a && text[text.length - 1 - b] === was[was.length - 1 - b]) b++
+  return [a, text.length - b]
+}
+
+export function parseQuickAdd(text: string, today: string, { noDate, was, knows = () => true }: Reading = {}): QuickParse {
+  const out: QuickParse = { content: '', labels: [], reminders: [], unknown: [], place: [] }
+  const [from, to] = was === undefined ? [0, text.length] : changed(was, text)
+  const typedNow = (start: number) => start >= from && start < to
   // The deadline comes out first; spaces take its place, so everything else stays where it was typed.
-  text = text.replace(/\{([^{}]+)\}/, (whole, inner: string) => {
-    const d = parseDue(inner, today)
+  text = text.replace(/\{([^{}]+)\}/, (whole, inner: string, at: number) => {
+    const d = typedNow(at) ? parseDue(inner, today) : null
     if (!d || d.recurrence || d.time) return whole
     out.deadline = d.date
     return ' '.repeat(whole.length)
   })
   // Then the reminders: "!30m", "!tomorrow 9am".
   for (const m of text.matchAll(/(?<=^|\s)!(?=\S)/g)) {
+    if (!typedNow(m.index)) continue
     const words = [...text.slice(m.index + 1).matchAll(/\S+/g)].slice(0, 5)
     for (let n = words.length; n; n--) {
       const last = words[n - 1]
@@ -44,7 +69,7 @@ export function parseQuickAdd(text: string, today: string, opts: { noDate?: bool
       break
     }
   }
-  const due = opts.noDate ? null : findDue(text, today, (t) => SPECIAL.test(t))
+  const due = noDate ? null : findDue(text, today, (t) => SPECIAL.test(t), (start, end) => start < to && end > from)
   if (due) out.due = due
   const kept: string[] = []
   let i = 0
@@ -53,14 +78,24 @@ export function parseQuickAdd(text: string, today: string, opts: { noDate?: bool
     const tok = m[0]
     i++
     if (due && start >= due.start && start < due.end) continue
-    if (tok.length > 1 && tok[0] === '#') out.project = tok.slice(1)
-    else if (tok.length > 1 && tok[0] === '/' && i > 1) out.section = tok.slice(1)
-    else if (tok.length > 1 && tok[0] === '@') out.labels.push(tok.slice(1))
-    else if (tok.length > 1 && tok[0] === '+') out.assignee = tok.slice(1)
-    else if (/^p[1-4]$/i.test(tok)) out.priority = Number(tok[1]) as 1 | 2 | 3 | 4
-    else kept.push(tok)
+    // "Pay rent by" is left when the date after it is taken out.
+    if (due && /^(?:on|due|by)$/i.test(tok) && start < due.start && !text.slice(start + tok.length, due.start).trim()) continue
+    const name = typedNow(start) ? tok.slice(1) : ''
+    const sign = tok[0]
+    if (name && sign === '/' && i > 1) out.section = name
+    else if (name && sign === '@') out.labels.push(name)
+    else if (name && /^p[1-4]$/i.test(tok)) out.priority = Number(name) as 1 | 2 | 3 | 4
+    else if (name && (sign === '#' || sign === '+') && knows(sign, name)) {
+      if (sign === '#') out.project = name
+      else out.assignee = name
+    } else {
+      if (name && (sign === '#' || sign === '+')) out.unknown.push(tok)
+      kept.push(tok)
+      continue
+    }
+    if (sign === '#' || sign === '/') out.place.push(tok)
   }
-  out.content = kept.join(' ').replace(/\s+(?:on|due|by)$/i, '').trim()
+  out.content = kept.join(' ')
   return out
 }
 

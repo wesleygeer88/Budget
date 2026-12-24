@@ -15,6 +15,20 @@ export interface Change {
 export const whatsNew: Change[] = [
   {
     date: '2026-12-24',
+    section: 'Tasks',
+    title: 'Suggestions while you type a task',
+    text: 'After #, /, @ or + in a task’s name, a list shows the projects, sections, labels or people that fit, and offers to create a project that doesn’t exist yet. All of it, and dates like “tomorrow 3pm”, now also works when you add it to the name of a task you already have.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Tasks',
+    title: 'Sub-tasks from the menu, and who did what',
+    text: 'A task’s ⋯ menu can make it a sub-task of the one above it, or move it out again, so it works on a phone without dragging. Completed can show only what one of you did. Fixed: a “+1” or “#2” in a name was dropped, and so was “on” or “by” at the end.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
     section: 'Budget',
     title: 'Less typing, and what’s left right away',
     text: 'While you type what something was, the app suggests what you bought before, with its category. Once it’s added, a message says what’s left, like “Groceries: $515.63 left”. If the same amount is already there from about the same day, it says so, in case one of you added it before.',

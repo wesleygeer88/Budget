@@ -125,6 +125,8 @@ export function CompletedView() {
   /** Fetched with Show older. */
   const [older, setOlder] = useState<Completion[]>([])
   const [end, setEnd] = useState(false)
+  /** Only what this person finished; empty for everyone. */
+  const [who, setWho] = useState('')
   const last = data.completions.at(-1)?.completed_at ?? ''
   const all = [...data.completions, ...older.filter((c) => c.completed_at < last)]
   const showOlder = async () => {
@@ -136,8 +138,9 @@ export function CompletedView() {
       toast(`Couldn't get them: ${(e as Error).message}`, { bad: true })
     }
   }
+  const shown = who ? all.filter((c) => c.completed_by === who) : all
   const byDay = new Map<string, Completion[]>()
-  for (const c of all) {
+  for (const c of shown) {
     const day = todayLocal(new Date(c.completed_at))
     byDay.set(day, [...(byDay.get(day) ?? []), c])
   }
@@ -151,6 +154,16 @@ export function CompletedView() {
     <div className="tasks-page">
       <header className="tasks-head">
         <h1>Completed</h1>
+        {data.people.length > 1 && (
+          <select className="push" aria-label="Who" value={who} onChange={(e) => setWho(e.target.value)}>
+            <option value="">Everyone</option>
+            {data.people.map((p) => (
+              <option key={p.email} value={p.email}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
         <Link className="small push" to="/tasks/deleted">
           Recently deleted
         </Link>
@@ -191,7 +204,7 @@ export function CompletedView() {
           })}
         </section>
       ))}
-      {!all.length && <EmptyState title="Nothing completed yet" />}
+      {!shown.length && <EmptyState title={who ? `Nothing by ${person(who)} here` : 'Nothing completed yet'} />}
       {!end && data.completions.length >= COMPLETED_PAGE && (
         <button type="button" className="add-section" onClick={showOlder}>
           <span>Show older</span>

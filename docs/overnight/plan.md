@@ -22,6 +22,7 @@ tests, Help, What's new and notes; merge when both checks are green.
 - [x] Tasks: daily and weekly goals, reminders for tasks with a time
 - [x] Second round of situations: 58 more, and the bugs they found
 - [x] Budget: suggestions, already added, what's left, taking back an import, one category for a whole store
+- [x] Tasks: suggestions for # / @ +, dates typed in an open task's name, sub-tasks from the menu, who did what
 - [ ] The other missing features the second round found (`e2e/situations/not-yet.ts`)
 - [ ] Morning summary for W: what's new, what was fixed, how the situations went, what needs W
 
@@ -54,6 +55,8 @@ tests, Help, What's new and notes; merge when both checks are green.
 - Finishing a repeating task late moves it to the next date after today (Todoist's rule), and its sub-tasks open up again.
 - A date typed for a repeating task moves just that one; a schedule typed ("every fri") replaces the old one.
 - "chapter 3/4" in the middle of a sentence is not a date.
+- In the name of a task that's already there, only words added now mean something; "Monday newsletter" stays as it is.
+- "Create project" shows only when no project fits what's typed. A section or label that's new is made when the task is added.
 - Deleted tasks and projects go to Recently deleted instead of being erased.
 - Clicking a task opens it; Ctrl/⌘ or Shift + click selects. Phones have the Select tasks button for that.
 - Only the person who wrote a comment can edit or delete it.

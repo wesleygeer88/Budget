@@ -1,25 +1,13 @@
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Popover } from '../../../core/Popover'
-import { describeRecurrence, formatDate, formatDue } from '../lib/dates'
+import { formatDue } from '../lib/dates'
 import type { Priority, Task } from '../lib/model'
-import { listLines, matchByName, parseQuickAdd, type QuickParse } from '../lib/quickAdd'
-import { parseReminder, reminderWords, type When } from '../lib/reminders'
+import { listLines } from '../lib/quickAdd'
+import type { When } from '../lib/reminders'
 import { useTasks } from '../lib/store'
-import {
-  AssigneeSelect,
-  BellIcon,
-  CalendarIcon,
-  DeadlineIcon,
-  DuePanel,
-  Flag,
-  LabelPanel,
-  NO_DUE,
-  PriorityPanel,
-  ProjectSelect,
-  dueFrom,
-  type DueValue,
-} from './bits'
+import { AssigneeSelect, CalendarIcon, DuePanel, Flag, LabelPanel, NO_DUE, PriorityPanel, ProjectSelect, dueFrom, type DueValue } from './bits'
 import { ReminderButton } from './Reminders'
+import { Detected, remindersIn, useLine, type Line } from './useLine'
 
 /**
  * Add-a-task form. The name line understands dates ("tomorrow 5pm", "every mon"),
@@ -38,7 +26,7 @@ export function TaskEditor({
   autoFocus?: boolean
   submitLabel?: string
 }) {
-  const { data, projects, today, addTask, addReminder, labelIds, addSection } = useTasks()
+  const { data, today, addTask, addReminder, labelIds, addSection } = useTasks()
   const [text, setText] = useState(defaults?.content ?? '')
   const [description, setDescription] = useState('')
   const [noDate, setNoDate] = useState(false)
@@ -54,27 +42,18 @@ export function TaskEditor({
   const inputRef = useRef<HTMLInputElement>(null)
 
   /** What a typed line becomes, together with the buttons and the defaults. */
-  const understand = (q: QuickParse) => {
-    const typedProject = q.project ? matchByName(projects.map((p) => p.project), q.project) : undefined
-    const projectId = place ? place.project_id : typedProject ? typedProject.id : (defaults?.project_id ?? null)
-    const typedSection = q.section ? matchByName(data.sections.filter((s) => s.project_id === projectId), q.section) : undefined
-    const sectionId = place ? place.section_id : typedSection ? typedSection.id : typedProject ? null : (defaults?.section_id ?? null)
-    const typedPerson = q.assignee ? matchByName(data.people, q.assignee) : undefined
+  const understand = (q: Line) => {
+    const from = place ?? { project_id: defaults?.project_id ?? null, section_id: defaults?.section_id ?? null }
     return {
-      typedProject,
-      typedSection,
-      projectId,
-      sectionId,
+      projectId: q.project ? q.project.id : from.project_id,
+      sectionId: q.section ? q.section.id : q.project ? null : from.section_id,
       due: due ?? (q.due ? dueFrom(q.due.due) : defaults?.due_date ? { ...NO_DUE, due_date: defaults.due_date } : NO_DUE),
       priority: priority ?? q.priority ?? defaults?.priority ?? 4,
-      assignee: assignee !== undefined ? assignee : typedPerson ? typedPerson.email : (defaults?.assignee ?? null),
+      assignee: assignee !== undefined ? assignee : q.person ? q.person.email : (defaults?.assignee ?? null),
     }
   }
-  const q = useMemo(() => parseQuickAdd(text, today, { noDate }), [text, today, noDate])
-  const { typedProject, projectId, sectionId, due: effDue, priority: effPriority, assignee: effAssignee } = understand(q)
-  const typedLabelNames = q.labels
-  /** The reminders typed with "!", for the day the task is on. */
-  const remindersIn = (q: QuickParse, day: string | null) => q.reminders.flatMap((r) => parseReminder(r, day) ?? [])
+  const { line: q, read, onKey, field, list } = useLine({ text, setText, input: inputRef, inside: place ? place.project_id : (defaults?.project_id ?? null), noDate })
+  const { projectId, sectionId, due: effDue, priority: effPriority, assignee: effAssignee } = understand(q)
   const existingLabelIds = labels ?? defaults?.labels ?? []
 
   const reset = () => {
@@ -90,16 +69,17 @@ export function TaskEditor({
     inputRef.current?.focus()
   }
 
-  const add = (q: QuickParse, position?: number) => {
+  const add = (q: Line, position?: number) => {
     const u = understand(q)
-    // "/New section" in a project creates it, like typing a new label does.
-    const section = q.section && !u.typedSection && !place ? addSection({ name: q.section, project_id: u.projectId }).id : u.sectionId
+    // "/New section" creates it, like typing a new label does.
+    const section = q.newSection ? addSection({ name: q.newSection, project_id: u.projectId }).id : u.sectionId
     const task = addTask({
       content: q.content.trim(),
       description: description.trim(),
       project_id: u.projectId,
       section_id: section,
-      parent_id: defaults?.parent_id ?? null,
+      // In another project it isn't a sub-task of this one any more.
+      parent_id: u.projectId === (defaults?.project_id ?? null) ? (defaults?.parent_id ?? null) : null,
       priority: u.priority,
       labels: [...new Set([...existingLabelIds, ...labelIds(q.labels)])],
       assignee: u.assignee,
@@ -122,15 +102,14 @@ export function TaskEditor({
   const addEach = (lines: string[]) => {
     let position: number | undefined
     for (const line of lines) {
-      const parsed = parseQuickAdd(line, today)
+      const parsed = read(line)
       if (parsed.content) position = add(parsed, position === undefined ? undefined : position + 1).position
     }
     done()
   }
 
   const labelName = (id: string) => data.labels.find((l) => l.id === id)?.name ?? '?'
-  const allLabels = [...existingLabelIds.map(labelName), ...typedLabelNames]
-  const unknownProject = q.project && !typedProject
+  const allLabels = [...existingLabelIds.map(labelName), ...q.labels]
 
   return (
     <form
@@ -146,21 +125,26 @@ export function TaskEditor({
         }
       }}
     >
-      <input
-        ref={inputRef}
-        className="te-name"
-        autoFocus={autoFocus}
-        placeholder="Task name, e.g. Pay water bill tomorrow 5pm #Home @errand p1"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onPaste={(e) => {
-          const lines = listLines(e.clipboardData.getData('text/plain'))
-          if (lines.length < 2) return
-          e.preventDefault()
-          setPasted(lines)
-        }}
-        aria-label="Task name"
-      />
+      <div className="suggest-box">
+        <input
+          ref={inputRef}
+          className="te-name"
+          autoFocus={autoFocus}
+          placeholder="Task name, e.g. Pay water bill tomorrow 5pm #Home @errand p1"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => onKey(e) && e.stopPropagation()}
+          onPaste={(e) => {
+            const lines = listLines(e.clipboardData.getData('text/plain'))
+            if (lines.length < 2) return
+            e.preventDefault()
+            setPasted(lines)
+          }}
+          {...field}
+          aria-label="Task name"
+        />
+        {list}
+      </div>
       {pasted && (
         <div className="te-pasted" role="group" aria-label="Pasted lines">
           <span>You pasted {pasted.length} lines.</span>
@@ -193,35 +177,20 @@ export function TaskEditor({
           }
         }}
       />
-      {(q.due || q.deadline || q.reminders.length > 0 || unknownProject) && (
-        <div className="te-detected">
-          {q.due && !due && (
-            <span className="detected">
-              <CalendarIcon /> “{text.slice(q.due.start, q.due.end)}” → {formatDue(q.due.due.date, q.due.due.time, today).label}
-              {q.due.due.recurrence && ` · ${describeRecurrence(q.due.due.recurrence)}`}
-              <button type="button" className="link" onClick={() => {
-                  setNoDate(true)
-                  inputRef.current?.focus()
-                }}
-                title="Keep these words in the name">
-                Not a date
-              </button>
-            </span>
-          )}
-          {q.deadline && (
-            <span className="detected">
-              <DeadlineIcon /> Deadline → {formatDate(q.deadline, today)}
-            </span>
-          )}
-          {remindersIn(q, effDue.due_date).map((r, i) => (
-            <span key={i} className={`detected ${r.at || effDue.due_time ? '' : 'warn'}`}>
-              <BellIcon /> Reminder → {reminderWords(r, today)}
-              {!r.at && !effDue.due_time && ', once the task has a time'}
-            </span>
-          ))}
-          {unknownProject && <span className="detected warn">No project named “{q.project}”</span>}
-        </div>
-      )}
+      <Detected
+        text={text}
+        line={q}
+        day={effDue.due_date}
+        time={effDue.due_time}
+        onNotDate={
+          due
+            ? undefined
+            : () => {
+                setNoDate(true)
+                inputRef.current?.focus()
+              }
+        }
+      />
       <div className="te-chips">
         <Popover
           button={
@@ -262,7 +231,11 @@ export function TaskEditor({
           className="chip-select"
           projectId={projectId}
           sectionId={sectionId}
-          onChange={(p, s) => setPlace({ project_id: p, section_id: s })}
+          onChange={(p, s) => {
+            setPlace({ project_id: p, section_id: s })
+            // Instead of the project or section that was typed.
+            setText((t) => q.place.reduce((t, word) => t.replace(word, '').replace(/ {2,}/g, ' '), t))
+          }}
         />
         <span className="spacer" />
         <button type="button" onClick={onClose}>
