@@ -1,10 +1,16 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Popover } from '../../../core/Popover'
 import type { Task } from '../lib/model'
 import { bySort, descendants, useTasks } from '../lib/store'
 import { CheckCircle, DueChip, DuePanel, Dot, Flag, Initials, CalendarIcon } from './bits'
 import { draggingId, hasMouse, setDragging, useDropTarget, useTouchDrag, type DropTarget } from '../../../core/drag'
 import { Rich } from './Rich'
+import { TaskMenu } from './TaskMenu'
+
+/** The tasks on the page, top to bottom, as they show. */
+export const rowsOnPage = () => [...document.querySelectorAll<HTMLElement>('.tasks-page .task-row[data-task]')]
+/** Where Shift + click counts from. */
+let lastPicked: string | null = null
 
 export function TaskRow({
   task,
@@ -27,11 +33,29 @@ export function TaskRow({
   /** Draggable onto drop zones (e.g. days) even without reordering. */
   draggable?: boolean
 }) {
-  const { data, completeTask, uncompleteTask, updateTask, openTask } = useTasks()
+  const { data, completeTask, completeForever, uncompleteTask, updateTask, openTask, selected, select } = useTasks()
   const [drop, setDrop] = useState<'above' | 'below' | null>(null)
   const project = task.project_id ? data.projects.find((p) => p.id === task.project_id) : null
   const section = task.section_id ? data.sections.find((s) => s.id === task.section_id) : null
   const labels = task.labels.map((id) => data.labels.find((l) => l.id === id)).filter(Boolean)
+  const comments = data.comments.filter((c) => c.task_id === task.id).length
+  const picked = !!selected?.has(task.id)
+
+  /** Click opens a task. While selecting (or with Ctrl or ⌘) it picks it, and Shift picks everything in between. */
+  const onClick = (e: MouseEvent) => {
+    if (!selected && !e.ctrlKey && !e.metaKey && !e.shiftKey) return openTask(task.id)
+    const next = new Set(selected)
+    const all = rowsOnPage().map((r) => r.dataset.task!)
+    const from = lastPicked ? all.indexOf(lastPicked) : -1
+    if (e.shiftKey && from >= 0) {
+      const to = all.indexOf(task.id)
+      for (const id of all.slice(Math.min(from, to), Math.max(from, to) + 1)) next.add(id)
+      window.getSelection()?.removeAllRanges()
+    } else if (picked) next.delete(task.id)
+    else next.add(task.id)
+    lastPicked = task.id
+    select(next)
+  }
 
   const ref = useRef<HTMLDivElement>(null)
   const where = useRef(drop)
@@ -62,14 +86,16 @@ export function TaskRow({
       updateTask(id, { position, project_id: task.project_id, section_id: task.section_id, parent_id: task.parent_id })
     },
   }
-  const movable = (!!reorder || !!draggable) && !task.completed_at
+  const movable = (!!reorder || !!draggable) && !task.completed_at && !selected
   useDropTarget(ref, target)
   useTouchDrag(ref, task.id, task.content, movable)
 
   return (
     <div
       ref={ref}
-      className={`task-row ${task.completed_at ? 'completed' : ''} ${drop ? `drop-${drop}` : ''}`}
+      className={`task-row ${task.completed_at ? 'completed' : ''} ${drop ? `drop-${drop}` : ''} ${picked ? 'picked' : ''}`}
+      data-task={task.id}
+      tabIndex={-1}
       style={{ paddingLeft: depth * 28 }}
       draggable={movable && hasMouse()}
       onDragStart={(e) => {
@@ -87,9 +113,10 @@ export function TaskRow({
         e.stopPropagation()
         target.drop(id)
       }}
-      onClick={() => openTask(task.id)}
+      onClick={onClick}
       role="listitem"
     >
+      {picked && <span className="sr-only">Selected</span>}
       <span className="collapse-slot">
         {onToggleCollapse && (
           <button
@@ -105,7 +132,7 @@ export function TaskRow({
           </button>
         )}
       </span>
-      <CheckCircle task={task} onToggle={() => (task.completed_at ? uncompleteTask(task.id) : completeTask(task.id))} />
+      <CheckCircle task={task} onToggle={(forever) => (task.completed_at ? uncompleteTask(task.id) : forever ? completeForever(task.id) : completeTask(task.id))} />
       <div className="task-main">
         <div className="task-content">
           <Rich>{task.content}</Rich>
@@ -122,6 +149,11 @@ export function TaskRow({
             </span>
           )}
           <DueChip task={task} />
+          {comments > 0 && (
+            <span className="meta-item" title="Comments">
+              💬 {comments}
+            </span>
+          )}
           {labels.map((l) => (
             <span key={l!.id} className="label-chip" style={{ color: `var(--label-${l!.color}, inherit)` }}>
               @{l!.name}
@@ -158,6 +190,11 @@ export function TaskRow({
               <Flag p={task.priority} />
             </span>
           )}
+          <span className="only-mouse">
+            <Popover button="⋯" className="icon-btn" title={`Options for ${task.content}`} align="right">
+              {(close) => <TaskMenu task={task} close={close} />}
+            </Popover>
+          </span>
         </div>
       )}
     </div>

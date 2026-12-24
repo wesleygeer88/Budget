@@ -65,6 +65,15 @@ export interface Completion {
   reopened: [id: string, completed_at: string][]
 }
 
+export interface Comment {
+  id: string
+  task_id: string
+  text: string
+  created_by: string | null
+  created_at: string
+  edited_at: string | null
+}
+
 /** Something deleted, with everything that went with it. */
 export interface Deletion {
   id: string
@@ -87,6 +96,7 @@ export interface TasksData {
   labels: Label[]
   tasks: Task[]
   completions: Completion[]
+  comments: Comment[]
   people: Person[]
   /** The last 30 days. */
   deletions: Deletion[]

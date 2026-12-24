@@ -22,6 +22,7 @@ interface Loaded {
   tasks: { id: string; content: string; due_date: string | null; completed_at: string | null; project_id: string | null; section_id: string | null; parent_id: string | null; labels: string[] }[]
   completions: { id: string; task_id: string; completed_by: string }[]
   people: { email: string; name: string }[]
+  comments: { id: string; task_id: string; text: string; created_by: string; edited_at: string | null }[]
 }
 const load = async () => (await call('GET', '')).body as unknown as Loaded
 const task = async (id: string) => (await load()).tasks.find((t) => t.id === id)
@@ -157,5 +158,46 @@ describe('deleting in tasks can be undone', () => {
     const { id } = (await load()).deletions.find((x) => x.name === 'Spring')!
     await call('POST', `/deletions/${id}/undo`)
     expect(await task('seeds')).toMatchObject({ section_id: 'spring' })
+  })
+
+  it('several tasks deleted together come back together', async () => {
+    for (const id of ['m1', 'm2', 'm3']) await call('POST', '/items', { id, content: `Many ${id}` })
+    for (const id of ['m1', 'm2', 'm3']) await call('POST', `/items/${id}/delete`, { deletion_id: 'd-many', name: '3 tasks' })
+    const d = await load()
+    expect(d.tasks.filter((t) => t.content.startsWith('Many'))).toEqual([])
+    expect(d.deletions.filter((x) => x.id === 'd-many')).toMatchObject([{ name: '3 tasks' }])
+    await call('POST', '/deletions/d-many/undo')
+    expect((await load()).tasks.filter((t) => t.content.startsWith('Many'))).toHaveLength(3)
+  })
+})
+
+describe('comments', () => {
+  const comments = async () => (await load()).comments
+
+  it('either person can add one, and it says who and whether it was changed', async () => {
+    await call('POST', '/items', { id: 'sink', content: 'Fix the sink' })
+    for (let i = 0; i < 2; i++) await call('POST', '/comments', { id: 'c1', task_id: 'sink', text: 'Part arrives Friday' })
+    await ann('POST', '/comments', { id: 'c2', task_id: 'sink', text: 'I can be home' })
+    expect(await comments()).toMatchObject([
+      { id: 'c1', text: 'Part arrives Friday', created_by: 'will@example.com', edited_at: null },
+      { id: 'c2', text: 'I can be home', created_by: 'ann.example@example.com' },
+    ])
+    await call('PATCH', '/comments/c1', { text: 'Part arrives Saturday' })
+    const [c1] = await comments()
+    expect(c1.text).toBe('Part arrives Saturday')
+    expect(c1.edited_at).toBeTruthy()
+    expect((await call('POST', '/comments', { id: 'c3', task_id: 'sink', text: '' })).status).toBe(400)
+    expect((await call('POST', '/comments', { id: 'c3', text: 'Lost' })).status).toBe(400)
+  })
+
+  it('a deleted one comes back, and they go and come back with their task', async () => {
+    await call('DELETE', '/comments/c1')
+    expect((await comments()).map((c) => c.id)).toEqual(['c2'])
+    await call('POST', '/comments/c1/restore')
+    expect((await comments()).map((c) => c.id)).toEqual(['c1', 'c2'])
+    await call('POST', '/items/sink/delete', { deletion_id: 'd-sink' })
+    expect(await comments()).toEqual([])
+    await call('POST', '/deletions/d-sink/undo')
+    expect(await comments()).toHaveLength(2)
   })
 })

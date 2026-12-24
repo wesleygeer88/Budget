@@ -1,54 +1,49 @@
 import { useEffect, useRef, useState } from 'react'
-import { useToast } from '../../../core/feedback'
+import { useLocation } from 'react-router-dom'
+import { trapTab, useDialogKeys } from '../../../core/dialogKeys'
 import { Popover } from '../../../core/Popover'
 import { describeRecurrence, formatDue } from '../lib/dates'
+import type { Task } from '../lib/model'
 import { useTasks } from '../lib/store'
 import { AssigneeSelect, CheckCircle, DuePanel, Flag, LabelPanel, PriorityPanel, ProjectSelect, CalendarIcon, Dot } from './bits'
+import { Comments } from './Comments'
 import { LinksIn } from './Rich'
 import { TaskTree } from './TaskList'
 import { AddTaskLine, TaskEditor } from './TaskEditor'
+import { TaskMenu } from './TaskMenu'
 
-/** Full view of one task: edit everything, see and add sub-tasks. */
+/** The open task's window. */
 export function TaskDetail() {
-  const { status, data, today, openTaskId, openTask, updateTask, deleteTask, completeTask, uncompleteTask } = useTasks()
+  const { status, data, openTaskId, openTask } = useTasks()
   const task = data.tasks.find((t) => t.id === openTaskId)
-  /** What's typed but not saved yet; null while untouched, so the other person's changes show and aren't overwritten. */
-  const [typedName, setTypedName] = useState<string | null>(null)
-  const [typedDesc, setTypedDesc] = useState<string | null>(null)
-  const [showDone, setShowDone] = useState(false)
-  const closeRef = useRef(() => {})
-  const toast = useToast()
-
-  useEffect(() => {
-    setTypedName(null)
-    setTypedDesc(null)
-  }, [openTaskId])
-
   // Deleted here or by the other person.
   useEffect(() => {
     if (openTaskId && !task && status === 'ready') openTask(null)
   }, [openTaskId, task, openTask, status])
+  return task ? <TaskWindow key={task.id} task={task} /> : null
+}
 
-  useEffect(() => {
-    if (!openTaskId) return
-    const onKey = (e: KeyboardEvent) => {
-      // Inner editors and popovers handle Escape first and stop it.
-      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.quick-add, [role=alertdialog]')) closeRef.current()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [openTaskId])
-
-  if (!task) return null
+/** Full view of one task: edit everything, see and add sub-tasks and comments. */
+function TaskWindow({ task }: { task: Task }) {
+  const { data, today, openTask, updateTask, completeTask, completeForever, uncompleteTask } = useTasks()
+  const { state } = useLocation()
+  /** What's typed but not saved yet; null while untouched, so the other person's changes show and aren't overwritten. */
+  const [typedName, setTypedName] = useState<string | null>(null)
+  const [typedDesc, setTypedDesc] = useState<string | null>(null)
+  const [showDone, setShowDone] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
   const content = typedName ?? task.content
   const desc = typedDesc ?? task.description
   const close = () => {
     saveText()
     openTask(null)
   }
-  closeRef.current = close
+  // Inner editors and pop-ups handle Escape first and stop it.
+  useDialogKeys(close)
+  useEffect(() => {
+    if (!box.current?.contains(document.activeElement)) box.current?.focus({ preventScroll: true })
+  }, [])
   function saveText() {
-    if (!task) return
     const patch: { content?: string; description?: string } = {}
     if (content.trim() && content.trim() !== task.content) patch.content = content.trim()
     if (desc !== task.description) patch.description = desc
@@ -67,12 +62,7 @@ export function TaskDetail() {
 
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div
-        className="dialog task-detail"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Task"
-      >
+      <div ref={box} tabIndex={-1} className="dialog task-detail" style={{ outline: 'none' }} role="dialog" aria-modal="true" aria-label="Task" onKeyDown={(e) => trapTab(e, box.current)}>
         <header className="detail-head">
           <span className="crumbs">
             {project ? (
@@ -93,32 +83,7 @@ export function TaskDetail() {
             )}
           </span>
           <Popover button="⋯" className="icon-btn" title="More actions" align="right">
-            {(shut) => (
-              <div className="menu">
-                <button
-                  type="button"
-                  onClick={() => {
-                    shut()
-                    navigator.clipboard?.writeText(`${location.origin}/tasks/task/${task.id}`).then(
-                      () => toast('Link copied'),
-                      () => toast("Couldn't copy the link", { bad: true }),
-                    )
-                  }}
-                >
-                  Copy link to task
-                </button>
-                <button
-                  type="button"
-                  className="danger"
-                  onClick={() => {
-                    shut()
-                    deleteTask(task.id)
-                  }}
-                >
-                  Delete task
-                </button>
-              </div>
-            )}
+            {(shut) => <TaskMenu task={task} close={shut} />}
           </Popover>
           <button type="button" className="icon" aria-label="Close" onClick={close}>
             ×
@@ -126,8 +91,9 @@ export function TaskDetail() {
         </header>
         <div className="detail-body">
           <div className="detail-main">
+            <div className="detail-text">
             <div className="detail-title">
-              <CheckCircle task={task} onToggle={() => (task.completed_at ? uncompleteTask(task.id) : completeTask(task.id))} />
+              <CheckCircle task={task} onToggle={(forever) => (task.completed_at ? uncompleteTask(task.id) : forever ? completeForever(task.id) : completeTask(task.id))} />
               <textarea
                 className={`title-input ${task.completed_at ? 'struck' : ''}`}
                 value={content}
@@ -152,6 +118,7 @@ export function TaskDetail() {
               onBlur={saveText}
             />
             <LinksIn text={`${content}\n${desc}`} />
+            </div>
             <div className="subtasks">
               <h3>
                 Sub-tasks {kids.length > 0 && <span className="muted">{doneKids.length}/{kids.length}</span>}
@@ -178,9 +145,10 @@ export function TaskDetail() {
                 </>
               )}
             </div>
+            <Comments taskId={task.id} focus={(state as { comment?: boolean } | null)?.comment} />
           </div>
           <aside className="detail-side">
-            <div className="field">
+            <div className="field wide">
               <span className="field-label">Project</span>
               <ProjectSelect
                 projectId={task.project_id}
@@ -235,7 +203,7 @@ export function TaskDetail() {
               <span className="field-label">Assigned to</span>
               <AssigneeSelect value={task.assignee} onChange={(a) => updateTask(task.id, { assignee: a })} />
             </div>
-            <div className="field muted small">
+            <div className="field wide muted small">
               Added by {person(task.created_by)} · {new Date(task.created_at).toLocaleDateString()}
             </div>
           </aside>
@@ -247,8 +215,13 @@ export function TaskDetail() {
 
 /** The quick-add dialog (press Q anywhere). */
 export function QuickAddDialog() {
+  const { quickAdd } = useTasks()
+  return quickAdd.open ? <QuickAdd /> : null
+}
+
+function QuickAdd() {
   const { quickAdd, closeQuickAdd } = useTasks()
-  if (!quickAdd.open) return null
+  useDialogKeys(closeQuickAdd)
   return (
     <div className="dialog-backdrop top" onMouseDown={(e) => e.target === e.currentTarget && closeQuickAdd()}>
       <div className="dialog quick-add" role="dialog" aria-modal="true" aria-label="Quick add">

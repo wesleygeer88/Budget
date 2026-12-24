@@ -13,7 +13,9 @@ tests, Help, What's new and notes; merge when both checks are green.
 - [x] Bugs in Routines
 - [x] Bugs in Budget
 - [x] Bugs in House
-- [ ] Tasks features · Routines features · Budget features · House features · find anything (Ctrl+K)
+- [x] Tasks: comments, several at once, keyboard shortcuts, Duplicate, Complete forever, Reschedule
+- [ ] Tasks: saved filters, favorites, archive, sub-projects, board view, sorting and grouping
+- [ ] Budget features · find anything (Ctrl+K) · Routines features
 - [ ] Second round of situations
 - [ ] Morning summary for W: what's new, what was fixed, how the situations went, what needs W
 
@@ -36,6 +38,9 @@ tests, Help, What's new and notes; merge when both checks are green.
 - Finishing a repeating task late moves it to the next date after today (Todoist's rule), and its sub-tasks open up again.
 - "chapter 3/4" in the middle of a sentence is not a date.
 - Deleted tasks and projects go to Recently deleted instead of being erased.
+- Clicking a task opens it; Ctrl/⌘ or Shift + click selects. Phones have the Select tasks button for that.
+- Only the person who wrote a comment can edit or delete it.
+- A duplicated task keeps its date, labels and person, but not its comments.
 
 **Routines**
 - The next step never starts by itself unless you turn that on.

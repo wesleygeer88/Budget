@@ -6,6 +6,7 @@ import { Popover } from '../../../core/Popover'
 import { COLORS, type Section } from '../lib/model'
 import { nextPosition, useTasks } from '../lib/store'
 import { Dot } from '../components/bits'
+import { SelectButton } from '../components/SelectBar'
 import { DropZone, EmptyState, TaskTree } from '../components/TaskList'
 import { AddTaskLine } from '../components/TaskEditor'
 
@@ -35,61 +36,64 @@ export function ProjectView({ inbox }: { inbox?: boolean }) {
         <h1>
           {project && <Dot color={project.color} />} {project ? project.name : 'Inbox'}
         </h1>
-        {project && (
-          <Popover button="⋯" className="icon-btn" title="Project options" align="right">
-            {(close) => (
-              <div className="menu">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    close()
-                    const name = await prompt({ title: 'Edit project', label: 'Name', value: project.name })
-                    if (name) updateProject(project.id, { name })
-                  }}
-                >
-                  Rename
-                </button>
-                <div className="color-row">
-                  {COLORS.map((c) => (
-                    <button
-                      type="button"
-                      key={c.id}
-                      className={`swatch ${project.color === c.id ? 'on' : ''}`}
-                      title={c.name}
-                      aria-label={c.name}
-                      style={{ background: c.hex }}
-                      onClick={() => updateProject(project.id, { color: c.id })}
-                    />
-                  ))}
+        <span className="head-actions">
+          <SelectButton />
+          {project && (
+            <Popover button="⋯" className="icon-btn" title="Project options" align="right">
+              {(close) => (
+                <div className="menu">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      close()
+                      const name = await prompt({ title: 'Edit project', label: 'Name', value: project.name })
+                      if (name) updateProject(project.id, { name })
+                    }}
+                  >
+                    Rename
+                  </button>
+                  <div className="color-row">
+                    {COLORS.map((c) => (
+                      <button
+                        type="button"
+                        key={c.id}
+                        className={`swatch ${project.color === c.id ? 'on' : ''}`}
+                        title={c.name}
+                        aria-label={c.name}
+                        style={{ background: c.hex }}
+                        onClick={() => updateProject(project.id, { color: c.id })}
+                      />
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      close()
+                      setAddingSection(true)
+                    }}
+                  >
+                    Add section
+                  </button>
+                  <button
+                    type="button"
+                    className="danger"
+                    onClick={async () => {
+                      close()
+                      const n = data.tasks.filter((t) => t.project_id === project.id && !t.completed_at).length
+                      const text = n ? `Its ${n} open task${n > 1 ? 's go' : ' goes'} too. It stays in Recently deleted for 30 days.` : undefined
+                      if (await confirm({ title: `Delete “${project.name}”?`, text, confirm: 'Delete', danger: true })) {
+                        deleteProject(project.id)
+                        navigate('/tasks/today')
+                      }
+                    }}
+                  >
+                    Delete project
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    close()
-                    setAddingSection(true)
-                  }}
-                >
-                  Add section
-                </button>
-                <button
-                  type="button"
-                  className="danger"
-                  onClick={async () => {
-                    close()
-                    const n = data.tasks.filter((t) => t.project_id === project.id && !t.completed_at).length
-                    const text = n ? `Its ${n} open task${n > 1 ? 's go' : ' goes'} too. It stays in Recently deleted for 30 days.` : undefined
-                    if (await confirm({ title: `Delete “${project.name}”?`, text, confirm: 'Delete', danger: true })) {
-                      deleteProject(project.id)
-                      navigate('/tasks/today')
-                    }
-                  }}
-                >
-                  Delete project
-                </button>
-              </div>
-            )}
-          </Popover>
-        )}
+              )}
+            </Popover>
+          )}
+        </span>
       </header>
 
       <DropZone className="task-group" onDropTask={moveTo(null)}>

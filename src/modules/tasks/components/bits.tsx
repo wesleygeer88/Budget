@@ -18,7 +18,8 @@ export function Dot({ color }: { color: string }) {
   return <span className="dot" style={{ background: colorHex(color) }} aria-hidden />
 }
 
-export function CheckCircle({ task, onToggle }: { task: Task; onToggle: () => void }) {
+/** The round check box. Shift + click checks a repeating task off forever. */
+export function CheckCircle({ task, onToggle }: { task: Task; onToggle: (forever: boolean) => void }) {
   return (
     <button
       type="button"
@@ -27,7 +28,7 @@ export function CheckCircle({ task, onToggle }: { task: Task; onToggle: () => vo
       title={task.completed_at ? 'Mark not done' : 'Complete'}
       onClick={(e) => {
         e.stopPropagation()
-        onToggle()
+        onToggle(e.shiftKey && !!task.recurrence)
       }}
     >
       <svg viewBox="0 0 16 16" aria-hidden>
@@ -79,8 +80,12 @@ export const dueFrom = (d: Due): DueValue => ({
   recurrence: d.recurrence ?? null,
 })
 
-/** Pick a date: type it ("every other fri at 9"), or use the shortcuts and calendar. */
-export function DuePanel({ value, onChange, close }: { value: DueValue; onChange: (v: DueValue) => void; close: () => void }) {
+/** What picking a date for several tasks at once changes on each: they keep their own time and how they repeat. */
+export const moveTo = (v: DueValue): Partial<Task> =>
+  v.due_date ? { due_date: v.due_date, ...(v.due_time ? { due_time: v.due_time } : {}), ...(v.recurrence ? { recurrence: v.recurrence, due_string: v.due_string } : {}) } : NO_DUE
+
+/** Pick a date: type it ("every other fri at 9"), or use the shortcuts and calendar. `several`: for more than one task. */
+export function DuePanel({ value, onChange, close, several }: { value: DueValue; onChange: (v: DueValue) => void; close: () => void; several?: boolean }) {
   const { today } = useTasks()
   const [text, setText] = useState(value.due_string ?? '')
   const parsed = text.trim() ? parseDue(text, today) : null
@@ -134,7 +139,7 @@ export function DuePanel({ value, onChange, close }: { value: DueValue; onChange
             <span className="muted small">{formatDue(d, null, today).label === label ? '' : formatDue(d, null, today).label}</span>
           </button>
         ))}
-        {value.due_date && (
+        {(value.due_date || several) && (
           <button type="button" onClick={() => set(NO_DUE)}>
             <span>No date</span>
           </button>
@@ -147,13 +152,15 @@ export function DuePanel({ value, onChange, close }: { value: DueValue; onChange
           value={value.due_date ?? ''}
           onChange={(e) => e.target.value && change({ due_date: e.target.value })}
         />
-        <input
-          type="time"
-          aria-label="Time"
-          value={value.due_time ?? ''}
-          disabled={!value.due_date}
-          onChange={(e) => change({ due_time: e.target.value || null })}
-        />
+        {!several && (
+          <input
+            type="time"
+            aria-label="Time"
+            value={value.due_time ?? ''}
+            disabled={!value.due_date}
+            onChange={(e) => change({ due_time: e.target.value || null })}
+          />
+        )}
       </div>
       {value.recurrence && (
         <div className="muted small">
@@ -167,7 +174,7 @@ export function DuePanel({ value, onChange, close }: { value: DueValue; onChange
   )
 }
 
-export function PriorityPanel({ value, onChange, close }: { value: Priority; onChange: (p: Priority) => void; close: () => void }) {
+export function PriorityPanel({ value, onChange, close }: { value: Priority | null; onChange: (p: Priority) => void; close: () => void }) {
   return (
     <div className="menu">
       {([1, 2, 3, 4] as Priority[]).map((p) => (

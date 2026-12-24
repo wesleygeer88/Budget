@@ -65,6 +65,87 @@ export const tasksHelp: HelpTopic[] = [
     ),
   },
   {
+    id: 'several',
+    title: 'Change several tasks at once',
+    words: 'bulk select multiple move reschedule overdue postpone many',
+    body: (
+      <>
+        <p>
+          Press <strong>Select tasks</strong> at the top right of a list, then the tasks you want. The bar at the bottom sets a date, moves them to a project, or sets a priority, label or person for all of them, completes them, or (under ⋯) duplicates or deletes them. One Undo takes it all back.
+        </p>
+        <p>
+          On a computer you can also hold <kbd>Ctrl</kbd> (or <kbd>⌘</kbd>) and click tasks, and hold <kbd>Shift</kbd> to pick everything in between.
+        </p>
+        <p>
+          <strong>Reschedule</strong>, next to Overdue, moves everything that's late to the day you pick. Tasks that repeat keep repeating, and times stay.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'comments',
+    title: 'Comments on a task',
+    words: 'note discuss message each other allie',
+    body: (
+      <p>
+        Open a task and type under <strong>Comments</strong>, then press <strong>Comment</strong>. The other person sees it with your name and the time, and the list shows how many there are, like 💬 2. Web addresses become links. You can edit or delete your own. If you close the task halfway, what you typed is still there when you open it again.
+      </p>
+    ),
+  },
+  {
+    id: 'copy',
+    title: 'Duplicate a task',
+    words: 'copy template packing list again reuse',
+    body: (
+      <p>
+        Open a task, press ⋯ and choose <strong>Duplicate</strong>. The copy lands right below it with all its sub-tasks, unchecked, which makes a packing list easy to use again. <strong>Copy link to task</strong>, in the same place, gives you an address to send to each other.
+      </p>
+    ),
+  },
+  {
+    id: 'keys',
+    title: 'Keyboard shortcuts',
+    words: 'keys hotkeys computer arrow',
+    body: (
+      <>
+        <p>On a computer:</p>
+        <table className="help-keys">
+          <tbody>
+            {(
+              [
+                ['Q', 'Add a task, from anywhere in the app'],
+                ['↓ ↑ or J K', 'Go through the list'],
+                ['Enter', 'Open the task'],
+                ['E', 'Complete'],
+                ['1 2 3 4', 'Priority'],
+                ['T', 'Date'],
+                ['Shift + T', 'No date'],
+                ['C', 'Comment'],
+                ['X', 'Select; then E, T, 1 to 4 and the rest work on all selected'],
+                ['Shift + Delete', 'Delete'],
+                ['A', 'Add a task to this list'],
+                ['S', 'Add a section'],
+                ['/', 'Search'],
+                ['G then I, T, U', 'Go to Inbox, Today, Upcoming'],
+                ['G then L, P, A, C', 'Go to Labels, projects, Assigned to me, Completed'],
+                ['Ctrl + Z', 'Undo'],
+                ['Esc', 'Close, or stop selecting'],
+                ['?', 'This list'],
+              ] as const
+            ).map(([keys, does]) => (
+              <tr key={keys}>
+                <td>
+                  <kbd>{keys}</kbd>
+                </td>
+                <td>{does}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </>
+    ),
+  },
+  {
     id: 'delete',
     title: 'Delete, and bring back',
     words: 'trash remove recently deleted restore mistake',
@@ -78,7 +159,14 @@ export const tasksHelp: HelpTopic[] = [
     id: 'done',
     title: 'Check off, undo, and see what was done',
     words: 'complete finish mistake history',
-    body: <p>Click the circle. A message with Undo shows for a few seconds. Completed lists everything finished and who did it, and has Undo too.</p>,
+    body: (
+      <>
+        <p>Press the circle. A message with Undo shows for a few seconds. Completed lists everything finished and who did it, and has Undo too.</p>
+        <p>
+          When something that repeats is over for good, open it, press ⋯ and choose <strong>Complete forever</strong> (or hold <kbd>Shift</kbd> and click the circle).
+        </p>
+      </>
+    ),
   },
   {
     id: 'subtasks',

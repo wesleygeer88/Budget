@@ -6,7 +6,7 @@ export const NOT_YET: string[] = [
   // Budget
   ...['B22', 'B26', 'B27', 'B28'],
   // Tasks
-  ...['T25', 'T34', 'T35', 'T36'],
+  'T35',
   // The whole app
   'A8',
 ]
