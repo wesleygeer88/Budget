@@ -17,7 +17,8 @@ tests, Help, What's new and notes; merge when both checks are green.
 - [x] Tasks: saved filters, favorites, archive, sub-projects, Duplicate for projects
 - [x] Tasks: board view, sorting and grouping, deadlines
 - [x] Budget: Split, Move money, Transactions page, a page per bank, links from History, own order of categories
-- [ ] Find anything (Ctrl+K) · Routines features
+- [x] Search over the whole app (Ctrl+K), Android's Back button, shortcuts on the app's icon
+- [ ] Routines features
 - [ ] Second round of situations
 - [ ] Morning summary for W: what's new, what was fixed, how the situations went, what needs W
 
@@ -25,7 +26,9 @@ tests, Help, What's new and notes; merge when both checks are green.
 **Whole app**
 - With no signal, changes are kept on the device and sent later, instead of being thrown away.
 - Going Back closes an open task or window first.
-- Ctrl/Cmd+K finds anything: pages, tasks, routines, things in the house, budget transactions.
+- Search (Ctrl+K) replaces the search box Tasks had, so there's one place to look. Transactions come after names that fit,
+  and Help comes last.
+- Ctrl+K with a window open closes that window first, and asks when something was typed in it.
 
 **Budget**
 - Month opens on the current month when it or the month before has anything in it; otherwise on the latest month that does.

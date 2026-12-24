@@ -289,3 +289,18 @@ situation('R22', 'Deleted a step by mistake: Undo', 'both', async ({ page, app }
   await expect(page.locator('.rt-step').nth(1)).toContainText('Coffee')
   await expect.poll(async () => (await saved(app)).steps.map((s) => s.name)).toEqual(['Bed', 'Coffee', 'Pack lunch'])
 })
+
+situation('R23', 'Look something up in the middle of a routine: the player makes room and keeps counting', 'computer', async ({ page, app }) => {
+  const r = await routine(app, 'Morning reset', [['Make bed', 120], ['Vitamins', 60]])
+  await app.send('post', '/house/items', { id: id('i'), name: 'Vitamin D drops' })
+  await page.goto(`/routines/r/${r.id}`)
+  await start(page)
+  await done(page)
+  await expect(stepName(page)).toHaveText('Vitamins')
+  await page.keyboard.press('Control+k')
+  await page.getByRole('combobox', { name: 'Search everything' }).fill('vitamin d')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog', { name: 'Vitamin D drops' })).toBeVisible()
+  await expect(player(page)).toHaveCount(0)
+  await expect(page.locator('.rt-mini')).toContainText('step 2 of 2')
+})

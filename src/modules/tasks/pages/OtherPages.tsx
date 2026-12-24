@@ -2,7 +2,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useConfirm } from '../../../core/feedback'
 import { byDue } from '../lib/arrange'
 import { projectTree } from '../lib/projects'
-import { holds } from '../lib/filter'
+import { useFindTasks } from '../lib/find'
 import { useTasks } from '../lib/store'
 import { Dot } from '../components/bits'
 import { SelectButton } from '../components/SelectBar'
@@ -14,28 +14,37 @@ export function AssignedView() {
   return <FilterView view="assigned" title="Assigned to me" filter={(t) => !!data.me && t.assignee === data.me} empty="Nothing assigned to you" defaults={{ assignee: data.me }} />
 }
 
-/** Everything with these words: tasks (name, description, comments), projects, filters and labels, then what's done. */
+/** Every task with these words (name, description, comments), open and done, plus projects, filters and labels. Search (Ctrl+K) leads here for the whole list. */
 export function SearchView() {
   const { data, open, projects } = useTasks()
-  const [params] = useSearchParams()
-  const typed = (params.get('q') ?? '').trim()
-  const q = typed.toLowerCase()
-  const found = open.filter((t) => q && holds(t, q, data))
-  const done = data.tasks.filter((t) => q && t.completed_at && holds(t, q, data)).sort((a, b) => b.completed_at!.localeCompare(a.completed_at!))
+  const [params, setParams] = useSearchParams()
+  const typed = params.get('q') ?? ''
+  const fits = new Set(useFindTasks(typed).found.map((f) => f.key))
+  const found = open.filter((t) => fits.has(t.id))
+  const done = data.tasks.filter((t) => t.completed_at && fits.has(t.id)).sort((a, b) => b.completed_at!.localeCompare(a.completed_at!))
   const places = [
     ...projects.map(({ project: p }) => ({ ...p, to: `projects/${p.id}` })),
     ...data.filters.map((f) => ({ ...f, to: `filters/${f.id}` })),
     ...data.labels.map((l) => ({ ...l, name: `@${l.name}`, to: `labels/${l.id}` })),
-  ].filter((x) => q && x.name.toLowerCase().includes(q))
+  ].filter((x) => fits.has(x.id))
   return (
     <div className="tasks-page">
       <header className="tasks-head">
-        <h1>{q ? `Search: ${typed}` : 'Search'}</h1>
+        <h1>Search tasks</h1>
         <span className="muted small">{found.length || ''}</span>
         <span className="head-actions">
           <SelectButton />
         </span>
       </header>
+      <input
+        className="task-search"
+        type="search"
+        aria-label="Search tasks"
+        placeholder="A word from its name, description or comments"
+        autoFocus={!typed}
+        value={typed}
+        onChange={(e) => setParams(e.target.value ? { q: e.target.value } : {}, { replace: true })}
+      />
       {places.length > 0 && (
         <p className="places">
           {places.map((x) => (
@@ -48,7 +57,7 @@ export function SearchView() {
       <section className="task-group">
         <FlatList tasks={found.sort(byDue)} />
       </section>
-      {!found.length && !places.length && <EmptyState title={q ? 'No open tasks match' : 'Type in the search box'} />}
+      {typed.trim() && !found.length && !places.length && <EmptyState title="No open tasks match" />}
       {done.length > 0 && (
         <section className="task-group">
           <header className="section-head">

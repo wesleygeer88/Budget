@@ -1,4 +1,12 @@
 import type { ComponentType, ReactNode } from 'react'
+import type { Findings } from './find'
+
+export interface Page {
+  to: string
+  label: string
+  /** Only highlight on this exact address (for a section's first page). */
+  end?: boolean
+}
 
 /** One question answered on the Help page. */
 export interface HelpTopic {
@@ -23,15 +31,16 @@ export interface LifeModule {
   path: string
   Root: ComponentType
   /**
-   * Pages inside the module, shown in the sidebar (paths relative to `path`).
-   * The shell shows a module's sub-items (`sections` or `Sidebar`) only while the
-   * URL is inside `path`; other modules collapse to their name. Modules get this for free.
+   * The module's pages: in the sidebar (unless it has its own `Sidebar`) and in Search. The shell shows a module's
+   * sub-items only while the URL is inside `path`; other modules collapse to their name. Modules get this for free.
    */
-  sections?: { path: string; label: string }[]
+  pages: Page[]
   /** Wraps the whole app, so the module's sidebar and overlays can share its data. */
   Provider?: ComponentType<{ children: ReactNode }>
-  /** Custom sidebar content shown under the module's name, instead of `sections`. */
+  /** Custom sidebar content shown under the module's name, instead of `pages`. */
   Sidebar?: ComponentType
+  /** What Search finds in the section for these words. It's a hook: it can use the section's data, or ask the server. */
+  useFind(query: string): Findings
   /** The section's part of the Help page. Change it whenever something people see changes. */
   help: HelpTopic[]
 }

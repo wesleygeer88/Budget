@@ -1,20 +1,16 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-
-export interface SectionTab {
-  to: string
-  label: string
-  /** Only highlight on this exact address (for a section's first page). */
-  end?: boolean
-}
+import type { Page } from './module'
+import { SearchIcon, useOpenSearch } from './openSearch'
 
 /**
  * A section's pages as tabs across the top on phones (computers have the sidebar). The tab you're on scrolls into
- * view, and tabs fade out at an edge when there are more past it. `children` stay put at the right, next to Help.
+ * view, and tabs fade out at an edge when there are more past it. Search, `children` and Help stay put at the right.
  */
-export function SectionTabs({ tabs, help, children }: { tabs: SectionTab[]; help: string; children?: ReactNode }) {
+export function SectionTabs({ tabs, help, children }: { tabs: Page[]; help: string; children?: ReactNode }) {
   const row = useRef<HTMLDivElement>(null)
   const { pathname } = useLocation()
+  const openSearch = useOpenSearch()
 
   useEffect(() => {
     const el = row.current
@@ -49,6 +45,9 @@ export function SectionTabs({ tabs, help, children }: { tabs: SectionTab[]; help
         ))}
       </div>
       <div className="tabs-end">
+        <button type="button" className="round-link" aria-label="Search" onClick={openSearch}>
+          <SearchIcon />
+        </button>
         {children}
         <Link to={`/help/${help}`} className="round-link" aria-label="Help">
           ?

@@ -36,7 +36,7 @@ export function TaskEditor({
   submitLabel?: string
 }) {
   const { data, projects, today, addTask, labelIds, addSection } = useTasks()
-  const [text, setText] = useState('')
+  const [text, setText] = useState(defaults?.content ?? '')
   const [description, setDescription] = useState('')
   const [noDate, setNoDate] = useState(false)
   // Choices made with the buttons; typed syntax wins over the defaults but not over these.

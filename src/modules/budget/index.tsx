@@ -3,6 +3,7 @@ import type { LifeModule } from '../../core/module'
 import { NotFound } from '../../core/NotFound'
 import { SectionTabs } from '../../core/SectionTabs'
 import { budgetHelp } from './help'
+import { useFindBudget } from './lib/find'
 import { BudgetProvider } from './lib/store'
 import { MonthPage } from './pages/MonthPage'
 import { BankPage } from './pages/BankPage'
@@ -14,7 +15,7 @@ import { SetupPage } from './pages/SetupPage'
 import { TransactionsPage } from './pages/TransactionsPage'
 import './budget.css'
 
-const TABS = [
+const PAGES = [
   { to: 'month', label: 'Month' },
   { to: 'transactions', label: 'Transactions' },
   { to: 'banks', label: 'Banks' },
@@ -22,12 +23,12 @@ const TABS = [
   { to: 'close', label: 'Month end' },
   { to: 'history', label: 'History' },
   { to: 'setup', label: 'Setup' },
-]
+].map((p) => ({ ...p, to: `/budget/${p.to}` }))
 
 function BudgetRoot() {
   return (
     <BudgetProvider>
-      <SectionTabs tabs={TABS.map((t) => ({ to: `/budget/${t.to}`, label: t.label }))} help="budget" />
+      <SectionTabs tabs={PAGES} help="budget" />
       <Routes>
         <Route index element={<Navigate to="month" replace />} />
         <Route path="month" element={<MonthPage />} />
@@ -50,6 +51,7 @@ export const budgetModule: LifeModule = {
   icon: '💵',
   path: '/budget',
   Root: BudgetRoot,
-  sections: TABS.map((t) => ({ path: t.to, label: t.label })),
+  pages: PAGES,
+  useFind: useFindBudget,
   help: budgetHelp,
 }

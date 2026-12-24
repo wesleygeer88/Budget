@@ -149,7 +149,7 @@ export const tasksHelp: HelpTopic[] = [
                 ['Shift + Delete', 'Delete'],
                 ['A', 'Add a task to this list'],
                 ['S', 'Add a section'],
-                ['/', 'Search'],
+                ['/ or Ctrl + K', 'Search the whole app'],
                 ['G then I, T, U', 'Go to Inbox, Today, Upcoming'],
                 ['G then L, P, A, C', 'Go to Filters & labels, projects, Assigned to me, Completed'],
                 ['Ctrl + Z', 'Undo'],
@@ -284,8 +284,14 @@ export const tasksHelp: HelpTopic[] = [
   },
   {
     id: 'labels',
-    title: 'Labels, priorities and search',
-    words: 'tag flag find',
-    body: <p>Labels group tasks across projects: type @name, or manage them under Filters & labels. Priority 1 tasks come first within a day. Search looks in names, descriptions and comments, also of tasks done in the last 30 days, and finds projects, filters and labels by name.</p>,
+    title: 'Labels and priorities',
+    words: 'tag flag',
+    body: <p>Labels group tasks across projects: type @name, or manage them under Filters & labels. Priority 1 tasks come first within a day.</p>,
+  },
+  {
+    id: 'search',
+    title: 'Find a task',
+    words: 'search look for old completed comment',
+    body: <p>Press Search (the magnifier at the top on a phone). It looks in names, descriptions, comments and labels, also of tasks done in the last 30 days. When there are more than five, press “All … in Tasks” at the end of them for a list where you can select, sort out and change them.</p>,
   },
 ]

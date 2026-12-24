@@ -18,9 +18,12 @@ Working on it? Start with [CLAUDE.md](CLAUDE.md) (how we work, where things are,
 - **Import:** bank/card statements (CSV or Excel) with auto-categorization that learns as you go and duplicate detection; old yearly budget sheets (.xlsx) for history.
 - **Log** (Month page, Everyday spending): Electric, Gas and Water each have a small **Log** button (on phones, just under the amount). Type a bill amount and press **Add** (or Enter): it's added to that line for the month on screen right away, and listed under Transactions as "Electric bill" (or Gas, Water bill). A bill logged here and also imported from a bank statement would count twice, so leave it out of the import. The rows are found by name (`src/modules/budget/lib/utilities.ts`).
 
+## Search
+**Search** (top left, Ctrl+K or ⌘K, `/`, or the magnifier on phones) looks in every section at once: `src/core/Search.tsx` is the window, `src/core/find.ts` decides what fits and how well, and each section says what it has in its `lib/find.ts` (`useFind` in the `LifeModule`). Budget asks the server (`GET /api/budget/find`), because the other sections don't have its data.
+
 ## Tasks: how it works
 A shared to-do list for both of us, separate from the budget.
-- **Inbox, Today, Upcoming**, projects with sections, sub-tasks, labels, priorities (P1–P4), assigning to a person, search (names, descriptions, comments), and a Completed log. On phones, **Browse** has the projects, filters, labels, search and the rest.
+- **Inbox, Today, Upcoming**, projects with sections, sub-tasks, labels, priorities (P1–P4), assigning to a person, and a Completed log. On phones, **Browse** has the projects, filters, labels and the rest.
 - **Filters** save a list in one line, like `(overdue | today) & p1` or `#Home & !@waiting, no date`; the language is in `lib/filter.ts` (unit tested) and in Help. Filters follow when a project, section or label gets another name.
 - **Projects** can sit inside each other (`lib/projects.ts`), be dragged into order, marked as favorite (labels and filters too), duplicated, and archived: then their tasks don't show anywhere else.
 - **Quick add** (press **Q** anywhere, or "Add task"): one line holds everything, e.g. `Pay water bill tomorrow 5pm #Home /Bills @errand p1 +Allie`.

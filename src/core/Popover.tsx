@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useBack } from './dialogKeys'
 
 /** A button that opens a small floating panel (a menu, a date picker); closes on an outside click or Escape. */
 export function Popover({
@@ -17,6 +18,7 @@ export function Popover({
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLSpanElement>(null)
   const panel = useRef<HTMLDivElement>(null)
+  useBack(() => setOpen(false), open)
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false)

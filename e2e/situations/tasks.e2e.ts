@@ -170,10 +170,10 @@ situation('T12', 'Will gives Ann a task and it shows up in her "Assigned to me"'
 situation('T13', 'Find a task on the phone by typing part of its name', 'phone', async ({ page, app }) => {
   await app.task('Renew car registration', { due_date: day(40) })
   await open(page, 'today', 'Today')
-  await page.getByRole('link', { name: 'Browse' }).click()
-  await page.getByRole('searchbox', { name: 'Search tasks' }).fill('regist')
-  await page.keyboard.press('Enter')
-  await expect(row(page, 'Renew car registration')).toBeVisible()
+  await page.getByRole('button', { name: 'Search', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('combobox', { name: 'Search everything' }).fill('regist')
+  await page.getByRole('option', { name: /Renew car registration/ }).tap()
+  await expect(detail(page)).toContainText('Renew car registration')
 })
 
 situation('T14', 'Start a new project from the phone', 'phone', async ({ page, app }) => {
@@ -710,7 +710,7 @@ situation('T51', 'Search finds words in a comment, and tasks already done', 'bot
   await app.send('post', '/tasks/comments', { id: id('c'), task_id: t.id, text: 'The part number is 77-B' })
   const done = await app.task('Order part 77-B')
   await app.send('post', `/tasks/items/${done.id}/complete`, { completion_id: id('c') })
-  await open(page, 'search?q=77-b', 'Search: 77-b')
+  await open(page, 'search?q=77-b', 'Search tasks')
   await expect(row(page, 'Fix dishwasher')).toBeVisible()
   await expect(row(page, 'Order part 77-B')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Completed' })).toBeVisible()
@@ -844,4 +844,20 @@ situation('T59', 'Put the sections of a project in another order, and fold one a
   await expect(titles).toHaveText(['Before', 'After', 'Pack'])
   await expect(row(page, 'Task Pack')).toBeVisible()
   await expect(row(page, 'Task Before')).toHaveCount(0)
+})
+
+situation('T60', 'Twelve tasks mention paint: see them all from Search, and narrow it down', 'both', async ({ page, app }) => {
+  for (let i = 1; i <= 12; i++) await app.task(`Paint wall ${i}`, { due_date: day(i) })
+  await app.task('Paint the fence')
+  await open(page, 'today', 'Today')
+  await page.getByRole('button', { name: 'Search', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('combobox', { name: 'Search everything' }).fill('paint')
+  // The soonest ones first.
+  await expect(page.getByRole('group', { name: 'Tasks' }).getByRole('option').first()).toContainText('Paint wall 1')
+  await page.getByRole('option', { name: 'All 13 in Tasks' }).click()
+  await expect(heading(page, 'Search tasks')).toBeVisible()
+  await expect(page.locator('.task-row')).toHaveCount(13)
+  await page.getByRole('searchbox', { name: 'Search tasks' }).fill('fence paint')
+  await expect(page.locator('.task-row')).toHaveCount(1)
+  await expect(row(page, 'Paint the fence')).toBeVisible()
 })

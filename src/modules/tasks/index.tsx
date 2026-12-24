@@ -4,7 +4,9 @@ import { dialogOpen } from '../../core/dialogKeys'
 import type { LifeModule } from '../../core/module'
 import { NotFound } from '../../core/NotFound'
 import { SectionTabs } from '../../core/SectionTabs'
+import { useAsked } from '../../core/useAsked'
 import { tasksHelp } from './help'
+import { useFindTasks } from './lib/find'
 import { TasksProvider, useTasks } from './lib/store'
 import { useListKeys } from './lib/useListKeys'
 import { EditDialog } from './components/EditDialog'
@@ -37,8 +39,9 @@ function useQuickAddKey() {
 }
 
 function TasksRoot() {
-  const { status } = useTasks()
+  const { status, openQuickAdd } = useTasks()
   useListKeys()
+  useAsked('add', () => openQuickAdd())
   if (status === 'loading') return <div className="tasks-page muted">Loading tasks…</div>
   if (status === 'offline')
     return (
@@ -81,6 +84,15 @@ const TABS = [
   { to: '/tasks/browse', label: 'Browse' },
 ]
 
+const PAGES = [
+  ...TABS.slice(0, 3),
+  { to: '/tasks/assigned', label: 'Assigned to me' },
+  { to: '/tasks/labels', label: 'Filters & labels' },
+  { to: '/tasks/completed', label: 'Completed' },
+  { to: '/tasks/archived', label: 'Archived projects' },
+  { to: '/tasks/deleted', label: 'Recently deleted' },
+]
+
 /** The round + at the bottom right of every Tasks page on phones. */
 function AddTaskButton() {
   const { openQuickAdd, selected } = useTasks()
@@ -119,6 +131,8 @@ export const tasksModule: LifeModule = {
   path: '/tasks',
   Root: TasksRoot,
   Provider,
+  pages: PAGES,
   Sidebar: TasksSidebar,
+  useFind: useFindTasks,
   help: tasksHelp,
 }

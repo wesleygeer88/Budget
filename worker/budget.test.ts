@@ -214,6 +214,23 @@ describe('moving money, searching, splitting and ordering', () => {
     expect((await call('GET', '/search?when=lately')).status).toBe(400)
   })
 
+  it('tells Search the categories, and the newest transactions that fit with how many there are', async () => {
+    const at = async (q: string) => (await call('GET', `/find?q=${q}`)).body as unknown as { categories: { id: string; name: string; kind: string; archived: boolean }[]; txns: { id: string }[]; count: number }
+    const nothing = await at('')
+    expect(nothing.categories).toHaveLength(books.categories.length)
+    expect(nothing.categories.find((c) => c.id === 'vac')).toEqual({ id: 'vac', name: 'Vacation', kind: 'bank', archived: false })
+    expect([nothing.txns, nothing.count]).toEqual([[], 0])
+    const market = await at('corner')
+    expect([market.txns.map((t) => t.id), market.count]).toEqual([['a2', 'a1'], 2])
+    // More than it shows: the newest six, and how many in all.
+    const more = Array.from({ length: 9 }, (_, i) => ({ id: `f${i}`, date: `2027-02-0${i + 1}`, amount: 5, description: 'Ferry', kind: 'expense', source: 'manual' }))
+    await call('POST', '/txns', { txns: more })
+    const ferry = await at('ferry')
+    expect([ferry.txns.map((t) => t.id), ferry.count]).toEqual([['f8', 'f7', 'f6', 'f5', 'f4', 'f3'], 9])
+    await call('POST', '/txns/delete', { ids: more.map((t) => t.id) })
+    expect((await at('ferry')).count).toBe(0)
+  })
+
   it('gives as many as asked for, and counts all of them', async () => {
     const r = await find('limit=2')
     expect(r.ids).toEqual(['a5', 'a4'])

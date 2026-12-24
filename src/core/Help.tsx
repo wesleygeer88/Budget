@@ -46,7 +46,7 @@ export function HelpPage() {
 
   return (
     <div className="plain-page">
-      <h1>Help</h1>
+      <h1>{section === 'new' && !words.length ? "What's new" : 'Help'}</h1>
       <input className="help-search" type="search" placeholder="Search help" aria-label="Search help" value={q} onChange={(e) => setQ(e.target.value)} />
       <nav className="help-picks" aria-label="Help topics">
         <NavLink to="/help" end>

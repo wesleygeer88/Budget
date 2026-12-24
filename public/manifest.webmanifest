@@ -9,6 +9,12 @@
   "orientation": "any",
   "background_color": "#f7f7f5",
   "theme_color": "#2f6f4f",
+  "shortcuts": [
+    { "name": "Add transaction", "url": "/budget/month?add=1" },
+    { "name": "Add task", "url": "/tasks/today?add=1" },
+    { "name": "Today's routines", "url": "/routines" },
+    { "name": "Ask the house", "url": "/house" }
+  ],
   "icons": [
     {
       "src": "/icon-192.png",
