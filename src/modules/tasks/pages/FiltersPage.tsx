@@ -3,9 +3,10 @@ import { useConfirm } from '../../../core/feedback'
 import { NotFound } from '../../../core/NotFound'
 import { Popover } from '../../../core/Popover'
 import { useSortable } from '../../../core/useSortable'
+import { bySort } from '../lib/arrange'
 import { parseFilter } from '../lib/filter'
 import type { Filter, Label } from '../lib/model'
-import { bySort, useTasks } from '../lib/store'
+import { useTasks } from '../lib/store'
 import { Dot } from '../components/bits'
 import { EmptyState } from '../components/TaskList'
 import { FilterView, Lists } from './DateViews'
@@ -163,7 +164,7 @@ export function FilterPage() {
         </p>
       </div>
     )
-  return <Lists title={filter.name} hint={filter.query} menu={menu} lists={lists} empty="No tasks match this filter now" />
+  return <Lists view={`filter:${filter.id}`} title={filter.name} hint={filter.query} menu={menu} lists={lists} empty="No tasks match this filter now" />
 }
 
 export function LabelPage() {
@@ -173,6 +174,7 @@ export function LabelPage() {
   if (!label) return <NotFound what="label" to="/tasks/labels" back="Go to Filters & labels" />
   return (
     <FilterView
+      view={`label:${label.id}`}
       title={`@${label.name}`}
       menu={<ItemMenu kind="label" item={label} />}
       filter={(t) => t.labels.includes(label.id)}

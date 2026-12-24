@@ -1,194 +1,130 @@
 import { useState, type ReactNode } from 'react'
 import { Popover } from '../../../core/Popover'
-import { addDays, dayHeading, daysBetween, formatDue, MONTH_NAMES, WEEKDAY_NAMES, weekday } from '../lib/dates'
+import { groupTasks, isNow } from '../lib/arrange'
+import { addDays, dayHeading, formatDue, MONTH_NAMES, todayLocal, WEEKDAY_NAMES, weekday } from '../lib/dates'
 import type { FilterList } from '../lib/filter'
 import type { Task } from '../lib/model'
-import { byDue, useTasks } from '../lib/store'
+import { useTasks } from '../lib/store'
 import { DuePanel, moveTo, NO_DUE } from '../components/bits'
-import { SelectButton } from '../components/SelectBar'
-import { DropZone, EmptyState, TaskRow } from '../components/TaskList'
-import { AddTaskLine } from '../components/TaskEditor'
+import { TaskPage, type Block } from '../components/TaskPage'
 
-/** Tasks one after another, each with its project. */
-export function FlatList({ tasks }: { tasks: Task[] }) {
-  const { data } = useTasks()
-  return (
-    <div role="list">
-      {tasks.map((t) => {
-        const kids = data.tasks.filter((c) => c.parent_id === t.id)
-        return (
-          <TaskRow
-            key={t.id}
-            task={t}
-            showProject
-            draggable
-            childStats={kids.length ? { open: kids.filter((k) => !k.completed_at).length, total: kids.length } : undefined}
-          />
-        )
-      })}
-    </div>
-  )
-}
-
-function Overdue({ tasks }: { tasks: Task[] }) {
-  const { today, updateTasks } = useTasks()
-  if (!tasks.length) return null
+/** What's late, with a way to move all of it to another day. */
+function useOverdue(): Block[] {
+  const { open, today, updateTasks } = useTasks()
+  const tasks = open.filter((t) => t.due_date && t.due_date < today)
+  if (!tasks.length) return []
   const n = `${tasks.length} task${tasks.length === 1 ? '' : 's'}`
-  return (
-    <section className="task-group">
-      <header className="section-head">
-        <h2>Overdue</h2>
-        <span className="muted small">{tasks.length}</span>
-        <Popover button="Reschedule" className="link small" align="right">
-          {(close) => (
-            <DuePanel
-              several
-              value={NO_DUE}
-              close={close}
-              onChange={(v) =>
-                updateTasks(
-                  tasks.map((t) => t.id),
-                  () => moveTo(v),
-                  v.due_date ? `${n} moved to ${formatDue(v.due_date, v.due_time, today).label}` : `${n} without a date now`,
-                )
-              }
-            />
-          )}
-        </Popover>
-      </header>
-      <FlatList tasks={tasks} />
-    </section>
+  const actions = (
+    <Popover button="Reschedule" className="link small" align="right">
+      {(close) => (
+        <DuePanel
+          several
+          value={NO_DUE}
+          close={close}
+          onChange={(v) =>
+            updateTasks(
+              tasks.map((t) => t.id),
+              () => moveTo(v),
+              v.due_date ? `${n} moved to ${formatDue(v.due_date, v.due_time, today).label}` : `${n} without a date now`,
+            )
+          }
+        />
+      )}
+    </Popover>
   )
+  return [{ key: 'overdue', title: 'Overdue', tasks, actions }]
 }
 
 const longDate = (d: string) => `${WEEKDAY_NAMES[weekday(d)].slice(0, 3)} ${MONTH_NAMES[+d.slice(5, 7) - 1]} ${+d.slice(8)}`
 
 export function TodayView() {
-  const { data, open: all, today } = useTasks()
-  const open = all.filter((t) => t.due_date)
-  const overdue = open.filter((t) => t.due_date! < today).sort(byDue)
-  const due = open.filter((t) => t.due_date === today).sort(byDue)
-  const doneToday = data.completions.filter((c) => isLocalToday(c.completed_at, today)).length
+  const { data, open, projects, today, viewOf } = useTasks()
+  const overdue = useOverdue()
+  const { group, layout } = viewOf('today')
+  // A task planned for later shows today too once its deadline is here.
+  const due = open.filter((t) => isNow(t, today) && !(t.due_date && t.due_date < today))
+  const n = due.length + (overdue[0]?.tasks.length ?? 0)
+  const doneToday = data.completions.filter((c) => todayLocal(new Date(c.completed_at)) === today).length
+  const add = { due_date: today }
+  const parts: Block[] =
+    group === 'none'
+      ? [{ key: 'today', title: overdue.length ? `${longDate(today)} · Today` : '', column: 'Today', tasks: due, add, drop: () => add }]
+      : groupTasks(due, group, { data, projects, today, all: layout === 'board' }).map((g) => ({ ...g, add: { ...add, ...g.add } }))
   return (
-    <div className="tasks-page">
-      <header className="tasks-head">
-        <h1>Today</h1>
-        <span className="muted small">
-          {overdue.length + due.length} to do{doneToday ? ` · ${doneToday} done` : ''}
-        </span>
-        <span className="head-actions">
-          <SelectButton />
-        </span>
-      </header>
-      <Overdue tasks={overdue} />
-      <section className="task-group">
-        {overdue.length > 0 && (
-          <header className="section-head">
-            <h2>{longDate(today)} · Today</h2>
-          </header>
-        )}
-        <FlatList tasks={due} />
-        <AddTaskLine defaults={{ due_date: today }} />
-      </section>
-      {!overdue.length && !due.length && <EmptyState title="Nothing due today" hint="Enjoy it, or plan ahead in Upcoming." />}
-    </div>
+    <TaskPage
+      view="today"
+      title="Today"
+      count={`${n} to do${doneToday ? ` · ${doneToday} done` : ''}`}
+      usual="Time, then priority"
+      groups={['priority', 'label', 'person', 'project']}
+      blocks={[...overdue, ...parts]}
+      empty={n ? null : { title: 'Nothing due today', hint: 'Enjoy it, or plan ahead in Upcoming.' }}
+    />
   )
-}
-
-const isLocalToday = (iso: string, today: string) => {
-  const d = new Date(iso)
-  const local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  return local === today
 }
 
 export function UpcomingView() {
-  const { data, open: all, today, updateTask } = useTasks()
+  const { open, today } = useTasks()
   const [days, setDays] = useState(14)
-  const open = all.filter((t) => t.due_date)
-  const overdue = open.filter((t) => t.due_date! < today).sort(byDue)
+  const overdue = useOverdue()
   const end = addDays(today, days)
-  const later = open.filter((t) => t.due_date! >= end).sort(byDue)
-  const dates = Array.from({ length: days }, (_, i) => addDays(today, i))
+  const later = open.filter((t) => t.due_date && t.due_date >= end)
   return (
-    <div className="tasks-page">
-      <header className="tasks-head">
-        <h1>Upcoming</h1>
-        <span className="head-actions">
-          <SelectButton />
-        </span>
-      </header>
-      <Overdue tasks={overdue} />
-      {dates.map((d) => {
-        const list = open.filter((t) => t.due_date === d).sort(byDue)
-        return (
-          <DropZone
-            key={d}
-            className="task-group day"
-            onDropTask={(id) => {
-              const t = data.tasks.find((x) => x.id === id)
-              if (t && t.due_date !== d) updateTask(id, { due_date: d })
-            }}
-          >
-            <header className="section-head">
-              <h2>{dayHeading(d, today)}</h2>
-              {list.length > 0 && <span className="muted small">{list.length}</span>}
-            </header>
-            <FlatList tasks={list} />
-            <AddTaskLine defaults={{ due_date: d }} />
-          </DropZone>
-        )
-      })}
-      <button type="button" className="add-section" onClick={() => setDays((n) => n + 14)}>
-        <span>Show 2 more weeks</span>
-      </button>
-      {later.length > 0 && (
-        <section className="task-group">
-          <header className="section-head">
-            <h2>Later</h2>
-            <span className="muted small">{later.length}</span>
-          </header>
-          <FlatList tasks={later} />
-        </section>
-      )}
-      <p className="hint">Tip: drag a task onto another day to move it. {daysBetween(today, end)} days shown.</p>
-    </div>
+    <TaskPage
+      view="upcoming"
+      title="Upcoming"
+      usual="Time, then priority"
+      blocks={[
+        ...overdue,
+        ...Array.from({ length: days }, (_, i) => addDays(today, i)).map((d) => ({
+          key: d,
+          title: dayHeading(d, today),
+          tasks: open.filter((t) => t.due_date === d),
+          add: { due_date: d },
+          drop: () => ({ due_date: d }),
+        })),
+        ...(later.length ? [{ key: 'later', title: 'Later', tasks: later }] : []),
+      ]}
+      after={
+        <>
+          <button type="button" className="add-section" onClick={() => setDays((n) => n + 14)}>
+            <span>Show 2 more weeks</span>
+          </button>
+          <p className="hint">Tip: drag a task onto another day to move it. {days} days shown.</p>
+        </>
+      }
+    />
   )
 }
 
-/** Tasks that belong together some other way than by project, in order of date: a label, assigned to me. */
-export function FilterView({ title, filter, empty, defaults, menu }: { title: string; filter: (t: Task) => boolean; empty: string; defaults?: Partial<Task>; menu?: ReactNode }) {
-  return <Lists title={title} menu={menu} lists={[{ title: '', match: filter, defaults: defaults ?? {} }]} empty={empty} />
+/** Tasks that belong together some other way than by project: a label, a filter, assigned to me. */
+export function Lists({ view, title, hint, menu, lists, empty }: { view: string; title: string; hint?: string; menu?: ReactNode; lists: FilterList[]; empty: string }) {
+  const { data, open, projects, today, viewOf } = useTasks()
+  const { group, layout, done } = viewOf(view)
+  const shown = done ? [...open, ...data.tasks.filter((t) => t.completed_at)] : open
+  const found = lists.map((l) => ({ ...l, tasks: shown.filter(l.match) }))
+  const total = new Set(found.flatMap((l) => l.tasks.filter((t) => !t.completed_at))).size
+  const blocks: Block[] =
+    found.length === 1 && group !== 'none'
+      ? groupTasks(found[0].tasks, group, { data, projects, today, all: layout === 'board' }).map((g) => ({ ...g, add: { ...found[0].defaults, ...g.add } }))
+      : found.map((l, i) => ({ key: String(i), title: found.length > 1 ? l.title : '', column: title, tasks: l.tasks, add: l.defaults }))
+  return (
+    <TaskPage
+      view={view}
+      title={title}
+      count={total || ''}
+      below={hint && <p className="muted small query">{hint}</p>}
+      menu={menu}
+      usual="Date, then priority"
+      groups={lists.length === 1 ? ['date', 'deadline', 'priority', 'label', 'person', 'project'] : undefined}
+      canShowDone
+      blocks={blocks}
+      empty={total ? null : { title: empty }}
+    />
+  )
 }
 
-/** One or more lists of tasks under one title. */
-export function Lists({ title, hint, menu, lists, empty }: { title: string; hint?: string; menu?: ReactNode; lists: FilterList[]; empty: string }) {
-  const { open } = useTasks()
-  const found = lists.map((l) => ({ ...l, tasks: open.filter(l.match).sort(byDue) }))
-  const total = new Set(found.flatMap((l) => l.tasks)).size
-  return (
-    <div className="tasks-page">
-      <header className="tasks-head">
-        <h1>{title}</h1>
-        <span className="muted small">{total || ''}</span>
-        <span className="head-actions">
-          <SelectButton />
-          {menu}
-        </span>
-      </header>
-      {hint && <p className="muted small query">{hint}</p>}
-      {found.map((l, i) => (
-        <section key={i} className="task-group">
-          {found.length > 1 && (
-            <header className="section-head">
-              <h2>{l.title}</h2>
-              <span className="muted small">{l.tasks.length || ''}</span>
-            </header>
-          )}
-          <FlatList tasks={l.tasks} />
-          <AddTaskLine defaults={l.defaults} />
-        </section>
-      ))}
-      {!total && <EmptyState title={empty} />}
-    </div>
-  )
+/** One such list. */
+export function FilterView({ filter, defaults, ...page }: { view: string; title: string; filter: (t: Task) => boolean; empty: string; defaults?: Partial<Task>; menu?: ReactNode }) {
+  return <Lists {...page} lists={[{ title: '', match: filter, defaults: defaults ?? {} }]} />
 }

@@ -2,9 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useToast } from '../../../core/feedback'
 import { useServerCopy } from '../../../core/useServerCopy'
-import { describeRecurrence, formatDue, nextDue, todayLocal } from './dates'
+import { USUAL } from './arrange'
+import { addDays, daysBetween, describeRecurrence, formatDue, nextDue, todayLocal } from './dates'
 import { COLORS } from './model'
-import type { Comment, Completion, Deletion, Filter, Label, Project, Section, Task, TasksData } from './model'
+import type { Comment, Completion, Deletion, Filter, Label, Project, Section, Task, TasksData, ViewOptions } from './model'
 import { renameInFilter } from './filter'
 import { archivedIds, projectTree, withInner, type Placed } from './projects'
 import { normalizeName } from './quickAdd'
@@ -60,6 +61,10 @@ interface Store {
   addFilter(f: Pick<Filter, 'name' | 'query' | 'color' | 'favorite'>): Filter
   updateFilter(id: string, patch: Partial<Filter>): void
   deleteFilter(id: string): void
+  /** How you like to see a list ("today", "project:…"). */
+  viewOf(view: string): ViewOptions
+  /** Change that; null goes back to normal. */
+  setView(view: string, change: Partial<ViewOptions> | null): void
   editing: Editing | null
   edit(what: Editing | null): void
   /** Label ids for these names, creating any that don't exist yet. */
@@ -74,7 +79,7 @@ interface Store {
   openTask(id: string | null, o?: { comment?: boolean }): void
 }
 
-const EMPTY: TasksData = { version: 0, me: null, projects: [], sections: [], labels: [], filters: [], tasks: [], completions: [], comments: [], people: [], deletions: [] }
+const EMPTY: TasksData = { version: 0, me: null, projects: [], sections: [], labels: [], filters: [], tasks: [], completions: [], comments: [], people: [], views: {}, deletions: [] }
 
 const Ctx = createContext<Store | null>(null)
 
@@ -94,6 +99,12 @@ export function descendants(tasks: Task[], id: string): Task[] {
   walk(id)
   return out
 }
+
+/** A repeating task on another date: its deadline keeps its distance. */
+const moved = (t: Task, date: string): Partial<Task> => ({
+  due_date: date,
+  deadline: t.deadline && t.due_date ? addDays(t.deadline, daysBetween(t.due_date, date)) : t.deadline,
+})
 
 function useToday() {
   const [today, setToday] = useState(todayLocal())
@@ -160,6 +171,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
         due_time: null,
         due_string: null,
         recurrence: null,
+        deadline: null,
         labels: [],
         assignee: null,
         completed_at: null,
@@ -287,7 +299,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
         ...d,
         completions: d.completions.filter((x) => x.id !== c.id),
         tasks: d.tasks.map((t) => {
-          if (t.id === c.task_id) return { ...t, completed_at: null, ...(c.prev_due_date ? { due_date: c.prev_due_date, due_time: c.prev_due_time } : {}) }
+          if (t.id === c.task_id) return { ...t, completed_at: null, ...(c.prev_due_date ? { ...moved(t, c.prev_due_date), due_time: c.prev_due_time } : {}) }
           if (c.closed_ids.includes(t.id)) return { ...t, completed_at: null }
           const was = c.reopened.find(([id]) => id === t.id)
           return was ? { ...t, completed_at: was[1] } : t
@@ -327,7 +339,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       setData((s) => ({
         ...s,
         completions: [completion, ...s.completions],
-        tasks: s.tasks.map((t) => (date && t.id === id ? { ...t, due_date: date } : open.has(t.id) ? { ...t, completed_at: null } : close.has(t.id) ? { ...t, completed_at: at } : t)),
+        tasks: s.tasks.map((t) => (date && t.id === id ? { ...t, ...moved(t, date) } : open.has(t.id) ? { ...t, completed_at: null } : close.has(t.id) ? { ...t, completed_at: at } : t)),
       }))
       send('POST', `/items/${id}/complete`, { completion_id: completion.id, ...(date ? { next_due: { date, time: task.due_time } } : {}) })
       if (!date) return [completion, '1 task completed']
@@ -522,6 +534,17 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     },
     [dataRef, send, setData, undoable],
   )
+  const viewOf = useCallback((view: string): ViewOptions => ({ ...USUAL, ...data.views[view] }), [data.views])
+  const setView = useCallback(
+    (view: string, change: Partial<ViewOptions> | null) => {
+      const now = { ...USUAL, ...dataRef.current.views[view], ...change }
+      // Only what isn't usual is kept.
+      const options = change && Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== USUAL[k as keyof ViewOptions]))
+      setData((d) => ({ ...d, views: { ...d.views, [view]: options ?? {} } }))
+      send('POST', '/views', { view, options: options && Object.keys(options).length ? options : null })
+    },
+    [dataRef, send, setData],
+  )
   const labelIds = useCallback(
     (names: string[]) =>
       names.map((n) => {
@@ -575,6 +598,8 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       addFilter,
       updateFilter,
       deleteFilter,
+      viewOf,
+      setView,
       editing,
       edit,
       labelIds,
@@ -595,22 +620,4 @@ export function useTasks(): Store {
   const s = useContext(Ctx)
   if (!s) throw new Error('useTasks outside TasksProvider')
   return s
-}
-
-// ---- selectors ----
-
-export const isOpen = (t: Task) => !t.completed_at
-
-export function bySort(a: { position: number }, b: { position: number }) {
-  return a.position - b.position
-}
-
-/** Order for date views: earliest first, timed before untimed, then priority. */
-export function byDue(a: Task, b: Task) {
-  return (
-    (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') ||
-    (a.due_time ?? '99').localeCompare(b.due_time ?? '99') ||
-    a.priority - b.priority ||
-    a.position - b.position
-  )
 }

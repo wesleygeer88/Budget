@@ -24,6 +24,7 @@ interface Loaded {
   tasks: { id: string; content: string; due_date: string | null; completed_at: string | null; project_id: string | null; section_id: string | null; parent_id: string | null; labels: string[] }[]
   completions: { id: string; task_id: string; completed_by: string }[]
   people: { email: string; name: string }[]
+  views: Record<string, unknown>
   comments: { id: string; task_id: string; text: string; created_by: string; edited_at: string | null }[]
 }
 const load = async () => (await call('GET', '')).body as unknown as Loaded
@@ -226,5 +227,29 @@ describe('filters, favorites and projects in projects', () => {
     expect((await load()).projects.find((p) => p.id === 'small')).toMatchObject({ parent_id: null, archived: false })
     await call('POST', '/labels', { id: 'errand', name: 'errand', favorite: true })
     expect((await load()).labels.find((l) => l.id === 'errand')).toMatchObject({ favorite: true })
+  })
+
+  it("remembers how each person sees a list, without changing the other person's", async () => {
+    expect((await call('POST', '/views', { view: 'today' })).status).toBe(400)
+    await call('POST', '/views', { view: 'today', options: { group: 'priority' } })
+    await call('POST', '/views', { view: 'today', options: { group: 'label', layout: 'board' } })
+    await ann('POST', '/views', { view: 'inbox', options: { sort: 'name' } })
+    expect((await load()).views).toEqual({ today: { group: 'label', layout: 'board' } })
+    await call('POST', '/views', { view: 'today', options: null })
+    expect((await load()).views).toEqual({})
+  })
+
+  it('keeps a deadline next to the date', async () => {
+    await call('POST', '/items', { id: 'taxes', content: 'File taxes', due_date: '2027-03-20', deadline: '2027-04-15' })
+    expect(await task('taxes')).toMatchObject({ due_date: '2027-03-20', deadline: '2027-04-15' })
+    expect((await call('PATCH', '/items/taxes', { deadline: 'april' })).status).toBe(400)
+    await call('PATCH', '/items/taxes', { deadline: null })
+    expect(await task('taxes')).toMatchObject({ deadline: null })
+    // One that repeats takes its deadline along, and back on undo.
+    await call('POST', '/items', { id: 'rent', content: 'Pay rent', due_date: '2027-03-28', deadline: '2027-04-01', recurrence: { freq: 'month', interval: 1 } })
+    await call('POST', '/items/rent/complete', { completion_id: 'rent-1', next_due: { date: '2027-04-28', time: null } })
+    expect(await task('rent')).toMatchObject({ due_date: '2027-04-28', deadline: '2027-05-02' })
+    await call('POST', '/completions/rent-1/undo')
+    expect(await task('rent')).toMatchObject({ due_date: '2027-03-28', deadline: '2027-04-01' })
   })
 })

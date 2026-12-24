@@ -7,7 +7,7 @@ const TODAY = '2027-03-10' // a Wednesday
 const project = (id: string, name: string, more: Partial<Project> = {}): Project => ({ id, name, color: 'blue', position: 1, parent_id: null, favorite: false, archived: false, ...more })
 const task = (content: string, more: Partial<Task> = {}): Task => ({
   id: content, content, description: '', project_id: null, section_id: null, parent_id: null, position: 1, priority: 4, due_date: null, due_time: null,
-  due_string: null, recurrence: null, labels: [], assignee: null, completed_at: null, created_by: 'will@example.com', updated_by: null,
+  due_string: null, recurrence: null, deadline: null, labels: [], assignee: null, completed_at: null, created_by: 'will@example.com', updated_by: null,
   created_at: '2027-03-01T15:00:00.000Z', updated_at: '2027-03-01T15:00:00.000Z', ...more,
 })
 const data: TasksData = {
@@ -21,7 +21,7 @@ const data: TasksData = {
   ],
   filters: [],
   tasks: [
-    task('late', { due_date: '2027-03-08', priority: 1, project_id: 'h', section_id: 's' }),
+    task('late', { due_date: '2027-03-08', deadline: '2027-03-12', priority: 1, project_id: 'h', section_id: 's' }),
     task('now', { due_date: TODAY, due_time: '17:00', priority: 1, labels: ['e'] }),
     task('calm', { due_date: TODAY, assignee: 'ann@example.com' }),
     task('soon', { due_date: '2027-03-16', project_id: 'hg', recurrence: { freq: 'week', interval: 1 } as Task['recurrence'] }),
@@ -34,6 +34,7 @@ const data: TasksData = {
     { email: 'will@example.com', name: 'Will' },
     { email: 'ann@example.com', name: 'Ann Lee' },
   ],
+  views: {},
   deletions: [],
 }
 const lists = (q: string) => {
@@ -63,6 +64,9 @@ describe('filters', () => {
     ['yesterday | tomorrow', ''],
     ['created: today', 'far'],
     ['created before: -5 days', 'late now calm soon someday'],
+    ['deadline: friday', 'late'],
+    ['deadline before: +3 days', 'late'],
+    ['no deadline & p1', 'now'],
     ['#Home', 'late'],
     ['##Home', 'late soon'],
     ['#Inbox', 'now calm someday'],
