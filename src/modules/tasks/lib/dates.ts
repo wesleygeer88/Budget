@@ -533,9 +533,10 @@ export interface FoundDue {
 
 /**
  * Finds the longest date phrase inside free text ("Pay rent every month on the 1st" is fine,
- * "Fix the sun shade" is not a date). `skip(token)` marks tokens that belong to other syntax.
+ * "Fix the sun shade" is not a date). `skip(token)` marks tokens that belong to other syntax, `counts` which part of the
+ * text a date can be in.
  */
-export function findDue(text: string, today: string, skip: (token: string) => boolean = () => false): FoundDue | null {
+export function findDue(text: string, today: string, skip: (token: string) => boolean = () => false, counts: (start: number, end: number) => boolean = () => true): FoundDue | null {
   const tokens: { s: string; start: number; end: number }[] = []
   for (const m of text.matchAll(/\S+/g)) tokens.push({ s: m[0], start: m.index!, end: m.index! + m[0].length })
   let best: FoundDue | null = null
@@ -548,6 +549,7 @@ export function findDue(text: string, today: string, skip: (token: string) => bo
       const start = tokens[i].start
       const end = tokens[j].end
       const phrase = text.slice(start, end).replace(/[.,;?]+$/, '')
+      if (!counts(start, start + phrase.length)) continue
       if (i === j && AMBIGUOUS.has(phrase.toLowerCase())) continue
       if (!looksLikeDate(phrase.toLowerCase(), first(i), last(j))) continue
       if (/^(?:on|due|by)$/i.test(tokens[i].s) && i === j) continue

@@ -5,13 +5,14 @@ import { Popover } from '../../../core/Popover'
 import { describeRecurrence, formatDue } from '../lib/dates'
 import type { Task } from '../lib/model'
 import { useTasks } from '../lib/store'
-import { AssigneeSelect, CheckCircle, DeadlineChip, DuePanel, Flag, LabelPanel, NO_DUE, PriorityPanel, ProjectSelect, CalendarIcon, Dot } from './bits'
+import { AssigneeSelect, CheckCircle, DeadlineChip, DuePanel, Flag, LabelPanel, NO_DUE, PriorityPanel, ProjectSelect, CalendarIcon, Dot, typedDue } from './bits'
 import { Comments } from './Comments'
 import { TaskReminders } from './Reminders'
 import { LinksIn } from './Rich'
 import { TaskTree } from './TaskList'
 import { AddTaskLine, TaskEditor } from './TaskEditor'
 import { TaskMenu } from './TaskMenu'
+import { Detected, remindersIn, useLine } from './useLine'
 
 /** The open task's window. */
 export function TaskDetail() {
@@ -26,15 +27,27 @@ export function TaskDetail() {
 
 /** Full view of one task: edit everything, see and add sub-tasks and comments. */
 function TaskWindow({ task }: { task: Task }) {
-  const { data, today, openTask, updateTask, completeTask, completeForever, uncompleteTask } = useTasks()
+  const { data, today, openTask, updateTask, completeTask, completeForever, uncompleteTask, addReminder, addSection, labelIds } = useTasks()
   const { state } = useLocation()
   /** What's typed but not saved yet; null while untouched, so the other person's changes show and aren't overwritten. */
   const [typedName, setTypedName] = useState<string | null>(null)
   const [typedDesc, setTypedDesc] = useState<string | null>(null)
+  /** "Not a date" was pressed for what's typed. */
+  const [noDate, setNoDate] = useState(false)
   const [showDone, setShowDone] = useState(false)
   const box = useRef<HTMLDivElement>(null)
+  const nameRef = useRef<HTMLTextAreaElement>(null)
+  /** Saved once, also when closing the window takes the cursor out of the name. */
+  const nameTyped = useRef(false)
+  const typeName = (name: string) => {
+    nameTyped.current = true
+    setTypedName(name)
+  }
   const content = typedName ?? task.content
   const desc = typedDesc ?? task.description
+  // What's added to the name works like in the add line: "tomorrow 3pm", "@errand".
+  const { line, onKey, field, list } = useLine({ text: content, setText: typeName, input: nameRef, inside: task.project_id, was: task.content, noDate })
+  const day = line.due?.due.date ?? task.due_date
   const close = () => {
     saveText()
     openTask(null)
@@ -45,12 +58,26 @@ function TaskWindow({ task }: { task: Task }) {
     if (!box.current?.contains(document.activeElement)) box.current?.focus({ preventScroll: true })
   }, [])
   function saveText() {
-    const patch: { content?: string; description?: string } = {}
-    if (content.trim() && content.trim() !== task.content) patch.content = content.trim()
+    const patch: Partial<Task> = {}
+    if (nameTyped.current && line.content) {
+      const { project, section, newSection, person, priority, deadline, due, labels } = line
+      if (line.content !== task.content) patch.content = line.content
+      if (due) Object.assign(patch, typedDue(task, due.due))
+      if (deadline) patch.deadline = deadline
+      if (priority) patch.priority = priority
+      if (person) patch.assignee = person.email
+      if (labels.length) patch.labels = [...new Set([...task.labels, ...labelIds(labels)])]
+      if (project && project.id !== task.project_id) Object.assign(patch, { project_id: project.id, section_id: null, parent_id: null })
+      if (section) patch.section_id = section.id
+      if (newSection) patch.section_id = addSection({ name: newSection, project_id: project ? project.id : task.project_id }).id
+      for (const r of remindersIn(line, day)) addReminder(task.id, r)
+    }
     if (desc !== task.description) patch.description = desc
     if (Object.keys(patch).length) updateTask(task.id, patch)
+    nameTyped.current = false
     setTypedName(null)
     setTypedDesc(null)
+    setNoDate(false)
   }
 
   const kids = data.tasks.filter((t) => t.parent_id === task.id)
@@ -93,22 +120,43 @@ function TaskWindow({ task }: { task: Task }) {
         <div className="detail-body">
           <div className="detail-main">
             <div className="detail-text">
-            <div className="detail-title">
-              <CheckCircle task={task} onToggle={(forever) => (task.completed_at ? uncompleteTask(task.id) : forever ? completeForever(task.id) : completeTask(task.id))} />
-              <textarea
-                className={`title-input ${task.completed_at ? 'struck' : ''}`}
-                value={content}
-                rows={1}
-                aria-label="Task name"
-                onChange={(e) => setTypedName(e.target.value.replace(/\n/g, ' '))}
-                onBlur={saveText}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    ;(e.target as HTMLTextAreaElement).blur()
-                  }
-                }}
-              />
+            {/* Leaving the name saves it; going to "Not a date" below it isn't leaving. */}
+            <div onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && saveText()}>
+              <div className="detail-title">
+                <CheckCircle task={task} onToggle={(forever) => (task.completed_at ? uncompleteTask(task.id) : forever ? completeForever(task.id) : completeTask(task.id))} />
+                <div className="suggest-box">
+                  <textarea
+                    ref={nameRef}
+                    className={`title-input ${task.completed_at ? 'struck' : ''}`}
+                    value={content}
+                    rows={1}
+                    {...field}
+                    aria-label="Task name"
+                    onChange={(e) => typeName(e.target.value.replace(/\n/g, ' '))}
+                    onKeyDown={(e) => {
+                      if (onKey(e)) return
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        e.currentTarget.blur()
+                      }
+                    }}
+                  />
+                  {list}
+                </div>
+              </div>
+              {typedName !== null && (
+                <Detected
+                  all
+                  text={content}
+                  line={line}
+                  day={day}
+                  time={line.due ? typedDue(task, line.due.due).due_time : task.due_time}
+                  onNotDate={() => {
+                    setNoDate(true)
+                    nameRef.current?.focus()
+                  }}
+                />
+              )}
             </div>
             <textarea
               className="desc-input"

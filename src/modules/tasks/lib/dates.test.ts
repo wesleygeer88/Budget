@@ -208,8 +208,49 @@ describe('quick add', () => {
     expect(q.content).toBe('Read Monday Morning book')
     expect(q.due).toBeUndefined()
   })
-  it('drops a dangling "on"', () => {
+  it('drops the "on" before a date, and keeps any other', () => {
     expect(parseQuickAdd('Dentist on friday', T).content).toBe('Dentist')
+    expect(parseQuickAdd('Pay the deposit by tomorrow p1', T).content).toBe('Pay the deposit')
+    expect(parseQuickAdd('Decide what to work on', T).content).toBe('Decide what to work on')
+    expect(parseQuickAdd('Find out when the rent is due #Home', T).content).toBe('Find out when the rent is due')
+  })
+  it('keeps "#2" and "+1" in the name when nothing is called that', () => {
+    const knows = (sign: string, name: string) => sign + name === '#Home'
+    expect(parseQuickAdd('Party for us +1 #Home', T, { knows })).toMatchObject({ content: 'Party for us +1', project: 'Home', unknown: ['+1'], place: ['#Home'] })
+    expect(parseQuickAdd('Buy #2 pencils', T, { knows })).toMatchObject({ content: 'Buy #2 pencils', unknown: ['#2'], place: [] })
+  })
+})
+
+describe('changing the name of a task', () => {
+  const change = (was: string, text: string) => parseQuickAdd(text, T, { was })
+  it('takes a date that was added', () => {
+    expect(change('Call the bank', 'Call the bank tomorrow 3pm')).toMatchObject({ content: 'Call the bank', due: { due: { date: '2026-12-10', time: '15:00' } } })
+    expect(change('Call the bank', 'Tomorrow call the bank').content).toBe('call the bank')
+    expect(change('Monday meeting', 'Monday meeting tomorrow')).toMatchObject({ content: 'Monday meeting', due: { due: { date: '2026-12-10' } } })
+  })
+  it('leaves the words that were there', () => {
+    for (const [was, text] of [
+      ['Monday newsleter', 'Monday newsletter'],
+      ['Read @home p1 #3', 'Read it @home p1 #3'],
+      ['Ideas {jan 5} !30m', 'More ideas {jan 5} !30m'],
+      ['Pay rent', 'Pay the rent'],
+    ])
+      expect(change(was, text), text).toEqual({ content: text, labels: [], reminders: [], unknown: [], place: [] })
+  })
+  it('counts an old word together with new ones', () => {
+    expect(change('Dentist monday', 'Dentist monday at 5pm')).toMatchObject({ content: 'Dentist', due: { due: { date: '2026-12-14', time: '17:00' } } })
+  })
+  it('takes everything else that was added', () => {
+    expect(change('Mulch', 'Mulch #Garden /Beds @errand p2 +Ann {jan 5} !30m')).toMatchObject({
+      content: 'Mulch',
+      project: 'Garden',
+      section: 'Beds',
+      labels: ['errand'],
+      priority: 2,
+      assignee: 'Ann',
+      deadline: '2027-01-05',
+      reminders: ['30m'],
+    })
   })
 })
 

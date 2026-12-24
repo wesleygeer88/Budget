@@ -4,7 +4,7 @@ export const tasksHelp: HelpTopic[] = [
   {
     id: 'add',
     title: 'Add a task by typing one line',
-    words: 'quick add shortcut project label priority assign section q',
+    words: 'quick add shortcut project label priority assign section q suggestions create new',
     body: (
       <>
         <p>
@@ -23,6 +23,10 @@ export const tasksHelp: HelpTopic[] = [
             <strong>!30m</strong> reminds you 30 minutes before, <strong>!9am</strong> at 9 that day.
           </li>
         </ul>
+        <p>
+          After <strong>#</strong>, <strong>/</strong>, <strong>@</strong> or <strong>+</strong> a list shows what fits: press one, or use the arrows and <kbd>Enter</kbd>. For a project that doesn't exist yet it offers <strong>Create project</strong>. A “+1” or “#2” that is no person or project stays in the name.
+        </p>
+        <p>The same works in the name of a task you already have: open it and add “tomorrow 3pm” or “@errand” behind the name. Words that were there before stay as they are.</p>
         <p>Without a project it goes to the Inbox.</p>
       </>
     ),
@@ -227,7 +231,7 @@ export const tasksHelp: HelpTopic[] = [
     words: 'complete finish mistake history',
     body: (
       <>
-        <p>Press the circle. A message with Undo shows for a few seconds. Completed lists everything finished and who did it, and has Undo too. <strong>Show older</strong>, at the end, goes further back.</p>
+        <p>Press the circle. A message with Undo shows for a few seconds. Completed lists everything finished and who did it, and has Undo too. Pick a name at the top to see only what that person did. <strong>Show older</strong>, at the end, goes further back.</p>
         <p>
           When something that repeats is over for good, open it, press ⋯ and choose <strong>Complete forever</strong> (or hold <kbd>Shift</kbd> and click the circle).
         </p>
@@ -237,8 +241,15 @@ export const tasksHelp: HelpTopic[] = [
   {
     id: 'subtasks',
     title: 'Sub-tasks',
-    words: 'checklist steps nested',
-    body: <p>Open a task and press Add sub-task. The task shows how many are done, like ☑ 1/3. Checking off a task checks off its open sub-tasks with it; when a repeating task moves to its next date, they all open up again.</p>,
+    words: 'checklist steps nested indent outdent under parent',
+    body: (
+      <>
+        <p>Open a task and press Add sub-task. The task shows how many are done, like ☑ 1/3. Checking off a task checks off its open sub-tasks with it; when a repeating task moves to its next date, they all open up again.</p>
+        <p>
+          A task you already have: open it, press ⋯ and choose <strong>Make it a sub-task of</strong> the one above it. <strong>Move it out of</strong>, in the same place, does the opposite.
+        </p>
+      </>
+    ),
   },
   {
     id: 'projects',

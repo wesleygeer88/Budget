@@ -1,7 +1,7 @@
 # Real-life situations
 
 Things W and Allie would really do in the app, each one an automatic browser check with made-up data (`e2e/situations/`).
-**256 situations: 248 work now. 186 of them were tried on the app as it was, and 94 of those worked.**
+**262 situations: 259 work now. 186 of them were tried on the app as it was, and 94 of those worked.**
 
 "First time" is how it went on the app as it was when the situation was written ("new" came with the change that made it
 work). "Not yet" is a bug to fix or a feature to build (`e2e/situations/not-yet.ts`); everything marked "works" is checked again on
@@ -152,12 +152,12 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | T65 | Five a day is too much: set my own goal, the streak follows, and Ann keeps hers | computer and phone | new | works |
 | T66 | Look for something finished months ago | computer | new | works |
 | T67 | Five things at nine o’clock: one message, not five | computer and phone | new | works |
-| T68 | Type "#" and pick the project from a list instead of spelling it out | computer and phone | failed | not yet |
-| T69 | There is no project Camping yet: make it while adding the task | computer and phone | failed | not yet |
-| T70 | Painting is part of the kitchen job: make it a sub-task of the one above, and take it out again | computer and phone | failed | not yet |
+| T68 | Type "#" and pick the project from a list instead of spelling it out | computer and phone | failed | works |
+| T69 | There is no project Camping yet: make it while adding the task | computer and phone | failed | works |
+| T70 | Painting is part of the kitchen job: make it a sub-task of the one above, and take it out again | computer and phone | failed | works |
 | T71 | Both of us check off the trash at the same moment: it moves one week, not two | computer and phone | works | works |
 | T72 | Ann deletes the project Will is adding to: the task is not lost | computer and phone | failed | works |
-| T73 | Open a task, type "tomorrow 3pm" behind its name, and that is when it is | computer and phone | failed | not yet |
+| T73 | Open a task, type "tomorrow 3pm" behind its name, and that is when it is | computer and phone | failed | works |
 | T74 | Checking off groceries fast with a thumb: a double tap never takes the next one too | phone | failed | works |
 | T75 | Three hundred tasks: the list opens, and checking one off is still quick | computer and phone | works | works |
 | T76 | Midnight passes with the app open: tomorrow is today now | computer and phone | works | works |
@@ -166,8 +166,14 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | T79 | Send Ann a link to a task: it opens on hers, and says so when it has been deleted | computer and phone | works | works |
 | T80 | Antibiotics every day at 8am for 10 days: after the tenth they stop by themselves | computer and phone | works | works |
 | T81 | Write five steps one after another, just Enter in between | computer and phone | works | works |
-| T82 | What did Ann get done this week? See only hers in Completed | computer and phone | failed | not yet |
+| T82 | What did Ann get done this week? See only hers in Completed | computer and phone | failed | works |
 | T83 | It rains: put mowing off a week from the phone without opening it | computer and phone | failed | works |
+| T84 | A "+2" or a "#1" that means nothing special stays in the name | computer and phone | new | works |
+| T85 | Open a task and add "#Garden @errand p1" behind its name | computer and phone | new | works |
+| T86 | Typed "#Garden", then picked Home from the list after all | computer | new | works |
+| T87 | Fix a typo in "Monday newsletter": the word and the date stay as they are | computer and phone | new | works |
+| T88 | Straight from the list, make a task a sub-task of the one above it, and undo that | computer | new | works |
+| T89 | Without the mouse: "#g", arrow down, Enter picks Groceries, Enter again adds the task | computer | new | works |
 
 ## Routines
 

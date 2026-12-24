@@ -120,6 +120,9 @@ export const dueFrom = (d: Due): DueValue => ({
   due_string: d.recurrence ? d.string : null,
   recurrence: d.recurrence ?? null,
 })
+/** What a typed date does to a task that has one: just a day moves a repeating one this once, and it still repeats. */
+export const typedDue = (was: DueValue, d: Due): DueValue =>
+  was.recurrence && !d.recurrence ? { due_date: d.date, due_time: d.time ?? was.due_time, due_string: was.due_string, recurrence: was.recurrence } : dueFrom(d)
 
 /** What picking a date for several tasks at once changes on each: they keep their own time and how they repeat. */
 export const moveTo = (v: DueValue): Partial<Task> =>
@@ -134,7 +137,7 @@ export function DuePanel({ value, onChange, close, several, dayOnly }: { value: 
   const [text, setText] = useState(value.due_string ?? '')
   const typed = text.trim() ? parseDue(text, today) : null
   const parsed = dayOnly && (typed?.recurrence || typed?.time) ? null : typed
-  /** Just a day typed for a task that repeats moves it this once, like the buttons below do. */
+  /** Just a day typed for a task that repeats: it moves this once. */
   const once = !!parsed && !parsed.recurrence && !!value.recurrence
   const set = ({ due_date, due_time, due_string, recurrence }: DueValue) => {
     onChange({ due_date, due_time, due_string, recurrence })
@@ -162,7 +165,7 @@ export function DuePanel({ value, onChange, close, several, dayOnly }: { value: 
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault()
-            if (parsed) set(once ? { ...value, due_date: parsed.date, due_time: parsed.time ?? value.due_time } : dueFrom(parsed))
+            if (parsed) set(typedDue(value, parsed))
           }
         }}
       />

@@ -237,6 +237,8 @@ select.chip-select { max-width: 200px; }
 }
 .detail-title { display: flex; gap: 10px; align-items: flex-start; }
 .detail-title .check { margin-top: 6px; }
+.detail-title .suggest-box { flex: 1; min-width: 0; }
+.detail-text .te-detected { margin: 6px 0 2px 28px; }
 .title-input {
   flex: 1; font: inherit; font-size: 20px; font-weight: 700; border: none; background: transparent; resize: none; padding: 2px 0; outline: none;
   color: var(--fg); field-sizing: content;
@@ -313,6 +315,7 @@ p.query { margin: -10px 0 16px; }
 .links-in a { overflow-wrap: anywhere; }
 .te-pasted { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; }
 .tasks-head .push { margin-left: auto; }
+.tasks-head .push ~ .push { margin-left: 0; }
 
 /* ---------- Browse (phones) ---------- */
 .browse-list { margin: 0 0 20px; }

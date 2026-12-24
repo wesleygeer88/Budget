@@ -108,6 +108,15 @@ export const newId = () => crypto.randomUUID()
 
 export const nextPosition = (items: { position: number }[]) => (items.length ? Math.max(...items.map((i) => i.position)) + 1 : 1)
 
+/** The tasks next to this one: in the same section, or under the same task. */
+export const siblings = (tasks: Task[], t: Task) => tasks.filter((x) => x.id !== t.id && x.project_id === t.project_id && x.section_id === t.section_id && x.parent_id === t.parent_id)
+
+/** The position right below a task. */
+export function below(tasks: Task[], t: Task): number {
+  const after = siblings(tasks, t).map((x) => x.position).filter((p) => p > t.position)
+  return after.length ? (t.position + Math.min(...after)) / 2 : t.position + 1
+}
+
 /** A task and all its sub-tasks. */
 export function descendants(tasks: Task[], id: string): Task[] {
   const out: Task[] = []
@@ -300,8 +309,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       const made = ids.flatMap((id) => {
         const t = tasks.find((x) => x.id === id)
         if (!t) return []
-        const next = tasks.filter((x) => x.project_id === t.project_id && x.section_id === t.section_id && x.parent_id === t.parent_id && x.position > t.position)
-        return copyTask(t, { position: next.length ? (t.position + Math.min(...next.map((x) => x.position))) / 2 : t.position + 1 }).id
+        return copyTask(t, { position: below(tasks, t) }).id
       })
       if (made.length) undoable(made.length === 1 ? 'Task duplicated' : `${made.length} tasks duplicated`, () => remove('task', ...made))
     },
