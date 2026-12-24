@@ -1,7 +1,10 @@
 import { useState } from 'react'
-import { addDays, dayHeading, daysBetween, MONTH_NAMES, WEEKDAY_NAMES, weekday } from '../lib/dates'
+import { Popover } from '../../../core/Popover'
+import { addDays, dayHeading, daysBetween, formatDue, MONTH_NAMES, WEEKDAY_NAMES, weekday } from '../lib/dates'
 import type { Task } from '../lib/model'
 import { byDue, useTasks } from '../lib/store'
+import { DuePanel, moveTo, NO_DUE } from '../components/bits'
+import { SelectButton } from '../components/SelectBar'
 import { DropZone, EmptyState, TaskRow } from '../components/TaskList'
 import { AddTaskLine } from '../components/TaskEditor'
 
@@ -26,22 +29,30 @@ function FlatList({ tasks }: { tasks: Task[] }) {
 }
 
 function Overdue({ tasks }: { tasks: Task[] }) {
-  const { today, updateTask } = useTasks()
+  const { today, updateTasks } = useTasks()
   if (!tasks.length) return null
+  const n = `${tasks.length} task${tasks.length === 1 ? '' : 's'}`
   return (
     <section className="task-group">
       <header className="section-head">
         <h2>Overdue</h2>
         <span className="muted small">{tasks.length}</span>
-        <button
-          type="button"
-          className="link small push"
-          onClick={() => {
-            for (const t of tasks) updateTask(t.id, { due_date: today })
-          }}
-        >
-          Reschedule to today
-        </button>
+        <Popover button="Reschedule" className="link small" align="right">
+          {(close) => (
+            <DuePanel
+              several
+              value={NO_DUE}
+              close={close}
+              onChange={(v) =>
+                updateTasks(
+                  tasks.map((t) => t.id),
+                  () => moveTo(v),
+                  v.due_date ? `${n} moved to ${formatDue(v.due_date, v.due_time, today).label}` : `${n} without a date now`,
+                )
+              }
+            />
+          )}
+        </Popover>
       </header>
       <FlatList tasks={tasks} />
     </section>
@@ -62,6 +73,9 @@ export function TodayView() {
         <h1>Today</h1>
         <span className="muted small">
           {overdue.length + due.length} to do{doneToday ? ` · ${doneToday} done` : ''}
+        </span>
+        <span className="head-actions">
+          <SelectButton />
         </span>
       </header>
       <Overdue tasks={overdue} />
@@ -97,6 +111,9 @@ export function UpcomingView() {
     <div className="tasks-page">
       <header className="tasks-head">
         <h1>Upcoming</h1>
+        <span className="head-actions">
+          <SelectButton />
+        </span>
       </header>
       <Overdue tasks={overdue} />
       {dates.map((d) => {
@@ -145,6 +162,9 @@ export function FilterView({ title, filter, empty, defaults }: { title: string; 
       <header className="tasks-head">
         <h1>{title}</h1>
         <span className="muted small">{list.length || ''}</span>
+        <span className="head-actions">
+          <SelectButton />
+        </span>
       </header>
       <section className="task-group">
         <FlatList tasks={list} />

@@ -15,6 +15,27 @@ export interface Change {
 export const whatsNew: Change[] = [
   {
     date: '2026-12-24',
+    section: 'Tasks',
+    title: 'Comments on tasks',
+    text: 'Open a task and leave each other a note under Comments. It shows who wrote it and when, and the list shows how many comments a task has.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Tasks',
+    title: 'Change several tasks at once',
+    text: 'Select tasks, at the top right of every list, lets you pick a few and give them all a date, project, priority, label or person in one go. Reschedule next to Overdue now lets you choose the day. One Undo takes it all back.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
+    section: 'Tasks',
+    title: 'Keyboard shortcuts, Duplicate and Complete forever',
+    text: 'On a computer, go through a list with the arrow keys, Enter opens, E completes, T sets the date, 1 to 4 the priority, and ? lists them all. The ⋯ menu of a task has Duplicate (with its sub-tasks, for packing lists) and Complete forever for things that repeat.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-24',
     section: 'House',
     title: 'Undo, and Recently deleted',
     text: 'Deleting anything in House shows Undo, and it stays under Recently deleted (at the bottom of the House pages) for 30 days. Bring back a room, shelf or bin and what was in it goes back too. If you both change the same thing at once, both changes are kept.',

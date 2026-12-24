@@ -6,7 +6,9 @@ import { NotFound } from '../../core/NotFound'
 import { SectionTabs } from '../../core/SectionTabs'
 import { tasksHelp } from './help'
 import { TasksProvider, useTasks } from './lib/store'
+import { useListKeys } from './lib/useListKeys'
 import { Dot } from './components/bits'
+import { SelectBar } from './components/SelectBar'
 import { QuickAddDialog, TaskDetail } from './components/TaskDetail'
 import { BrowsePage } from './pages/BrowsePage'
 import { DeletedPage, TaskLink } from './pages/DeletedPage'
@@ -15,24 +17,26 @@ import { TodayView, UpcomingView } from './pages/DateViews'
 import { AssignedView, CompletedView, LabelsPage, LabelView, PriorityView, SearchView } from './pages/OtherPages'
 import './tasks.css'
 
-function useShortcuts() {
-  const { openQuickAdd, quickAdd, openTaskId } = useTasks()
+/** Q adds a task from anywhere in the app. */
+function useQuickAddKey() {
+  const { openQuickAdd } = useTasks()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
       if (el.closest('input, textarea, select, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return
-      if ((e.key === 'q' || e.key === 'Q') && !quickAdd.open && !openTaskId && !dialogOpen()) {
+      if ((e.key === 'q' || e.key === 'Q') && !dialogOpen()) {
         e.preventDefault()
         openQuickAdd()
       }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [openQuickAdd, quickAdd.open, openTaskId])
+  }, [openQuickAdd])
 }
 
 function TasksRoot() {
   const { status } = useTasks()
+  useListKeys()
   if (status === 'loading') return <div className="tasks-page muted">Loading tasks…</div>
   if (status === 'offline')
     return (
@@ -62,6 +66,7 @@ function TasksRoot() {
         <Route path="*" element={<NotFound to="/tasks/today" back="Go to Today" />} />
       </Routes>
       <AddTaskButton />
+      <SelectBar />
     </>
   )
 }
@@ -75,7 +80,8 @@ const TABS = [
 
 /** The round + at the bottom right of every Tasks page on phones. */
 function AddTaskButton() {
-  const { openQuickAdd } = useTasks()
+  const { openQuickAdd, selected } = useTasks()
+  if (selected) return null
   return (
     <button type="button" className="fab" aria-label="Add task" onClick={() => openQuickAdd()}>
       +
@@ -161,7 +167,7 @@ function TasksSidebar() {
 }
 
 function Overlays() {
-  useShortcuts()
+  useQuickAddKey()
   return (
     <>
       <TaskDetail />

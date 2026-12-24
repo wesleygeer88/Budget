@@ -1,7 +1,7 @@
 # Real-life situations
 
 Things W and Allie would really do in the app, each one an automatic browser check with made-up data (`e2e/situations/`).
-**139 situations: 130 work now. 128 of them were tried on the app as it was, and 63 of those worked.**
+**145 situations: 139 work now. 128 of them were tried on the app as it was, and 63 of those worked.**
 
 "First time" is how it went on the app as it was when the situation was written ("new" came with the change that made it
 work). "Not yet" is a bug to fix or a feature to build (`e2e/situations/not-yet.ts`); everything marked "works" is checked again on
@@ -80,7 +80,7 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | T22 | Planning the week: add a task to a day in Upcoming | computer and phone | works | works |
 | T23 | Tag a few things @errand and see them together | computer and phone | works | works |
 | T24 | Odd names: very long, emoji, and <b>code</b> show exactly as typed | computer and phone | works | works |
-| T25 | No mouse: arrow to a task, Enter to open, Escape, then E to check it off | computer | failed | not yet |
+| T25 | No mouse: arrow to a task, Enter to open, Escape, then E to check it off | computer | failed | works |
 | T26 | A web address in a task can be clicked | computer and phone | failed | works |
 | T27 | Checked it off yesterday but it is not done: bring it back from Completed | computer and phone | works | works |
 | T28 | The internet drops while adding a task: it says so, keeps the task, and saves it once back | computer and phone | failed | works |
@@ -89,9 +89,15 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | T31 | Ann deletes the task Will is looking at | computer and phone | works | works |
 | T32 | Change the name shown for Ann | computer | failed | works |
 | T33 | On the phone, the date picker of an open task fits on the screen | phone | works | works |
-| T34 | Leave a note on a task for each other | computer and phone | failed | not yet |
+| T34 | Leave a note on a task for each other | computer and phone | failed | works |
 | T35 | Save a view of "overdue or due today, and priority 1" | computer and phone | failed | not yet |
-| T36 | Move five tasks to Saturday at once | computer | failed | not yet |
+| T36 | Move five tasks to Saturday at once | computer | failed | works |
+| T37 | Ctrl-click two, Shift-click a run of them, and make them all priority 1; Undo | computer | new | works |
+| T38 | Back from a trip: move everything overdue to tomorrow, and what repeats still repeats | computer and phone | new | works |
+| T39 | Pack for the next trip: duplicate the list, with everything unchecked again | computer and phone | new | works |
+| T40 | Closed the task halfway through typing a comment: it is still there | computer and phone | new | works |
+| T41 | Sold the car: the oil change every 6 months can stop for good | computer and phone | new | works |
+| T42 | Hands on the keyboard: G U to Upcoming, 1 for priority, T for the date, X and E for several | computer | new | works |
 
 ## Routines
 

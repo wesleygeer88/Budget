@@ -9,7 +9,7 @@ export const generalHelp: HelpTopic[] = [
     body: (
       <>
         <p>Everyone who can sign in shares the same Budget, Tasks, Routines and House. What one of you changes shows up for the other within about 15 seconds, or right away when they come back to the app.</p>
-        <p>If you both change the same thing at the same time, the last change wins.</p>
+        <p>If you both change the same thing at the same time, both changes are kept. Only when it's the very same detail, like the same date, the last one wins.</p>
       </>
     ),
   },
