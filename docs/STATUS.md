@@ -29,6 +29,7 @@ Newest first. Everything here was requested by Wesley Geer.
 
 | Date | Change |
 |---|---|
+| 2026-12-28 | Fixed: Quick add could close without asking when the press next to it came right after typing (`TaskEditor.tsx`). GitHub's checks ran into it while checking Ask Claude, step 2. |
 | 2026-12-28 | Ask Claude, step 2: it makes changes in all four sections (`worker/askChange.ts`), each with Undo. Deleting, moving money between banks and changing Setup wait for a press on a button, which the browser sends, not the server. |
 | 2026-12-28 | Ask Claude, step 1: a chat next to every page that answers questions about all four sections (`worker/ask.ts`, `worker/askRead.ts`, `src/core/AskClaude.tsx`). It only reads, through the sections' own APIs and math. |
 | 2026-12-28 | Data only, no code: all 368 transactions (January to April 2026, from the spreadsheet) were deleted from the real database for a fresh start in 2027, after W said "just the spending data" (thread "Clear app data for 2027"). Budget's setup, Tasks, Routines and House were left alone. A backup from December 17, 2026 with those transactions is in the project's files, not in the repo. |

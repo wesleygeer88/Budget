@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useAskToClose, useToast } from '../../../core/feedback'
 import { Popover } from '../../../core/Popover'
 import { formatDue } from '../lib/dates'
@@ -124,7 +124,8 @@ export function TaskEditor({
 
   const typed = text !== (defaults?.content ?? '') || !!description.trim()
   const leave = useAskToClose(typed, onClose)
-  useEffect(() => onTyped?.(typed), [onTyped, typed])
+  // Before anything else can be pressed: a press next to the window right after typing must already ask.
+  useLayoutEffect(() => onTyped?.(typed), [onTyped, typed])
 
   const labelName = (id: string) => data.labels.find((l) => l.id === id)?.name ?? '?'
   const allLabels = [...existingLabelIds.map(labelName), ...q.labels]
