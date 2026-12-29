@@ -4,12 +4,13 @@ import { budgetApi } from './budget'
 import { tasksApi } from './tasks'
 import { routinesApi } from './routines'
 import { houseApi } from './house'
+import { askApi } from './ask'
 
 interface Env {
   DB: D1Database
   ASSETS: Fetcher
   REQUIRE_ACCESS?: string
-  /** Secret, set in Cloudflare: lets the House assistant call Claude. */
+  /** Secret, set in Cloudflare: lets the app call Claude (Ask Claude, House's Ask, reading receipts). */
   ANTHROPIC_API_KEY?: string
 }
 
@@ -19,6 +20,8 @@ const MODULES: Record<string, ModuleApi> = {
   tasks: tasksApi,
   routines: routinesApi,
   house: houseApi,
+  /** Not a section: the chat over all of them. */
+  ask: askApi,
 }
 
 /** Email of the signed-in person, set by Cloudflare Access in front of the app. */

@@ -28,11 +28,11 @@ section works; `docs/situations.md` lists the real-life situations that are chec
 - `src/core/`: what every section uses. The shell (sidebar, phone bar, page titles), `SectionTabs` (tabs on phones),
   `Dialog`, `Popover` (menus), `drag.ts` (dragging, also with a finger), `swipe.ts` (a row swiped sideways), `secondTap.ts` (a double tap doesn't press what comes up underneath), `feedback.tsx` (messages with Undo, "are you
   sure", asking for a name), `Search` and `find.ts` (Ctrl+K; a section's part is `useFind`; compare typed words with `mentions` or `plain`), `useAsked` (do what `?add=1` asks once), `useServerCopy` (a section's data in step with the server, also with no signal), `server.ts`
-  (every call to the server goes through `api()`), `days.ts` (days of the week, streaks), `reminders.tsx`, Help, What's new.
+  (every call to the server goes through `api()`), `days.ts` (days of the week, streaks), `reminders.tsx`, `AskClaude` (the chat), Help, What's new.
   Use these instead of making another one.
 - `src/modules/<section>/`: one folder per section, registered in `src/modules/registry.ts`.
   Budget math is in `budget/lib/calc.ts`, dates in words in `tasks/lib/dates.ts`, the routine player in `routines/lib/player.ts`.
-- `worker/`: the server. `index.ts` picks the section's file; `db.ts` and `http.ts` are shared helpers.
+- `worker/`: the server. `index.ts` picks the section's file; `db.ts` and `http.ts` are shared helpers; `ask.ts` and `askRead.ts` are Ask Claude.
 - `migrations/`: database changes, numbered; they only ever add. Never edit one that has been merged.
 - `e2e/`: browser checks. `e2e/app.ts` has the tools (made-up people Will and Ann, `app.task(...)`, `app.budget(...)`).
 

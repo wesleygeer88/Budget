@@ -12,12 +12,13 @@ were tried, all of which work now, are in `docs/situations.md`. That "go" was fo
 and wait for a "go".
 
 ## Open
+- Ask Claude, step 2 (W said go on 2026-12-28): it makes changes too, each with Undo, and asks first before it deletes something, moves money or changes Budget's Setup. House's Ask should then use the same assistant.
+- W added `ANTHROPIC_API_KEY` in Cloudflare on 2026-12-28. Ask Claude, House's Ask and reading receipts were only ever tried with a stand-in for Claude, so the first real answers need a look.
 - A question for W: when a bank reaches its "Full at", should its share go to another bank? Now the bank keeps filling.
 - Ideas, not started (ask W first): a Home page with today's tasks, routines and budget together; a calendar for Upcoming in Tasks.
 
 ## Needs W
 Things that need an account, a key, money, or a yes from W because they touch sign-in or delete data:
-- `ANTHROPIC_API_KEY` in Cloudflare, if it isn't there yet: House's Ask and reading receipts need it.
 - Photos and files (item photos, receipts, manuals) and a nightly backup outside the database need Cloudflare R2 turned on.
 - The server trusts the email Cloudflare Access puts on each request. Checking Access's signed token as well would be safer.
 - The old, unused tables `budget_config` and `budget_months` can be deleted once W is happy with the budget.
@@ -28,6 +29,7 @@ Newest first. Everything here was requested by Wesley Geer.
 
 | Date | Change |
 |---|---|
+| 2026-12-28 | Ask Claude, step 1: a chat next to every page that answers questions about all four sections (`worker/ask.ts`, `worker/askRead.ts`, `src/core/AskClaude.tsx`). It only reads, through the sections' own APIs and math. |
 | 2026-12-28 | Data only, no code: all 368 transactions (January to April 2026, from the spreadsheet) were deleted from the real database for a fresh start in 2027, after W said "just the spending data" (thread "Clear app data for 2027"). Budget's setup, Tasks, Routines and House were left alone. A backup from December 17, 2026 with those transactions is in the project's files, not in the repo. |
 | 2026-12-24 | Budget: a split purchase is changed as a whole. Any part opens all of it (`GET /api/budget/txns?batch=`), and all parts are saved together (`PUT /api/budget/txns`), with "Don't split" to make it one again; the × of one line deletes only that part. Fixed on the way: changing one thing about a transaction sent all of it, so it could put back what the other person had just changed; lines of one import with the same date now keep the order of the file; a purchase added while its month was still loading was missing from the list when the signal went away (`loadMonths` in `src/modules/budget/lib/store.tsx`), and a month opened without a signal kept saying Loading. |
 | 2026-12-24 | Third round of situations (mistakes, odd input, both at once), the bugs: a double tap on Save pressed what was under the window (`src/core/secondTap.ts`); a step added to a task the other one just finished disappeared; opening a finished sub-task again left it out of sight (`POST /api/tasks/items/<id>/reopen`); long names were cut off; closing Quick add by accident lost what was typed; search minded accents and plurals (`src/core/find.ts`, now used everywhere). New: swipe a task on a phone (`src/core/swipe.ts`), read finished tasks from Completed, Undo for a pasted list, "Added to Inbox" with Open, what a sub-task is a part of, a thing's repairs in its window, and a download Excel reads well. |

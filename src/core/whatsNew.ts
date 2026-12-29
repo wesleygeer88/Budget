@@ -14,6 +14,13 @@ export interface Change {
 
 export const whatsNew: Change[] = [
   {
+    date: '2026-12-28',
+    section: 'The whole app',
+    title: 'Ask Claude',
+    text: 'Press Ask Claude under Search, or the speech bubble at the top on a phone, and ask about your budget, tasks, routines or house in your own words. It looks it up in the app and answers. It can’t change anything yet; that’s the next step.',
+    by: 'Wesley Geer',
+  },
+  {
     date: '2026-12-24',
     section: 'Budget',
     title: 'Change a split purchase as a whole',
