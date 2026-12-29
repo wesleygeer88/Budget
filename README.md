@@ -22,6 +22,12 @@ Working on it? Start with [CLAUDE.md](CLAUDE.md) (how we work, where things are,
 ## Search
 **Search** (top left, Ctrl+K or ⌘K, `/`, or the magnifier on phones) looks in every section at once: `src/core/Search.tsx` is the window, `src/core/find.ts` decides what fits and how well (accents and one or more don't matter), and each section says what it has in its `lib/find.ts` (`useFind` in the `LifeModule`). Budget asks the server (`GET /api/budget/find`), because the other sections don't have its data.
 
+## Ask Claude
+**Ask Claude** (under Search, or the speech bubble on phones) is one chat over all sections. It answers; it can't change anything yet.
+- `worker/ask.ts` (`POST /api/ask`) runs the conversation with Claude; `worker/askRead.ts` holds what it can look up. Lookups go through the sections' own APIs and math (`calc.ts`, `filter.ts`, `derive.ts`), so its numbers are the ones on the pages. The browser sends the person's own day, time and time zone, because the server's clock is in UTC.
+- `src/core/AskClaude.tsx` is the chat. The conversation is kept in the browser tab only; what Claude looked up isn't kept.
+- It needs the `ANTHROPIC_API_KEY` secret on the Worker, like House's Ask and reading receipts. Checks never call Claude: `worker/ask.test.ts` uses a stand-in.
+
 ## Tasks: how it works
 A shared to-do list for both of us, separate from the budget.
 - **Inbox, Today, Upcoming**, projects with sections, sub-tasks, labels, priorities (P1–P4), assigning to a person, and a Completed log. On phones, **Browse** has the projects, filters, labels and the rest.
@@ -91,7 +97,7 @@ It opens full screen with its own icon. On phones a bottom bar switches between 
 - `src/core/`: the app shell (navigation, layout), what the sections share (windows, messages, saving), Help, and the `LifeModule` contract
 - `src/modules/`: one folder per module; register new ones in `src/modules/registry.ts`
 - `src/modules/budget/lib/calc.ts`: all budget math, worked from monthly totals (unit tested in `calc.test.ts`)
-- `worker/`: one API file per module (`budget.ts`, `tasks.ts`, `routines.ts`, `house.ts`) mounted under `/api/<module>/`, sharing helpers in `http.ts` and `db.ts`
+- `worker/`: one API file per module (`budget.ts`, `tasks.ts`, `routines.ts`, `house.ts`) mounted under `/api/<module>/`, plus `ask.ts` for Ask Claude, sharing helpers in `http.ts` and `db.ts`
 
 ## Develop
 ```bash

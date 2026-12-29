@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { modules } from '../modules/registry'
+import { AskClaude } from './AskClaude'
 import { ConnectionBar, SaveSign } from './ConnectionBar'
 import { ErrorBoundary } from './ErrorBoundary'
 import { FeedbackProvider } from './feedback'
 import { HelpPage } from './Help'
 import { NotFound } from './NotFound'
+import { AskIcon, useOpenAsk } from './openAsk'
 import { SearchIcon, searchKeys, useOpenSearch } from './openSearch'
 import { SearchProvider } from './Search'
 import { pressedAway } from './secondTap'
@@ -49,7 +51,7 @@ export function Shell() {
       <FeedbackProvider>
         <Providers>
           <SearchProvider>
-            <ShellLayout />
+            <AskClaude>{(chat) => <ShellLayout chat={chat} />}</AskClaude>
           </SearchProvider>
         </Providers>
       </FeedbackProvider>
@@ -62,11 +64,12 @@ function isInside(pathname: string, base: string) {
   return pathname === base || pathname.startsWith(`${base}/`)
 }
 
-function ShellLayout() {
+function ShellLayout({ chat }: { chat: ReactNode }) {
   const email = useSignedIn()
   const { pathname } = useLocation()
   const content = useRef<HTMLElement>(null)
   const openSearch = useOpenSearch()
+  const openAsk = useOpenAsk()
   usePageTitle(content, modules.find((m) => isInside(pathname, m.path))?.name)
   useEffect(pressedAway, [pathname])
   return (
@@ -75,6 +78,9 @@ function ShellLayout() {
         <div className="brand">Life App</div>
         <button type="button" className="nav-search" onClick={openSearch}>
           <SearchIcon /> Search <kbd aria-hidden>{searchKeys}</kbd>
+        </button>
+        <button type="button" className="nav-search nav-ask" onClick={openAsk}>
+          <AskIcon /> Ask Claude
         </button>
         <nav>
           {modules.map((m) => {
@@ -129,6 +135,7 @@ function ShellLayout() {
           </Routes>
         </ErrorBoundary>
       </main>
+      {chat}
     </div>
   )
 }
