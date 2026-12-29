@@ -28,6 +28,23 @@ export const generalHelp: HelpTopic[] = [
     ),
   },
   {
+    id: 'claude',
+    title: 'Ask Claude',
+    words: 'ai assistant chat question answer robot help privacy cost api key',
+    body: (
+      <>
+        <p>
+          Press <strong>Ask Claude</strong> under Search, or the speech bubble at the top on a phone, and type a question: “How much is left for groceries?”, “What do I have to do this week?”, “What did we spend at the hardware store this year?”, “Where is the drill?”. It looks in Budget, Tasks, Routines and House, and you can keep asking about the answer.
+        </p>
+        <p>Its figures come from the same math as the pages. It can still misread a question, so check the page before a big decision. It only answers for now: it can't add or change anything.</p>
+        <p>
+          The conversation stays in this browser tab until you press <strong>New conversation</strong> or close the tab. To answer, the app sends your question and what it looks up to Anthropic, the company that makes Claude. Each question costs a little of the credit on the API key.
+        </p>
+        <p>If it says it needs an API key, that the key was refused, or that the credit has run out, that's fixed in Cloudflare or in the Claude Console, not here.</p>
+      </>
+    ),
+  },
+  {
     id: 'phone',
     title: 'Put the app on your phone',
     words: 'install home screen iphone android icon',
