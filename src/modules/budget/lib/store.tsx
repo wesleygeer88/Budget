@@ -59,7 +59,8 @@ export interface BudgetStore {
   placeCategory(id: string, before: string | null): void
   saveAccount(a: Account): void
   saveSettings(patch: Partial<BudgetSettings>): void
-  saveClose(c: MonthClose): void
+  /** Shows a message, unless what called it does (`quietly`). */
+  saveClose(c: MonthClose, quietly?: boolean): void
   importLegacyYear(i: LegacyYearImport): Promise<void>
   /** Everything in one object (the backup file). */
   exportAll(): Promise<BudgetData>
@@ -327,10 +328,10 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
         setData((d) => ({ ...d, settings: { ...d.settings, ...patch } }))
         send('PUT', '/settings', patch, { reload: 'startMonth' in patch })
       },
-      saveClose: (c) => {
+      saveClose: (c, quietly) => {
         setData((d) => ({ ...d, closes: [...d.closes.filter((x) => x.month !== c.month), c] }))
         send('PUT', `/closes/${c.month}`, c)
-        toast(`Saved the ${monthLabel(c.month)} close`)
+        if (!quietly) toast(`Saved the ${monthLabel(c.month)} close`)
       },
       importLegacyYear: async (i) => {
         await call('POST', '/legacy-year', i)

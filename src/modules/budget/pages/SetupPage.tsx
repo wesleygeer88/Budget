@@ -9,12 +9,14 @@ import { balancesAt, changeCategory, currentMonth, goalMonthly, newCategory, nex
 import { money, monthLabel } from '../lib/format'
 import { parseNumber } from '../lib/utilities'
 import type { AccountKind, BudgetData, Category, CategoryKind, MonthKey, PastValues } from '../lib/model'
+import { StartDialog, startTitle } from '../components/StartDialog'
 import { MoveDialog } from '../components/MoveDialog'
 import { Card, KIND_LABEL } from '../components/ui'
 
 export function SetupPage() {
   const { data, saveSettings } = useBudget()
   const [members, setMembers] = useState(data.settings.members.join(', '))
+  const [standing, setStanding] = useState(false)
   const [countsFrom, setCountsFrom] = useState<'this' | 'next' | 'start'>('this')
 
   // Changing an amount must not rewrite months gone by. Before the budget starts there are none.
@@ -42,6 +44,10 @@ export function SetupPage() {
           </label>
         </div>
         <p className="hint">Bank balances count from the start month. Anything earlier is history only.</p>
+        <button type="button" onClick={() => setStanding(true)}>
+          {startTitle(data.settings.startMonth)}: where you stand
+        </button>
+        {standing && <StartDialog onClose={() => setStanding(false)} />}
       </Card>
 
       {started && (

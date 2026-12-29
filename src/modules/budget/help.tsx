@@ -11,7 +11,23 @@ export const budgetHelp: HelpTopic[] = [
         <p>If you spend less or more than a budget, the difference goes into (or comes out of) your default bank. Banks may go below zero; that shows you've used money you haven't set aside yet.</p>
         <p>When a month's bills, budgets and goals come to more than last month's income, Month says how much is missing. That comes out of your default bank too.</p>
         <p>
-          A new budget starts with <strong>Getting started</strong> at the top of Month: put your amounts in Setup, add last month's pay, and add your first purchase. It goes away once you've done all three.
+          A new budget starts with <strong>Getting started</strong> at the top of Month: put your amounts in Setup, say where you stand, add last month's pay, and add your first purchase. It goes away once you've done them all.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'start',
+    title: 'Start the year: where you stand',
+    words: 'start 2027 beginning opening starting balance accounts owe cards new year reset questions',
+    body: (
+      <>
+        <p>
+          Press <strong>Start 2027</strong> in Getting started on Month. It's for once, not every month, and has three steps: what's in each account and what you owe on credit cards, what you were both paid in the month before, and how much each bank and goal starts with.
+        </p>
+        <p>The last step shows what's left to give a bank, after the cards and the pay that the first month needs. <strong>Put it in General</strong> gives the rest to your default bank. It also says when the banks marked “cash” need more cash than you have.</p>
+        <p>
+          Every step is saved when you press Next, so you can stop and come back. To change it later, press <strong>Start 2027: where you stand</strong> at the top of Setup. Changing what a bank starts with changes its balance in every month since.
         </p>
       </>
     ),

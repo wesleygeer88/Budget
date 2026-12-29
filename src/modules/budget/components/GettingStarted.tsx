@@ -1,27 +1,42 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { startKnown, underWay } from '../lib/start'
 import { useBudget } from '../lib/store'
+import { startTitle } from './StartDialog'
 import { Card } from './ui'
 
-/** The three things a new budget needs, at the top of Month until they're all done. */
+/** What a new budget needs, at the top of Month until they're all done. */
 export function useGettingStarted() {
   const { data } = useBudget()
   const has = (kind: 'income' | 'expense') => data.totals.some((t) => t.kind === kind)
   const steps = {
     amounts: data.categories.some((c) => !c.archived && (c.amount || c.target)),
+    stand: startKnown(data),
     pay: has('income'),
     purchase: has('expense'),
   }
-  return { steps, needed: !Object.values(steps).every(Boolean) }
+  return { steps, needed: !(steps.amounts && steps.pay && steps.purchase && (steps.stand || underWay(data))) }
 }
 
-export function GettingStarted({ lastMonth, onPay, onPurchase }: { lastMonth: string; onPay(): void; onPurchase(): void }) {
+export function GettingStarted({ lastMonth, onStand, onPay, onPurchase }: { lastMonth: string; onStand(): void; onPay(): void; onPurchase(): void }) {
   const { steps } = useGettingStarted()
+  const { data } = useBudget()
   return (
     <Card title="Getting started" className="begin">
       <ol>
         <Step done={steps.amounts} title="Say what a month costs" action={<Link to="/budget/setup">Setup</Link>}>
           Put your own bills, everyday spending and savings in Setup, each with its amount.
+        </Step>
+        <Step
+          done={steps.stand}
+          title="Say where you stand"
+          action={
+            <button type="button" className="small" onClick={onStand}>
+              {startTitle(data.settings.startMonth)}
+            </button>
+          }
+        >
+          Once, before you begin: what's in your accounts, what you owe on cards, and how much of it is for each bank.
         </Step>
         <Step
           done={steps.pay}

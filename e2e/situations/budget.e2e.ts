@@ -672,7 +672,7 @@ const stat = (page: Page, label: string | RegExp) => page.locator('.stat').filte
 situation('B50', 'The very first time: an empty budget says how to begin', 'both', async ({ page, app }) => {
   await page.goto('/budget')
   const begin = card(page, 'Getting started')
-  await expect(begin.getByRole('listitem')).toHaveCount(3)
+  await expect(begin.getByRole('listitem')).toHaveCount(4)
   // First the amounts,
   await begin.getByRole('link', { name: 'Setup' }).click()
   const amount = card(page, 'Fixed bills').getByLabel(/: monthly$/).first()
@@ -680,6 +680,15 @@ situation('B50', 'The very first time: an empty budget says how to begin', 'both
   await amount.blur()
   await page.goBack()
   await expect(begin.locator('li.done')).toHaveCount(1)
+  // then where the money is,
+  await begin.getByRole('button', { name: /^Start / }).click()
+  const start = page.getByRole('dialog', { name: /^Start / })
+  await start.getByLabel('Checking').fill('800')
+  await start.getByRole('button', { name: 'Next' }).click()
+  await start.getByRole('button', { name: 'Next' }).click()
+  await start.getByRole('button', { name: 'Put it in General' }).click()
+  await start.getByRole('button', { name: 'Done' }).click()
+  await expect(begin.locator('li.done')).toHaveCount(2)
   // then last month's pay,
   await begin.getByRole('button', { name: /pay/ }).click()
   await expect(dialog(page).getByRole('button', { name: 'Income' })).toHaveAttribute('aria-pressed', 'true')
