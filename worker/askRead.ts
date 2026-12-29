@@ -33,7 +33,7 @@ export interface ToolAnswer {
 }
 
 const text = (description: string) => ({ type: 'string' as const, description })
-const tool = (name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = []): Anthropic.Beta.BetaTool => ({
+export const tool = (name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = []): Anthropic.Beta.BetaTool => ({
   name,
   description,
   input_schema: { type: 'object', additionalProperties: false, properties, required },
@@ -67,17 +67,20 @@ export const READ_TOOLS: Anthropic.Beta.BetaTool[] = [
   tool('house', 'The whole house record: places, things and where they are, facts like sizes and filters, maintenance, contractors, repairs and projects, and service providers.'),
 ]
 
-/** Reads from a section the way the browser does. */
-async function get<T>(a: Asker, api: ModuleApi, path = ''): Promise<T> {
-  const url = new URL(`https://app/api/x${path}`)
-  const r = await api(new Request(url), a.db, a.who, url.pathname.slice('/api/x'.length), {})
+export const SECTIONS: Record<string, ModuleApi> = { budget: budgetApi, tasks: tasksApi, routines: routinesApi, house: houseApi }
+
+/** Reads from a section the way the browser does: `path` is "/budget" or "/budget/search?q=…". */
+export async function get<T>(a: Asker, path: string): Promise<T> {
+  const url = new URL(`https://app/api${path}`)
+  const [, , section] = url.pathname.split('/')
+  const r = await SECTIONS[section](new Request(url), a.db, a.who, url.pathname.slice(`/api/${section}`.length), {})
   const body = (await r.json()) as T & { error?: string }
   if (!r.ok) throw new Wrong(body.error ?? `Error ${r.status}`)
   return body
 }
 
 /** Something Claude asked for that can't be; it reads why and tries again. */
-class Wrong extends Error {}
+export class Wrong extends Error {}
 
 /** A moment (UTC) on the person's own clock, as YYYY-MM-DDTHH:MM. */
 export function onClock(at: string, zone: string): string {
@@ -97,7 +100,7 @@ function lines(all: string[], max: number): string {
   return [...all.slice(0, max), ...(all.length > max ? [`(and ${all.length - max} more, not shown)`] : [])].join('\n')
 }
 
-const need = (v: unknown, re: RegExp, what: string): string => {
+export const need = (v: unknown, re: RegExp, what: string): string => {
   if (typeof v !== 'string' || !re.test(v)) throw new Wrong(`${what}`)
   return v
 }
@@ -106,7 +109,7 @@ const need = (v: unknown, re: RegExp, what: string): string => {
 
 async function budgetMonth(a: Asker, input: Json): Promise<string> {
   const m = need(input.month, MONTH, 'month must be YYYY-MM')
-  const b = await get<Ledger>(a, budgetApi)
+  const b = await get<Ledger>(a, '/budget')
   if (!b.settings.startMonth) return 'The budget has not been set up yet.'
   const s = monthSummary(b, m)
   const bal = balancesAt(b, m)
@@ -148,7 +151,7 @@ async function budgetMonth(a: Asker, input: Json): Promise<string> {
 const TXNS_SHOWN = 60
 
 async function budgetTransactions(a: Asker, input: Json): Promise<string> {
-  const b = await get<Ledger>(a, budgetApi)
+  const b = await get<Ledger>(a, '/budget')
   const names = new Map(b.categories.map((c) => [c.id, c.name]))
   const words = typeof input.words === 'string' ? input.words.trim() : ''
   const asked = typeof input.category === 'string' ? input.category.trim() : ''
@@ -162,7 +165,7 @@ async function budgetTransactions(a: Asker, input: Json): Promise<string> {
   const to = input.to ? need(input.to, DATE, 'to must be YYYY-MM-DD') : ''
   // The Transactions page's own search, over every month; then the days that were asked for.
   const params = new URLSearchParams({ q: words, category, limit: '100000' })
-  const all = (await get<Found>(a, budgetApi, `/search?${params}`)).txns
+  const all = (await get<Found>(a, `/budget/search?${params}`)).txns
   const found = all.filter((t) => (!from || t.date >= from) && (!to || t.date <= to))
   if (!found.length) return 'No transactions fit.'
   const months = new Map<string, { n: number; spent: number; income: number }>()
@@ -175,11 +178,11 @@ async function budgetTransactions(a: Asker, input: Json): Promise<string> {
   const sums = (x: { spent: number; income: number }) => [x.spent && `spent ${money(x.spent / 100)}`, x.income && `income ${money(x.income / 100)}`].filter(Boolean).join(', ') || money(0)
   const total = [...months.values()].reduce((s, x) => ({ spent: s.spent + x.spent, income: s.income + x.income }), { spent: 0, income: 0 })
   const row = (t: Txn) =>
-    `${t.date} | ${money(t.amount)}${t.kind === 'income' ? ' income' : ''} | ${t.description} | ${needsCategory(t, b.categories) ? 'needs a category' : (names.get(t.categoryId ?? '') ?? '')}${t.who ? ` | ${t.who}` : ''}`
+    `${t.id} | ${t.date} | ${money(t.amount)}${t.kind === 'income' ? ' income' : ''} | ${t.description} | ${needsCategory(t, b.categories) ? 'needs a category' : (names.get(t.categoryId ?? '') ?? '')}${t.who ? ` | ${t.who}` : ''}`
   return [
     `${found.length} transactions, together: ${sums(total)}`,
     ...(months.size > 1 ? ['PER MONTH', ...[...months].map(([m, x]) => `${m}: ${x.n}, ${sums(x)}`)] : []),
-    'NEWEST FIRST (date | amount | description | category | who); a negative amount is a refund',
+    'NEWEST FIRST (id | date | amount | description | category | who); a negative amount is a refund',
     lines(found.map(row), TXNS_SHOWN),
   ].join('\n')
 }
@@ -189,7 +192,7 @@ async function budgetByMonth(a: Asker, input: Json): Promise<string> {
   const to = need(input.to, MONTH, 'to must be YYYY-MM')
   const months = monthRange(from, to)
   if (!months.length || months.length > 36) throw new Wrong('Give a period of 1 to 36 months')
-  const b = await get<Ledger>(a, budgetApi)
+  const b = await get<Ledger>(a, '/budget')
   const rows = b.categories
     .filter((c) => c.kind !== 'income')
     .flatMap((c) => {
@@ -212,7 +215,7 @@ async function budgetByMonth(a: Asker, input: Json): Promise<string> {
 const TASKS_SHOWN = 200
 
 async function tasksOpen(a: Asker, input: Json): Promise<string> {
-  const d = await get<TasksData>(a, tasksApi)
+  const d = await get<TasksData>(a, '/tasks')
   // Filters like "added today" go by the person's own day.
   d.tasks = d.tasks.map((t) => ({ ...t, created_at: onClock(t.created_at, a.zone) }))
   const filter = typeof input.filter === 'string' ? input.filter.trim() : ''
@@ -227,6 +230,7 @@ async function tasksOpen(a: Asker, input: Json): Promise<string> {
   open.sort((x, y) => (x.due_date ?? '9').localeCompare(y.due_date ?? '9') || (x.due_time ?? '99').localeCompare(y.due_time ?? '99') || x.priority - y.priority)
   const row = (t: Task) =>
     [
+      t.id,
       t.content,
       t.due_date ? `date ${t.due_date}${t.due_time ? ` ${t.due_time}` : ''}${t.due_date < a.today ? ' (overdue)' : ''}` : 'no date',
       `in ${[name(projects, t.project_id) || 'Inbox', name(sections, t.section_id)].filter(Boolean).join(' / ')}`,
@@ -242,10 +246,10 @@ async function tasksOpen(a: Asker, input: Json): Promise<string> {
       .filter(Boolean)
       .join(' | ')
   return [
-    `${open.length} open tasks${filter ? ` for "${filter}"` : ''}, by date`,
+    `${open.length} open tasks${filter ? ` for "${filter}"` : ''}, by date (id | name | the rest)`,
     lines(open.map(row), TASKS_SHOWN),
     '',
-    `PROJECTS: ${['Inbox', ...d.projects.map((p) => `${p.name}${p.archived ? ' (archived)' : ''}`)].join(', ')}`,
+    `PROJECTS: ${['Inbox', ...d.projects.map((p) => `${p.name}${p.archived ? ' (archived)' : ''} [${p.id}]`)].join(', ')}`,
     `LABELS: ${d.labels.map((l) => l.name).join(', ') || '(none)'}`,
   ].join('\n')
 }
@@ -253,12 +257,12 @@ async function tasksOpen(a: Asker, input: Json): Promise<string> {
 async function tasksCompleted(a: Asker, input: Json): Promise<string> {
   const from = need(input.from, DATE, 'from must be YYYY-MM-DD')
   const to = need(input.to, DATE, 'to must be YYYY-MM-DD')
-  const d = await get<TasksData>(a, tasksApi)
+  const d = await get<TasksData>(a, '/tasks')
   const projects = new Map(d.projects.map((p) => [p.id, p.name]))
   const all: Completion[] = [...d.completions]
   let page = d.completions
   for (let i = 0; i < 10 && page.length && onClock(page.at(-1)!.completed_at, a.zone).slice(0, 10) >= from; i++) {
-    page = (await get<{ completions: Completion[] }>(a, tasksApi, `/completions?before=${encodeURIComponent(page.at(-1)!.completed_at)}`)).completions
+    page = (await get<{ completions: Completion[] }>(a, `/tasks/completions?before=${encodeURIComponent(page.at(-1)!.completed_at)}`)).completions
     all.push(...page)
   }
   const done = all.map((c) => ({ ...c, at: onClock(c.completed_at, a.zone) })).filter((c) => c.at.slice(0, 10) >= from && c.at.slice(0, 10) <= to)
@@ -275,7 +279,7 @@ async function tasksCompleted(a: Asker, input: Json): Promise<string> {
 const STATE = { done: 'done today', partial: 'started today, not finished', now: 'planned about now, not done yet', later: 'still to come today', missed: "today's time has passed, not done", anytime: 'any time today, not done yet', off: 'day off today' }
 
 async function routines(a: Asker): Promise<string> {
-  const d = await get<RoutinesData>(a, routinesApi)
+  const d = await get<RoutinesData>(a, '/routines')
   const list = d.routines.filter((r) => !r.archived)
   if (!list.length) return 'There are no routines yet.'
   const nowMin = minutesOf(a.now.slice(11))
@@ -292,14 +296,25 @@ async function routines(a: Asker): Promise<string> {
       const last = d.runs.find((x) => x.routine_id === r.id && x.status === 'done')
       const pause = breakNow(d.breaks, r, person, a.today)
       return [
-        `${r.name}${r.owner ? ` (only for ${nameOf(a, r.owner)})` : r.either ? ' (shared; one of them doing it is enough)' : ' (for everyone)'}`,
+        `${r.name} [${r.id}]${r.owner ? ` (only for ${nameOf(a, r.owner)})` : r.either ? ' (shared; one of them doing it is enough)' : ' (for everyone)'}`,
         `  When: ${describeDays(r.days_mask)}${r.start_time ? ` at ${r.start_time}` : ', any time'}${r.cue ? `; ${r.cue}` : ''}`,
         `  Today: ${scheduledOn(r, a.today) || runs.some((x) => x.routine_id === r.id && x.local_date === a.today) ? STATE[todayState(r, steps, runs, a.today, nowMin, off(a.today))] : 'not planned today'}${pause ? `; on a break until ${pause.to_date}` : ''}`,
         `  Streak: ${s.current} now, best ${s.best}; done ${rate.done} of ${rate.scheduled} planned times in the last 28 days${last ? `; last finished ${last.local_date} by ${nameOf(a, last.run_by)}` : ''}`,
-        `  Steps: ${steps.map((x) => `${x.name}${x.duration_sec ? ` (${humanDuration(x.duration_sec)})` : ''}`).join(', ') || '(none)'}`,
+        `  Steps: ${steps.map((x) => `${x.name} [${x.id}]${x.duration_sec ? ` (${humanDuration(x.duration_sec)})` : ''}`).join(', ') || '(none)'}`,
       ].join('\n')
     })
     .join('\n')
+}
+
+// ---------- house ----------
+
+type HouseRows = Parameters<typeof describeHouse>[0]
+
+async function house(a: Asker): Promise<string> {
+  const d = await get<HouseRows>(a, '/house')
+  // Places and items have their id in the record itself.
+  const idsOf = (['facts', 'maintenance', 'contacts', 'jobs', 'providers'] as const).filter((k) => d[k].length)
+  return [describeHouse(d), ...idsOf.flatMap((k) => ['', `IDS OF ${k}`, ...d[k].map((r) => `${r.id as string} | ${(r.name ?? r.title ?? r.label) as string}`)])].join('\n')
 }
 
 const TOOLS: Record<string, (a: Asker, input: Json) => Promise<string>> = {
@@ -309,7 +324,7 @@ const TOOLS: Record<string, (a: Asker, input: Json) => Promise<string>> = {
   tasks_open: tasksOpen,
   tasks_completed: tasksCompleted,
   routines,
-  house: async (a) => describeHouse(await get<Parameters<typeof describeHouse>[0]>(a, houseApi)),
+  house,
 }
 
 export async function runRead(a: Asker, name: string, input: Json): Promise<ToolAnswer> {

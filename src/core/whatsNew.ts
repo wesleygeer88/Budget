@@ -23,8 +23,15 @@ export const whatsNew: Change[] = [
   {
     date: '2026-12-28',
     section: 'The whole app',
+    title: 'Claude can make changes too',
+    text: 'Tell Ask Claude what to add or change: a task, something you spent, a routine, where you put something. Each change shows in the chat with Undo. Before it deletes something, moves money between banks or changes Budget’s Setup, it waits until you press a button.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-28',
+    section: 'The whole app',
     title: 'Ask Claude',
-    text: 'Press Ask Claude under Search, or the speech bubble at the top on a phone, and ask about your budget, tasks, routines or house in your own words. It looks it up in the app and answers. It can’t change anything yet; that’s the next step.',
+    text: 'Press Ask Claude under Search, or the speech bubble at the top on a phone, and ask about your budget, tasks, routines or house in your own words. It looks it up in the app and answers.',
     by: 'Wesley Geer',
   },
   {

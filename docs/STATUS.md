@@ -13,9 +13,9 @@ were tried, all of which work now, are in `docs/situations.md`. That "go" was fo
 and wait for a "go".
 
 ## Open
+- Idea (ask W first): House's Ask still has its own assistant (`worker/houseAi.ts`), which also takes photos. Ask Claude could take photos and replace it.
 - W still has to go over the 2026 numbers in Setup: bills, budgets, bank shares, and three goals. Baby Time/Stuff and Landscaping Project ended in April 2026; Rental Prop's dates start in 2025, so it gets less a month than it needs from here.
 - Offered to W, no answer yet: what's still owed on the mortgage and loans (the app has no place for debts).
-- Ask Claude, step 2 (W said go on 2026-12-28): it makes changes too, each with Undo, and asks first before it deletes something, moves money or changes Budget's Setup. House's Ask should then use the same assistant.
 - W added `ANTHROPIC_API_KEY` in Cloudflare on 2026-12-28. Ask Claude, House's Ask and reading receipts were only ever tried with a stand-in for Claude, so the first real answers need a look.
 - A question for W: when a bank reaches its "Full at", should its share go to another bank? Now the bank keeps filling.
 - Ideas, not started (ask W first): a Home page with today's tasks, routines and budget together; a calendar for Upcoming in Tasks.
@@ -32,6 +32,8 @@ Newest first. Everything here was requested by Wesley Geer.
 
 | Date | Change |
 |---|---|
+| 2026-12-28 | Fixed: Quick add could close without asking when the press next to it came right after typing (`TaskEditor.tsx`). GitHub's checks ran into it while checking Ask Claude, step 2. |
+| 2026-12-28 | Ask Claude, step 2: it makes changes in all four sections (`worker/askChange.ts`), each with Undo. Deleting, moving money between banks and changing Setup wait for a press on a button, which the browser sends, not the server. |
 | 2026-12-28 | Budget: Start 2027, a one-time set of questions for the budget's beginning (`src/modules/budget/components/StartDialog.tsx`, `lib/start.ts`), after W said the Getting started box needed "the current financial status of everything". It saves with what was there already: a close for the month before the start, that month's pay as income, and starting balances. No change to the server or the database's tables. The budget's start month was set to January 2027 in the real database (it said December 2027). |
 | 2026-12-28 | Ask Claude, step 1: a chat next to every page that answers questions about all four sections (`worker/ask.ts`, `worker/askRead.ts`, `src/core/AskClaude.tsx`). It only reads, through the sections' own APIs and math. |
 | 2026-12-28 | Data only, no code: all 368 transactions (January to April 2026, from the spreadsheet) were deleted from the real database for a fresh start in 2027, after W said "just the spending data" (thread "Clear app data for 2027"). Budget's setup, Tasks, Routines and House were left alone. A backup from December 17, 2026 with those transactions is in the project's files, not in the repo. |

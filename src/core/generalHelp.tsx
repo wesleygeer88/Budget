@@ -30,13 +30,17 @@ export const generalHelp: HelpTopic[] = [
   {
     id: 'claude',
     title: 'Ask Claude',
-    words: 'ai assistant chat question answer robot help privacy cost api key',
+    words: 'ai assistant chat question answer robot help privacy cost api key change add delete undo',
     body: (
       <>
         <p>
-          Press <strong>Ask Claude</strong> under Search, or the speech bubble at the top on a phone, and type a question: “How much is left for groceries?”, “What do I have to do this week?”, “What did we spend at the hardware store this year?”, “Where is the drill?”. It looks in Budget, Tasks, Routines and House, and you can keep asking about the answer.
+          Press <strong>Ask Claude</strong> under Search, or the speech bubble at the top on a phone, and type a question or say what to do: “How much is left for groceries?”, “What do I have to do this week?”, “What did we spend at the hardware store this year?”, “Where is the drill?”. It looks in Budget, Tasks, Routines and House, and you can keep asking about the answer.
         </p>
-        <p>Its figures come from the same math as the pages. It can still misread a question, so check the page before a big decision. It only answers for now: it can't add or change anything.</p>
+        <p>Its figures come from the same math as the pages. It can still misread a question, so check the page before a big decision.</p>
+        <p>
+          It can also add and change things: “Add milk to my list for tomorrow”, “I spent $42 on gas”, “Mark the evening routine as done”, “The tent is in the attic”. Each change shows in the chat with <strong>Undo</strong>. Before it deletes something, moves money between banks or changes Budget's Setup, it shows a button, and nothing happens until you press that. <strong>No</strong> leaves everything as it is.
+        </p>
+        <p>Importing files, Month end, accounts, playing a routine and reminders are still done on their own pages. So is adding things from a photo: that's Ask, in House.</p>
         <p>
           The conversation stays in this browser tab until you press <strong>New conversation</strong> or close the tab. To answer, the app sends your question and what it looks up to Anthropic, the company that makes Claude. Each question costs a little of the credit on the API key.
         </p>
