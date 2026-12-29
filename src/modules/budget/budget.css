@@ -235,7 +235,14 @@ td.log-cell { position: relative; }
 }
 
 /* ---------- a closed month, and which month Setup changes count from ---------- */
-/* Getting started: a new budget's first three things, at the top of Month. */
+/* Start 2027: where the money is when the budget starts. */
+.start-lines { display: flex; flex-direction: column; }
+.start-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-top: 1px solid var(--border); font-size: 15px; }
+.start-line > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.start-line input { flex: none; width: 130px; text-align: right; }
+.start-group { padding: 10px 0 6px; color: var(--muted); font-size: 13px; }
+.start-left { position: sticky; bottom: -20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; background: var(--surface); border-top: 1px solid var(--border); font-weight: 600; }
+/* Getting started: a new budget's first things, at the top of Month. */
 .begin ol { list-style: none; margin: 0; padding: 0; }
 .begin li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); font-size: 14px; }
 .begin li:first-child { border-top: none; }
