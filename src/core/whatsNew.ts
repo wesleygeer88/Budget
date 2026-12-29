@@ -15,6 +15,13 @@ export interface Change {
 export const whatsNew: Change[] = [
   {
     date: '2026-12-28',
+    section: 'Budget',
+    title: 'Start 2027: say where you stand',
+    text: 'Getting started on Month has a new step, Start 2027. Once, it asks what’s in each account and what you owe on credit cards, what you were both paid in December, and how much each bank and goal starts with. It shows what’s left to give a bank as you type. To change it later, press Start 2027: where you stand at the top of Setup.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2026-12-28',
     section: 'The whole app',
     title: 'Ask Claude',
     text: 'Press Ask Claude under Search, or the speech bubble at the top on a phone, and ask about your budget, tasks, routines or house in your own words. It looks it up in the app and answers. It can’t change anything yet; that’s the next step.',

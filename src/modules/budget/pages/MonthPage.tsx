@@ -15,6 +15,7 @@ import { MoveDialog } from '../components/MoveDialog'
 import { TxnDialog } from '../components/TxnDialog'
 import { MoveRow, TxnRow } from '../components/TxnRows'
 import { GettingStarted, useGettingStarted } from '../components/GettingStarted'
+import { StartDialog } from '../components/StartDialog'
 import { ImportDialog } from '../components/ImportDialog'
 import { LogButton } from '../components/LogButton'
 import { leftAfter } from '../lib/left'
@@ -24,6 +25,9 @@ import { useCategorize } from '../lib/useCategorize'
 function monthToOpen(data: Ledger): MonthKey {
   const now = currentMonth()
   const active = activeMonths(data.totals)
+  // Before the budget starts, with only the pay for its first month in: that first month is what you're setting up.
+  const spentLately = data.totals.some((t) => t.kind === 'expense' && t.month >= prevMonth(now) && t.month <= now)
+  if (now < data.settings.startMonth && !spentLately && active.includes(now)) return data.settings.startMonth
   if (active.includes(now) || active.includes(prevMonth(now))) return now
   return active[active.length - 1] ?? (now < data.settings.startMonth ? data.settings.startMonth : now)
 }
@@ -40,6 +44,8 @@ export function MonthPage() {
   /** Moving money: a move to change, or a new one. */
   const [moving, setMoving] = useState<Move | 'new' | null>(null)
   const [importing, setImporting] = useState(false)
+  /** Answering where the money is when the budget starts. */
+  const [standing, setStanding] = useState(false)
   const [filter, setFilter] = useState('')
   // Which utility row's Log box is open, as "month|categoryId" (so it closes when the month changes).
   const [logging, setLogging] = useState<string | null>(null)
@@ -153,7 +159,7 @@ export function MonthPage() {
         </p>
       )}
 
-      {starting && <GettingStarted lastMonth={lastMonth} onPay={() => setAdding('pay')} onPurchase={() => setAdding('purchase')} />}
+      {starting && <GettingStarted lastMonth={lastMonth} onStand={() => setStanding(true)} onPay={() => setAdding('pay')} onPurchase={() => setAdding('purchase')} />}
 
       <div className="stats">
         <Stat label={`Income (from ${monthLabel(prevMonth(month), { month: 'short' })})`} value={s.income} />
@@ -345,6 +351,7 @@ export function MonthPage() {
       <button className="fab" onClick={() => setAdding('purchase')} aria-label="Add transaction">
         +
       </button>
+      {standing && <StartDialog onClose={() => setStanding(false)} />}
       {importing && <ImportDialog onClose={() => setImporting(false)} />}
       {adding === 'purchase' && <TxnDialog onClose={() => setAdding(null)} onSaved={onAdded} defaultDate={month === currentMonth() ? undefined : `${month}-01`} />}
       {adding === 'pay' && <TxnDialog defaultKind="income" onClose={() => setAdding(null)} onSaved={(added) => sayWhere(added)} defaultDate={addDays(`${month}-01`, -1)} />}
