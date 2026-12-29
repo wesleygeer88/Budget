@@ -4,22 +4,40 @@ import { localDate } from './days'
 import { useBack } from './dialogKeys'
 import { OpenAsk } from './openAsk'
 import { Rich } from './Rich'
-import { api } from './server'
+import { useToast } from './feedback'
+import { api, Unreachable } from './server'
+import { TRY_AGAIN } from './useServerCopy'
 
 /**
  * Ask Claude: a chat next to the page on computers, over the whole screen on phones. The conversation stays in this
  * browser tab until New conversation; the server (worker/ask.ts) keeps nothing of it.
  */
 
+/** A request to a section's API: what makes a change, or what undoes it. */
+interface Op {
+  method: string
+  path: string
+  body?: unknown
+}
+interface Change {
+  text: string
+  undo: Op[]
+  /** Waits for a press on this button before anything happens. */
+  button?: string
+  run?: Op[]
+  /** What became of it. A change Claude made itself is done from the start. */
+  state: 'waiting' | 'done' | 'undone' | 'declined'
+}
 interface Turn {
   role: 'user' | 'assistant'
   text: string
+  changes?: Change[]
   /** It didn't work: not part of the conversation, and can be tried again. */
   error?: boolean
 }
 
 const KEY = 'life-app.ask'
-const EXAMPLES = ['How much is left for groceries this month?', 'What do I have to do this week?', 'Where is the drill?', 'How am I doing with my routines?']
+const EXAMPLES = ['How much is left for groceries this month?', 'What do I have to do this week?', 'Where is the drill?']
 
 function kept(): Turn[] {
   try {
@@ -36,6 +54,10 @@ function clock() {
   return `${localDate(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
+/** An earlier turn the way Claude reads it: with what became of its changes. */
+const NOTE = { waiting: 'not confirmed yet', done: 'done', undone: 'the person undid this', declined: 'the person said no' }
+const told = ({ role, text, changes = [] }: Turn) => ({ role, text: [text, ...changes.map((c) => `[${c.text}: ${NOTE[c.state]}]`)].join('\n') })
+
 /** Wraps the page: `children` gets the chat to put next to it. */
 export function AskClaude({ children }: { children(panel: ReactNode): ReactNode }) {
   const [open, setOpen] = useState(false)
@@ -46,6 +68,7 @@ export function AskClaude({ children }: { children(panel: ReactNode): ReactNode 
   /** Goes up with every New conversation, so an answer to the old one isn't put in the new one. */
   const conversation = useRef(0)
   const field = useRef<HTMLTextAreaElement>(null)
+  const toast = useToast()
 
   useEffect(() => {
     try {
@@ -68,10 +91,13 @@ export function AskClaude({ children }: { children(panel: ReactNode): ReactNode 
     setAsking(true)
     let answer: Turn
     try {
-      const r = await api<{ reply: string }>('POST', '/ask', { text, history: history.slice(-20), now: clock(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, page: pathname + search })
-      answer = { role: 'assistant', text: r.reply }
+      const r = await api<{ reply: string; changes: Change[]; proposals: Change[] }>('POST', '/ask', { text, history: history.slice(-20).map(told), now: clock(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, page: pathname + search })
+      answer = { role: 'assistant', text: r.reply, changes: [...r.changes.map((c) => ({ ...c, state: 'done' as const })), ...r.proposals.map((c) => ({ ...c, state: 'waiting' as const }))] }
+      // The pages fetch what Claude changed.
+      if (r.changes.length) window.dispatchEvent(new Event(TRY_AGAIN))
     } catch (e) {
-      answer = { role: 'assistant', text: (e as Error).message, error: true }
+      answer = { role: 'assistant', text: e instanceof Unreachable ? `${e.message}. If you asked for a change, look whether it was made before you try again.` : (e as Error).message, error: true }
+      window.dispatchEvent(new Event(TRY_AGAIN))
     }
     if (mine !== conversation.current) return
     setTurns((t) => [...t, answer])
@@ -83,6 +109,19 @@ export function AskClaude({ children }: { children(panel: ReactNode): ReactNode 
     setTyped('')
     // A question that got no answer isn't part of the conversation when another one is asked.
     void ask(text, turns.at(-1)?.error ? turns.slice(0, -2) : turns)
+  }
+  /** Send the requests behind a button, and remember what became of the change. */
+  const act = async (turn: number, change: number, ops: Op[], state: Change['state']) => {
+    const mine = conversation.current
+    try {
+      for (const op of ops) await api(op.method, op.path, op.body)
+    } catch (e) {
+      toast(`That didn't work: ${(e as Error).message}`, { bad: true })
+      return
+    } finally {
+      if (ops.length) window.dispatchEvent(new Event(TRY_AGAIN))
+    }
+    if (mine === conversation.current) setTurns((all) => all.map((t, i) => (i === turn ? { ...t, changes: t.changes?.map((c, j) => (j === change ? { ...c, state } : c)) } : t)))
   }
   const again = () => void ask(turns.at(-2)!.text, turns.slice(0, -2))
   const startOver = () => {
@@ -105,8 +144,8 @@ export function AskClaude({ children }: { children(panel: ReactNode): ReactNode 
           ×
         </button>
       </div>
-      <Talk turns={turns} asking={asking} onAgain={again}>
-        <p className="muted">Ask about your budget, tasks, routines or house. Claude looks it up in the app and answers. It can't change anything yet.</p>
+      <Talk turns={turns} asking={asking} onAgain={again} onAct={act}>
+        <p className="muted">Ask about your budget, tasks, routines or house, or say what to add or change. Every change shows with Undo, and Claude asks first before it deletes something, moves money or changes Budget's Setup.</p>
         {EXAMPLES.map((e) => (
           <button key={e} type="button" className="small" onClick={() => void ask(e, [])}>
             {e}
@@ -124,8 +163,8 @@ export function AskClaude({ children }: { children(panel: ReactNode): ReactNode 
           ref={field}
           autoFocus
           rows={2}
-          aria-label="Your question"
-          placeholder="Ask anything…"
+          aria-label="Message to Claude"
+          placeholder="Ask, or say what to do…"
           enterKeyHint="send"
           maxLength={4000}
           value={typed}
@@ -169,8 +208,45 @@ function Panel({ onClose, children }: { onClose(): void; children: ReactNode }) 
   )
 }
 
+/** One thing Claude changed, with Undo, or wants to change, with a button to say yes. */
+function ChangeLine({ change: c, act }: { change: Change; act(ops: Op[], state: Change['state']): Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  const button = (label: string, className: string, ops: Op[], state: Change['state']) => (
+    <button
+      type="button"
+      className={className}
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true)
+        await act(ops, state)
+        setBusy(false)
+      }}
+    >
+      {label}
+    </button>
+  )
+  return (
+    <li className={c.state}>
+      <span>
+        {c.state === 'done' && '✓ '}
+        {c.text}
+        {c.state === 'undone' && ' (undone)'}
+        {c.state === 'declined' && ' (not done)'}
+      </span>
+      {c.state === 'done' && button('Undo', 'link', c.undo, 'undone')}
+      {c.state === 'waiting' && (
+        <div className="row-buttons">
+          {button(c.button!, c.button === 'Delete' ? 'small danger' : 'small primary', c.run!, 'done')}
+          {button('No', 'small', [], 'declined')}
+        </div>
+      )}
+    </li>
+  )
+}
+
 /** The conversation, or `children` before there is one. */
-function Talk({ turns, asking, onAgain, children }: { turns: Turn[]; asking: boolean; onAgain(): void; children: ReactNode }) {
+type Act = (turn: number, change: number, ops: Op[], state: Change['state']) => Promise<void>
+function Talk({ turns, asking, onAgain, onAct, children }: { turns: Turn[]; asking: boolean; onAgain(): void; onAct: Act; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     box.current?.scrollTo({ top: box.current.scrollHeight })
@@ -181,6 +257,13 @@ function Talk({ turns, asking, onAgain, children }: { turns: Turn[]; asking: boo
       {turns.map((t, i) => (
         <div key={i} className={`ask-turn ${t.role}${t.error ? ' error' : ''}`}>
           <Rich>{t.text}</Rich>
+          {!!t.changes?.length && (
+            <ul className="ask-changes">
+              {t.changes.map((c, j) => (
+                <ChangeLine key={j} change={c} act={(ops, state) => onAct(i, j, ops, state)} />
+              ))}
+            </ul>
+          )}
           {t.error && i === turns.length - 1 && i > 0 && (
             <button type="button" className="small" onClick={onAgain}>
               Try again

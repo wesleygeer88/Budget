@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { askApi, parseQuestion } from './ask'
-import { onClock, READ_TOOLS } from './askRead'
+import { CHANGE_TOOLS, type Change, type Op, type Proposal } from './askChange'
+import { onClock, READ_TOOLS, SECTIONS } from './askRead'
 import { budgetApi } from './budget'
 import { houseApi } from './house'
 import type { Json, ModuleApi } from './http'
@@ -84,7 +85,7 @@ afterEach(() => void vi.unstubAllGlobals())
 
 async function ask(body: Json, key: string | undefined = 'made-up-key') {
   const r = await askApi(new Request('https://app/api/ask', { method: 'POST', body: JSON.stringify({ now, zone: 'America/New_York', page: '/budget', ...body }) }), db, will, '', { ANTHROPIC_API_KEY: key })
-  return { status: r.status, body: (await r.json()) as { reply?: string; error?: string } }
+  return { status: r.status, body: (await r.json()) as { reply?: string; error?: string; changes: Change[]; proposals: Proposal[] } }
 }
 /** What a tool gives back to Claude. */
 async function lookUp(name: string, input: Json = {}) {
@@ -98,7 +99,7 @@ describe('ask claude', () => {
   it('looks things up, then answers', async () => {
     answers = [looksUp(['budget_month', { month: '2027-02' }], ['house', {}]), says('$515.63 is left.')]
     const r = await ask({ text: 'How much is left for groceries?' })
-    expect(r).toEqual({ status: 200, body: { reply: '$515.63 is left.' } })
+    expect(r).toEqual({ status: 200, body: { reply: '$515.63 is left.', changes: [], proposals: [] } })
     const [month, house] = sent[1].messages.at(-1)!.content as { content: string }[]
     expect(month.content).toContain('Groceries: budget $600.00, spent $84.37, left $515.63')
     // 2,000 came in in January; 1,000 rent and 600 groceries leave 400 for the bank, and 515.63 wasn't spent.
@@ -108,7 +109,7 @@ describe('ask claude', () => {
     expect(sent[0].system[1].text).toContain('Wednesday, 2027-02-10 20:30')
     // What is cached never changes: no names, dates or data in it.
     expect(sent[0].system[0].text).not.toMatch(/will|2027/)
-    expect(sent[0].tools.map((t) => t.name)).toEqual(READ_TOOLS.map((t) => t.name))
+    expect(sent[0].tools.map((t) => t.name)).toEqual([...READ_TOOLS, ...CHANGE_TOOLS].map((t) => t.name))
   })
 
   it('finds transactions by words, category and days, with totals', async () => {
@@ -141,12 +142,12 @@ describe('ask claude', () => {
 
   it('knows where routines stand by the clock of the person', async () => {
     const t = (await lookUp('routines')).content
-    expect(t).toContain('Evening (for everyone)')
+    expect(t).toContain('Evening [r1] (for everyone)')
     expect(t).toContain('Today: planned about now, not done yet')
-    expect(t).toContain('Dishes (10 min')
+    expect(t).toContain('Dishes [s1] (10 min')
   })
 
-  it('changes nothing', async () => {
+  it('looking things up changes nothing', async () => {
     const versions = async () => (await db.prepare('SELECT (SELECT v FROM budget_version) || (SELECT v FROM tasks_version) || (SELECT v FROM routines_version) || (SELECT v FROM house_version) AS v').first<{ v: string }>())!.v
     const before = await versions()
     for (const [name, input] of [['budget_month', { month: '2027-02' }], ['tasks_open', {}], ['routines', {}], ['house', {}], ['delete_everything', {}]] as [string, Json][]) await lookUp(name, input)
@@ -165,6 +166,129 @@ describe('ask claude', () => {
     // A response that broke off is asked for once more.
     answers = [message([], 'schema_enforcement_failed'), says('Hello')]
     expect((await ask({ text: 'Hi' })).body.reply).toBe('Hello')
+  })
+})
+
+describe('ask claude: changing things', () => {
+  /** Everything there is, without what moves on by itself. */
+  const all = async () => {
+    const out: Json = {}
+    for (const [name, api] of Object.entries(SECTIONS)) out[name] = JSON.parse(JSON.stringify((await caller(api, db, will)('GET', '')).body, (k, v) => (/^(version|updated_at|updated_by|deletions|deleted|created_at)$/.test(k) ? undefined : (v as unknown))))
+    out.txns = (await caller(budgetApi, db, will)('GET', '/search?limit=1000')).body
+    return out
+  }
+  const send = async (ops: Op[]) => {
+    for (const { method, path, body } of ops) {
+      const section = path.split('/')[1]
+      const r = await caller(SECTIONS[section], db, will)(method, path.slice(section.length + 1), body)
+      expect(r.status, `${method} ${path} ${JSON.stringify(r.body)}`).toBe(200)
+    }
+  }
+  const use = async (name: string, input: Json) => {
+    sent = []
+    answers = [looksUp([name, input]), says('ok')]
+    const { body } = await ask({ text: 'x' })
+    return { ...body, told: (sent[1].messages.at(-1)!.content as { content: string; is_error?: boolean }[])[0] }
+  }
+
+  const DIRECT: [string, Json, string][] = [
+    ['tasks_add', { tasks: [{ name: 'Buy seeds', due: 'every monday at 9am', project: 'home', labels: ['garden'], person: 'Will', priority: 2 }, { name: 'Dig', part_of: 't1' }] }, 'Added 2 tasks “Buy seeds (every monday at 9am)”, “Dig”'],
+    ['tasks_change', { tasks: [{ id: 't1', name: 'Fix the back gate', due: 'tomorrow 5pm', project: 'Inbox', notes: 'Hinges' }, { id: 't3', due: '' }] }, 'Changed 2 tasks “Fix the gate (Tomorrow 5 PM)”, “Someday”'],
+    ['tasks_complete', { ids: ['t1', 't2'] }, 'Checked off “Fix the gate”, “Call the bank”'],
+    ['tasks_comment', { id: 't2', comment: 'Ask for Pat' }, 'Added a comment to “Call the bank”'],
+    ['tasks_add_project', { name: 'Garden' }, 'Made the project “Garden”'],
+    ['budget_add_transactions', { transactions: [{ date: '2027-02-10', amount: 50, description: 'Farm stand', category: 'groceries' }] }, 'Added $50.00 Farm stand (Today), Groceries'],
+    ['budget_change_transactions', { transactions: [{ id: 'd', category: 'Groceries', amount: 9.5 }] }, '$9.00 Mystery shop is now $9.50, Groceries'],
+    ['routines_add', { name: 'Morning', days: ['mon', 'fri'], time: '07:00', steps: [{ name: 'Stretch', minutes: 5 }] }, 'Made the routine “Morning” with 1 step'],
+    ['routines_change', { id: 'r1', time: '21:00', add_steps: [{ name: 'Lock up' }], change_steps: [{ id: 's1', minutes: 15 }] }, 'Changed the routine “Evening”'],
+    ['routines_mark_done', { id: 'r1', date: '2027-02-09' }, 'Marked “Evening” as done (Yesterday)'],
+    ['house_save', { what: 'items', fields: { name: 'Saw', place_id: 'gar', category: 'Sharp things' } }, 'Added “Saw” to House'],
+    ['house_save', { what: 'items', id: 'drill', fields: { place_id: 'shed', quantity: 2 } }, 'Moved “Drill” in House'],
+    ['house_save', { what: 'facts', fields: { label: 'Furnace filter', value: '16x25x1', topic: 'filter' } }, 'Added “Furnace filter”: 16x25x1 to House'],
+    ['house_save', { what: 'jobs', fields: { kind: 'repair', title: 'Fix the roof', budget: 300 } }, 'Added “Fix the roof” to House'],
+  ]
+  beforeAll(async () => {
+    await caller(houseApi, db, will)('POST', '/places', { id: 'shed', name: 'Shed', kind: 'outside' })
+  })
+  for (const [name, input, text] of DIRECT)
+    it(`${name}: ${text}; Undo puts everything back`, async () => {
+      const before = await all()
+      const r = await use(name, input)
+      expect(r.told).not.toHaveProperty('is_error')
+      expect(r.changes.map((c) => c.text)).toEqual([text])
+      expect(r.proposals).toEqual([])
+      expect(await all()).not.toEqual(before)
+      await send(r.changes[0].undo)
+      expect(await all()).toEqual(before)
+    })
+
+  const ASKED: [string, Json, string, string][] = [
+    ['budget_move_money', { from: 'Travel', to: 'Rainy day', amount: 40 }, 'Move money', 'Move $40.00 from Travel to Rainy day'],
+    ['budget_change_setup', { category: 'Groceries', amount: 650, from_month: '2027-03' }, 'Change Setup', 'Change “Groceries”: $600.00 to $650.00 a month, from March 2027'],
+    ['delete', { what: 'task', ids: ['t1', 't3'] }, 'Delete', 'Delete “Fix the gate”, “Someday”'],
+    ['delete', { what: 'project', ids: ['home'] }, 'Delete', 'Delete “Home with its open task”'],
+    ['delete', { what: 'transaction', ids: ['b'] }, 'Delete', 'Delete “$84.37 Corner Market (Feb 3)”'],
+    ['delete', { what: 'routine', ids: ['r1'] }, 'Delete', 'Delete “Evening”'],
+    ['delete', { what: 'house_items', ids: ['drill'] }, 'Delete', 'Delete “Drill”'],
+  ]
+  for (const [name, input, button, text] of ASKED)
+    it(`${text}: only after a press on the button, and Undo puts it back`, async () => {
+      if (name === 'budget_move_money') await caller(budgetApi, db, will)('PUT', '/categories/rain', { name: 'Rainy day', kind: 'bank', sharePct: 0 })
+      const before = await all()
+      const r = await use(name, input)
+      expect(r.told.content).toMatch(/^NOT DONE YET/)
+      expect(r.changes).toEqual([])
+      expect(r.proposals).toMatchObject([{ button, text }])
+      expect(await all()).toEqual(before)
+      await send(r.proposals[0].run)
+      expect(await all()).not.toEqual(before)
+      // A second press, or an answer that got lost, does nothing more.
+      const after = await all()
+      if (name !== 'delete') await send(r.proposals[0].run)
+      expect(await all()).toEqual(after)
+      await send(r.proposals[0].undo)
+      expect(await all()).toEqual(before)
+    })
+
+  it('says what is left, and that the same amount was already there', async () => {
+    const r = await use('budget_add_transactions', { transactions: [{ date: '2027-02-10', amount: 84.37, description: 'Corner Market', category: 'Groceries' }] })
+    expect(r.told.content).toContain('Groceries: $431.26 left')
+    expect(r.told.content).toContain('$84.37 was already there this month: 2027-02-03 Corner Market')
+    const t = (await caller(budgetApi, db, will)('GET', '/search?q=84.37')).body as unknown as { txns: { date: string; who: string }[] }
+    expect(t.txns.find((x) => x.date === '2027-02-10')).toMatchObject({ who: 'Will' })
+    await send(r.changes[0].undo)
+  })
+
+  it('refuses what makes no sense, and changes nothing then', async () => {
+    const before = await all()
+    const WRONG: [string, Json, string][] = [
+      ['tasks_add', { tasks: [{ name: 'X', project: 'Nowhere' }] }, 'no project called'],
+      ['tasks_add', { tasks: [{ name: 'X', due: 'when it rains' }] }, "isn't a date"],
+      ['tasks_change', { tasks: [{ id: 'nope', name: 'X' }] }, 'no open task'],
+      // The second one is refused by the section itself: the first is taken back.
+      ['tasks_add', { tasks: [{ name: 'Fine' }, { name: 'Not fine', priority: 9 }] }, 'nothing was changed: priority'],
+      ['budget_add_transactions', { transactions: [{ date: 'today', amount: 5, description: 'X' }] }, 'YYYY-MM-DD'],
+      ['budget_add_transactions', { transactions: [{ date: '2027-02-10', amount: 5, description: 'X', category: 'Boats' }] }, 'no category called'],
+      ['budget_change_setup', { category: 'Groceries', target: 5 }, "doesn't fit"],
+      ['house_save', { what: 'items', fields: { name: 'X', color: 'red' } }, 'have no color'],
+      ['delete', { what: 'everything', ids: ['x'] }, 'must be one of'],
+      ['delete', { what: 'task', ids: ['x'] }, 'no task with id'],
+    ]
+    for (const [name, input, why] of WRONG) {
+      const r = await use(name, input)
+      expect(r.told, name).toMatchObject({ is_error: true, content: expect.stringContaining(why) })
+      expect([...r.changes, ...r.proposals]).toEqual([])
+    }
+    expect(await all()).toEqual(before)
+  })
+
+  it('shows what was already changed when Claude stops halfway', async () => {
+    answers = [looksUp(['tasks_add', { tasks: [{ name: 'Halfway' }] }]), { status: 400, type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low' } }]
+    const r = await ask({ text: 'Add Halfway' })
+    expect(r.status).toBe(200)
+    expect(r.body.reply).toContain('credit has run out')
+    expect(r.body.changes.map((c) => c.text)).toEqual(['Added task “Halfway”'])
+    await send(r.body.changes[0].undo)
   })
 })
 

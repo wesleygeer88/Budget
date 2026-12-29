@@ -23,8 +23,9 @@ Working on it? Start with [CLAUDE.md](CLAUDE.md) (how we work, where things are,
 **Search** (top left, Ctrl+K or ⌘K, `/`, or the magnifier on phones) looks in every section at once: `src/core/Search.tsx` is the window, `src/core/find.ts` decides what fits and how well (accents and one or more don't matter), and each section says what it has in its `lib/find.ts` (`useFind` in the `LifeModule`). Budget asks the server (`GET /api/budget/find`), because the other sections don't have its data.
 
 ## Ask Claude
-**Ask Claude** (under Search, or the speech bubble on phones) is one chat over all sections. It answers; it can't change anything yet.
+**Ask Claude** (under Search, or the speech bubble on phones) is one chat over all sections. It answers questions and makes changes.
 - `worker/ask.ts` (`POST /api/ask`) runs the conversation with Claude; `worker/askRead.ts` holds what it can look up. Lookups go through the sections' own APIs and math (`calc.ts`, `filter.ts`, `derive.ts`), so its numbers are the ones on the pages. The browser sends the person's own day, time and time zone, because the server's clock is in UTC.
+- `worker/askChange.ts` holds what it can change. Each tool works out the requests to the sections' APIs that make the change, and the ones that undo it. Most are made right away and come back with their Undo. Deleting, moving money and changing Setup are never made by the server on Claude's word: they go to the browser as a proposal, and the person's press on the button sends them.
 - `src/core/AskClaude.tsx` is the chat. The conversation is kept in the browser tab only; what Claude looked up isn't kept.
 - It needs the `ANTHROPIC_API_KEY` secret on the Worker, like House's Ask and reading receipts. Checks never call Claude: `worker/ask.test.ts` uses a stand-in.
 

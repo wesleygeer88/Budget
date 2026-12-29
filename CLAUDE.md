@@ -32,7 +32,7 @@ section works; `docs/situations.md` lists the real-life situations that are chec
   Use these instead of making another one.
 - `src/modules/<section>/`: one folder per section, registered in `src/modules/registry.ts`.
   Budget math is in `budget/lib/calc.ts`, dates in words in `tasks/lib/dates.ts`, the routine player in `routines/lib/player.ts`.
-- `worker/`: the server. `index.ts` picks the section's file; `db.ts` and `http.ts` are shared helpers; `ask.ts` and `askRead.ts` are Ask Claude.
+- `worker/`: the server. `index.ts` picks the section's file; `db.ts` and `http.ts` are shared helpers; `ask.ts`, `askRead.ts` and `askChange.ts` are Ask Claude (a change it makes always comes with what undoes it).
 - `migrations/`: database changes, numbered; they only ever add. Never edit one that has been merged.
 - `e2e/`: browser checks. `e2e/app.ts` has the tools (made-up people Will and Ann, `app.task(...)`, `app.budget(...)`).
 
