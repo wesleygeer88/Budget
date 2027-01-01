@@ -28,6 +28,7 @@
 .hs-with-done { display: flex; align-items: center; gap: 8px; }
 .hs-with-done > .hs-row-btn { flex: 1; min-width: 0; }
 .hs-with-done > .small { flex: none; }
+.hs-todo { color: inherit; text-decoration: none; box-sizing: border-box; }
 .hs-reach { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0 6px 10px; font-size: 14px; }
 .hs-reach a { text-decoration: none; padding: 2px 0; overflow-wrap: anywhere; }
 .hs-reach a:hover { text-decoration: underline; }

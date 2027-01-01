@@ -123,7 +123,7 @@ const MOVE_DEADLINE = "deadline = CASE WHEN deadline IS NULL OR due_date IS NULL
 const commit = (db: D1Database, stmts: D1PreparedStatement[], extra: Json = {}) => commitTo(db, 'tasks_version', stmts, extra)
 
 /** A task and all its sub-tasks, any depth. */
-async function withDescendants(db: D1Database, id: string, openOnly: boolean): Promise<string[]> {
+export async function withDescendants(db: D1Database, id: string, openOnly: boolean): Promise<string[]> {
   const rows = await db
     .prepare(
       `WITH RECURSIVE t(id) AS (

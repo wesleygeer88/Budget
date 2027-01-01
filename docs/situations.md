@@ -1,7 +1,7 @@
 # Real-life situations
 
 Things W and Allie would really do in the app, each one an automatic browser check with made-up data (`e2e/situations/`).
-**326 situations: 326 work now. 240 of them were tried on the app as it was, and 133 of those worked.**
+**328 situations: 328 work now. 240 of them were tried on the app as it was, and 133 of those worked.**
 
 "First time" is how it went on the app as it was when the situation was written ("new" came with the change that made it
 work). "Not yet" is a bug to fix or a feature to build (`e2e/situations/not-yet.ts`); everything marked "works" is checked again on
@@ -317,6 +317,8 @@ This file is written by `node e2e/situations/list.mjs`; run it after adding a si
 | H41 | A schedule it cannot read, "when it breaks": it says so and nothing typed is lost | computer and phone | works | works |
 | H42 | From the dishwasher to what was repaired on it | computer and phone | failed | works |
 | H43 | Paint notes with several lines stay on several lines | computer and phone | works | works |
+| H44 | The furnace filter in the basement: its reminder is under Basement in Chores and scheduled tidy | computer and phone | new | works |
+| H45 | What is left to do around the house: to-dos from Tasks show with the repairs, and get checked off there | computer and phone | new | works |
 
 ## The whole app
 

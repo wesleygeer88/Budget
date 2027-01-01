@@ -32,6 +32,9 @@ Newest first. Everything here was requested by Wesley Geer.
 
 | Date | Change |
 |---|---|
+| 2027-01-01 | Fixed: on phones, a message at the bottom could cover the last row of a page with no way to scroll it out (`src/core/ui.css`). Situation B42 ran into it, also without the change to House below. |
+| 2027-01-01 | House and Tasks share W's lists (thread "Add household projects to Tasks"). Maintenance goes to the section for its place instead of a "Home" project (`src/modules/house/lib/lists.ts`, `taskLists` in `worker/house.ts`), and moves when its place changes; Repairs and projects shows the open tasks of Projects and To dos. |
+| 2027-01-01 | Data only, no code: four projects added to the real database, Shopping lists, Chores and scheduled tidy, Outdoors, Projects and To dos, with 16 sections, and eight matching places in House. A section and its place have the same id (`house-basement`), so either can be renamed. The empty "Project 1" was deleted (in Recently deleted for 30 days). |
 | 2026-12-28 | Fixed: Quick add could close without asking when the press next to it came right after typing (`TaskEditor.tsx`). GitHub's checks ran into it while checking Ask Claude, step 2. |
 | 2026-12-28 | Ask Claude, step 2: it makes changes in all four sections (`worker/askChange.ts`), each with Undo. Deleting, moving money between banks and changing Setup wait for a press on a button, which the browser sends, not the server. |
 | 2026-12-28 | Budget: Start 2027, a one-time set of questions for the budget's beginning (`src/modules/budget/components/StartDialog.tsx`, `lib/start.ts`), after W said the Getting started box needed "the current financial status of everything". It saves with what was there already: a close for the month before the start, that month's pay as income, and starting balances. No change to the server or the database's tables. The budget's start month was set to January 2027 in the real database (it said December 2027). |

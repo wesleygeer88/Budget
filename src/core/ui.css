@@ -137,6 +137,8 @@ button.link:hover { text-decoration: underline; }
   .toast span { flex: 1; }
   /* Never over the round + or over the buttons at the bottom of an open window. */
   body:has(.fab) .toasts { bottom: calc(84px + var(--bottom-bar, 0px)); }
+  /* Room to scroll the last rows of the page out from under a message. */
+  body:has(.toast) .content { padding-bottom: calc(200px + var(--bottom-bar, 0px)); }
   body:has(.sheet-backdrop) .toasts { bottom: auto; top: calc(12px + env(safe-area-inset-top)); }
 }
 
