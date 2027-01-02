@@ -700,7 +700,7 @@ situation('B50', 'The very first time: an empty budget says how to begin', 'both
   await dialog(page).getByPlaceholder('$0.00').fill('12')
   await dialog(page).getByRole('button', { name: 'Add', exact: true }).click()
   await expect(begin).toHaveCount(0)
-  expect((await saved(app)).txns).toHaveLength(2)
+  await expect.poll(async () => (await saved(app)).txns.length).toBe(2)
 })
 
 situation('B51', 'Imported the wrong file: take the whole import back at once', 'both', async ({ page, app }) => {
