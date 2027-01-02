@@ -1,7 +1,10 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { DateInput } from '../../../core/DateInput'
-import { todayLocal } from '../../tasks/lib/dates'
+import { formatDue, todayLocal } from '../../tasks/lib/dates'
+import { useTasks } from '../../tasks/lib/store'
 import { Empty, Field, ItemSelect, PlaceSelect, Sheet, TxnPicker } from '../components/ui'
+import { TODOS, listOf } from '../lib/lists'
 import { STATUSES, type Job, type JobKind, type JobStatus } from '../lib/model'
 import { money, placePath } from '../lib/places'
 import { changes, useHouse, useOpen } from '../lib/store'
@@ -61,6 +64,7 @@ export function JobsPage() {
           <p className="muted">Log a repair when something gets fixed, or plan a project with a budget. Link Budget transactions to see what it really cost.</p>
         </Empty>
       )}
+      {tab !== 'repair' && <ToDos />}
       {open.length > 0 && (
         <section className="card hs-card">
           <div className="card-head">
@@ -79,6 +83,50 @@ export function JobsPage() {
       )}
       {edit && <JobSheet key={edit.id} job={edit} onClose={() => setEdit(null)} />}
     </div>
+  )
+}
+
+/** The open tasks of Projects and To dos in Tasks. They live there; here they can be read and checked off. */
+function ToDos() {
+  const { data, completeTask } = useTasks()
+  const list = listOf(data.projects, TODOS)
+  if (!list) return null
+  const today = todayLocal()
+  const sections = data.sections.filter((s) => s.project_id === list.id).sort((a, b) => a.position - b.position)
+  const order = (id: string | null) => sections.findIndex((s) => s.id === id)
+  const todos = data.tasks
+    .filter((t) => t.project_id === list.id && !t.parent_id && !t.completed_at)
+    .sort((a, b) => order(a.section_id) - order(b.section_id) || a.position - b.position)
+  const page = `/tasks/projects/${list.id}`
+  return (
+    <section className="card hs-card" aria-label={list.name}>
+      <div className="card-head">
+        <h2>{list.name}</h2>
+        <Link className="small" to={page}>
+          Open in Tasks
+        </Link>
+      </div>
+      {todos.length === 0 && <p className="muted small">Nothing to do. Add small jobs to this list in Tasks. What has a cost, a contractor or a warranty goes here, with + Add.</p>}
+      <ul className="hs-list">
+        {todos.map((t) => {
+          const due = t.due_date ? formatDue(t.due_date, t.due_time, today) : null
+          return (
+            <li key={t.id} className="hs-with-done">
+              <Link className="hs-row-btn hs-todo" to={`${page}?task=${t.id}`}>
+                <span className="hs-grow">
+                  <strong>{t.content}</strong>
+                  <div className="muted small">{sections.find((s) => s.id === t.section_id)?.name}</div>
+                </span>
+                {due && <span className={`hs-due ${due.tone}`}>{due.label}</span>}
+              </Link>
+              <button type="button" className="small" aria-label={`Done: ${t.content}`} onClick={() => completeTask(t.id)}>
+                ✓ Done
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 

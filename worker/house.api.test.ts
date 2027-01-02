@@ -57,11 +57,11 @@ describe('house api', () => {
     expect(r.body.error).toBe('There is already a category with that name.')
   })
 
-  it('maintenance is a repeating task in the Home project, made once', async () => {
+  it('maintenance is a repeating task in Chores and scheduled tidy, made once', async () => {
     const m = { id: 'filter', name: 'Change furnace filter', schedule: { due_date: '2027-01-01', due_string: 'every 3 months', recurrence: { freq: 'month', interval: 3 } } }
     for (let i = 0; i < 2; i++) expect((await call('POST', '/maintenance', m)).status).toBe(200)
     const t = (await tasks('GET', '')).body as unknown as { projects: { name: string }[]; tasks: { content: string; due_date: string }[] }
-    expect(t.projects.map((p) => p.name)).toEqual(['Home'])
+    expect(t.projects.map((p) => p.name)).toEqual(['Chores and scheduled tidy'])
     expect(t.tasks).toEqual([expect.objectContaining({ content: 'Change furnace filter', due_date: '2027-01-01' })])
     expect((await load()).maintenance[0]).toMatchObject({ name: 'Change furnace filter', due_date: '2027-01-01', times_done: 0 })
   })
@@ -190,5 +190,56 @@ describe('house api', () => {
     const change = await call('PATCH', '/items/big', { notes: 'x' })
     expect(change.body.version).toBe(afterBudget + 1)
     expect((await load()).version).toBe(afterBudget + 1)
+  })
+})
+
+describe('which list maintenance goes to in Tasks', () => {
+  const schedule = { due_date: '2027-03-01', due_string: 'every month', recurrence: { freq: 'month', interval: 1 } }
+  const where = async (name: string) => {
+    const t = (await tasks('GET', '')).body as unknown as Record<'projects' | 'sections', { id: string; name: string }[]> & { tasks: { id: string; content: string; project_id: string; section_id: string | null }[] }
+    const task = t.tasks.find((x) => x.content === name)!
+    return { id: task.id, at: [t.projects.find((p) => p.id === task.project_id)?.name, t.sections.find((s) => s.id === task.section_id)?.name] }
+  }
+  const upkeep = async (id: string, more: object) => expect((await call('POST', '/maintenance', { id: id.replace(' ', '-'), name: id, schedule, ...more })).status).toBe(200)
+
+  beforeAll(async () => {
+    await tasks('POST', '/projects', { id: 'house-outdoors', name: 'Outdoors', position: 2 })
+    await tasks('POST', '/sections', { id: 'house-basement', project_id: 'house-chores', name: 'Downstairs', position: 2 })
+    await tasks('POST', '/sections', { id: 's-deck', project_id: 'house-outdoors', name: 'Deck', position: 1 })
+    await call('POST', '/places', { id: 'house-basement', name: 'Basement', kind: 'room' })
+    await call('POST', '/places', { id: 'laundry', name: 'Laundry', kind: 'spot', parent_id: 'house-basement' })
+    await call('POST', '/places', { id: 'p-deck', name: 'deck', kind: 'outside' })
+    await call('POST', '/places', { id: 'pond', name: 'Pond', kind: 'outside' })
+    await call('POST', '/items', { id: 'furnace', name: 'Furnace', place_id: 'laundry' })
+  })
+
+  it('the section for its place, by id or by name, or for the nearest place around it', async () => {
+    await upkeep('dryer', { place_id: 'laundry' })
+    await upkeep('seal', { place_id: 'p-deck' })
+    await upkeep('pump', { place_id: 'pond' })
+    await upkeep('furnace filter', { item_id: 'furnace' })
+    await upkeep('alarms', {})
+    expect((await where('dryer')).at).toEqual(['Chores and scheduled tidy', 'Downstairs'])
+    expect((await where('seal')).at).toEqual(['Outdoors', 'Deck'])
+    expect((await where('pump')).at).toEqual(['Outdoors', undefined])
+    expect((await where('furnace filter')).at).toEqual(['Chores and scheduled tidy', 'Downstairs'])
+    expect((await where('alarms')).at).toEqual(['Chores and scheduled tidy', 'General'])
+  })
+
+  it('another place moves the task, but not one somebody moved themselves', async () => {
+    const { id } = await where('alarms')
+    await tasks('POST', '/items', { id: 'battery', content: 'Buy batteries', parent_id: id, project_id: 'house-chores' })
+    await call('PATCH', '/maintenance/alarms', { place_id: 'p-deck' })
+    expect((await where('Buy batteries')).at).toEqual(['Outdoors', 'Deck'])
+    expect((await where('alarms')).at).toEqual(['Outdoors', 'Deck'])
+    await tasks('PATCH', `/items/${(await where('alarms')).id}`, { project_id: null, section_id: null })
+    await call('PATCH', '/maintenance/alarms', { place_id: 'laundry' })
+    expect((await where('alarms')).at).toEqual([undefined, undefined])
+  })
+
+  it('makes a new Chores list when the old one was deleted', async () => {
+    await tasks('DELETE', '/projects/house-chores')
+    await upkeep('vents', { place_id: 'laundry' })
+    expect((await where('vents')).at).toEqual(['Chores and scheduled tidy', 'General'])
   })
 })

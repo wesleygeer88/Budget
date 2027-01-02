@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { describeRecurrence, formatDue, parseDue, todayLocal } from '../../tasks/lib/dates'
 import { useTasks } from '../../tasks/lib/store'
 import { Empty, Field, ItemSelect, PlaceSelect, Sheet } from '../components/ui'
+import { CHORES, OUTDOORS, listOf } from '../lib/lists'
 import { SEASONS, type Maintenance, type Season } from '../lib/model'
 import { placePath } from '../lib/places'
 import { changes, useHouse, useOpen } from '../lib/store'
@@ -23,7 +24,7 @@ export function MaintenancePage() {
   const { data: tasks, completeTask } = useTasks()
   const [edit, setEdit] = useOpen<Maintenance & { when?: string }>(data.maintenance)
   const today = todayLocal()
-  const home = tasks.projects.find((p) => p.name === 'Home' && !p.archived)
+  const chores = listOf(tasks.projects, CHORES)
   const groups = useMemo(
     () =>
       SEASONS.map((s) => ({
@@ -42,7 +43,7 @@ export function MaintenancePage() {
         </button>
       </div>
       <p className="muted small">
-        Each one with a schedule is a repeating task in the <Link to={home ? `/tasks/projects/${home.id}` : '/tasks'}>Home project in Tasks</Link>, so it shows up in Today and Upcoming. Press Done here or check it off there, and it moves to the next date.
+        Each one with a schedule is a repeating task in Tasks, in the list for where it is: <Link to={chores ? `/tasks/projects/${chores.id}` : '/tasks'}>{chores?.name ?? CHORES.name}</Link>, or {listOf(tasks.projects, OUTDOORS)?.name ?? OUTDOORS.name} for outside. So it shows up in Today and Upcoming. Press Done here or check it off there, and it moves to the next date.
       </p>
       {groups.length === 0 && (
         <Empty icon="🧰" title="No maintenance yet">

@@ -64,8 +64,8 @@ Where things are and what the house needs.
 - **Ask**: matches from all of House show while you type, also for a question ("Where is the drill?"). Send asks the assistant, tells it something, or gives it a photo; it answers from what's saved and saves what you tell it. The assistant needs `ANTHROPIC_API_KEY`.
 - **Things**: everything by room, spot and bin, with category, how many, notes, facts, its repairs and maintenance, and the Budget purchase it came from. Something in a bin is wherever the bin is. **Categories** renames, adds and deletes them.
 - **House info**: filters, shutoffs, sizes, paint. No door codes or passwords.
-- **Maintenance**: repeating upkeep. Each one is a repeating task in the Home project in Tasks; **✓ Done** here checks that task off.
-- **Repairs and projects**: what broke, who fixed it, warranties, planned cost, and what it really cost from linked Budget transactions.
+- **Maintenance**: repeating upkeep. Each one is a repeating task in Tasks; **✓ Done** here checks that task off. Its list follows its place, or its thing's place (`upkeepList` in `src/modules/house/lib/lists.ts`): the section of Chores and scheduled tidy or Outdoors for that place or the nearest one around it, else General. Sections and places are matched by id, then by name.
+- **Repairs and projects**: what broke, who fixed it, warranties, planned cost, and what it really cost from linked Budget transactions. The open tasks of Projects and To dos in Tasks show at the top; they're stored only in Tasks.
 - **Contractors** and **Utilities**: who to call (one tap), and what each company costs per month (from its Budget category).
 - Deleting shows **Undo**, and everything but categories stays in **Recently deleted** for 30 days. Rows are only marked `deleted_at`; `withoutDeleted` in `worker/house.ts` works out what the house looks like without them (what was in a deleted bin or room shows one level up).
 - House's version number also moves when Tasks or Budget change, because it shows due dates and costs from there.

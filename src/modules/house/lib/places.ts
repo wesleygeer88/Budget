@@ -61,6 +61,9 @@ function binsOf(items: Map<string, Item>, item: Item): Item[] {
 const placeOf = (items: Map<string, Item>, item: Item) => binsOf(items, item).find((b) => b.place_id)?.place_id ?? item.place_id
 const byId = (items: Item[]) => new Map(items.map((i) => [i.id, i]))
 
+/** The same, for one thing out of the whole list. */
+export const placeOfItem = (items: Item[], item: Item) => placeOf(byId(items), item)
+
 /** "Garage › Tool shelf › in Red bin" */
 export function whereIs(places: Place[], items: Item[], item: Item): string {
   const all = byId(items)

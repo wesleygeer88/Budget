@@ -1,8 +1,11 @@
 /// <reference types="@cloudflare/workers-types" />
 import { bump, insert, rememberPerson, update } from './db'
-import { deleteStatements, restoreStatements } from './tasks'
+import { deleteStatements, restoreStatements, withDescendants } from './tasks'
 import { DATE, ID, bad, json, notFound, now, readJson, type Json, type ModuleApi } from './http'
 import { askHouse } from './houseAi'
+import { CHORES, GENERAL, listOf, upkeepList } from '../src/modules/house/lib/lists'
+import type { Item, Place } from '../src/modules/house/lib/model'
+import { placeOfItem } from '../src/modules/house/lib/places'
 
 /**
  * House API under /api/house. Places, items, facts, maintenance, contacts, repairs/projects and
@@ -231,9 +234,9 @@ export function parseSchedule(v: unknown): Schedule | null | string {
 }
 
 /** The repeating task of a maintenance item. One deleted in Tasks doesn't count: the item stays, without a schedule. */
-async function maintenanceTask(db: D1Database, id: string): Promise<{ name: string; task_id: string | null } | null> {
+async function maintenanceTask(db: D1Database, id: string): Promise<{ name: string; place_id: string | null; item_id: string | null; task_id: string | null; project_id: string | null; section_id: string | null } | null> {
   return db
-    .prepare('SELECT m.name, t.id AS task_id FROM house_maintenance m LEFT JOIN tasks t ON t.id = m.task_id AND t.deletion_id IS NULL WHERE m.id = ?1')
+    .prepare('SELECT m.name, m.place_id, m.item_id, t.id AS task_id, t.project_id, t.section_id FROM house_maintenance m LEFT JOIN tasks t ON t.id = m.task_id AND t.deletion_id IS NULL WHERE m.id = ?1')
     .bind(id)
     .first()
 }
@@ -306,13 +309,37 @@ async function insideItself(db: D1Database, table: 'house_places' | 'house_items
 }
 export const itemInsideItself = (db: D1Database, id: string, bin: unknown) => insideItself(db, 'house_items', 'in_item_id', id, bin)
 
-/** The Tasks project that holds house maintenance; made on first use. */
-async function homeProjectId(db: D1Database): Promise<{ id: string; stmts: D1PreparedStatement[] }> {
-  const found = await db.prepare("SELECT id FROM task_projects WHERE name = 'Home' AND archived = 0 AND deletion_id IS NULL ORDER BY position LIMIT 1").first<{ id: string }>()
-  if (found) return { id: found.id, stmts: [] }
-  const id = crypto.randomUUID()
-  const pos = await db.prepare('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM task_projects').first<{ p: number }>()
-  return { id, stmts: [db.prepare("INSERT INTO task_projects (id, name, color, position) VALUES (?1, 'Home', 'teal', ?2)").bind(id, pos?.p ?? 1)] }
+/**
+ * Where a maintenance item's task goes in Tasks (see `upkeepList`): by its own place, or else where its thing is kept.
+ * Answers for several at once, so a change of place can be compared. `stmts` makes the Chores list when there is none.
+ */
+async function taskLists(db: D1Database, wanted: { place_id?: unknown; item_id?: unknown }[]) {
+  const [places, items, projects, sections] = await db.batch([
+    db.prepare('SELECT id, name, parent_id, kind FROM house_places'),
+    db.prepare('SELECT id, place_id, in_item_id FROM house_items'),
+    db.prepare('SELECT id, name FROM task_projects WHERE archived = 0 AND deletion_id IS NULL ORDER BY position'),
+    db.prepare('SELECT id, name, project_id FROM task_sections WHERE deletion_id IS NULL ORDER BY position'),
+  ])
+  const all = projects.results as { id: string; name: string }[]
+  const secs = sections.results as { id: string; name: string; project_id: string | null }[]
+  const kept = items.results as unknown as Item[]
+  const stmts: D1PreparedStatement[] = []
+  if (!listOf(all, CHORES)) {
+    // The usual ids may belong to a list that was deleted or archived.
+    const free = async (table: string, id: string) => ((await db.prepare(`SELECT 1 FROM ${table} WHERE id = ?1`).bind(id).first()) ? crypto.randomUUID() : id)
+    const chores = { ...CHORES, id: await free('task_projects', CHORES.id) }
+    const general = { ...GENERAL, id: await free('task_sections', GENERAL.id), project_id: chores.id }
+    const pos = await db.prepare('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM task_projects').first<{ p: number }>()
+    stmts.push(insert(db, 'task_projects', { ...chores, position: pos?.p ?? 1 }), insert(db, 'task_sections', { ...general, position: 1 }))
+    all.push(chores)
+    secs.push(general)
+  }
+  const lists = wanted.map((m) => {
+    const thing = kept.find((i) => i.id === m.item_id)
+    const place = (m.place_id as string | null) ?? (thing && placeOfItem(kept, thing))
+    return upkeepList(place, places.results as unknown as Place[], all, secs)
+  })
+  return { lists, stmts }
 }
 
 export async function loadHouse(db: D1Database, who: string | null) {
@@ -463,15 +490,15 @@ export const houseApi: ModuleApi = async (req, db, who, path, env) => {
       const sched = parseSchedule(body.schedule)
       if (typeof sched === 'string') return bad(sched)
       if (sched) {
-        const home = await homeProjectId(db)
+        const { lists, stmts: made } = await taskLists(db, [fields])
         const taskId = crypto.randomUUID()
-        stmts.push(...home.stmts)
+        stmts.push(...made)
         stmts.push(
           insert(db, 'tasks', {
             id: taskId,
             content: fields.name,
             description: 'House maintenance',
-            project_id: home.id,
+            ...lists[0],
             position: Date.now() / 1000,
             due_date: sched.due_date,
             due_string: sched.due_string,
@@ -507,21 +534,32 @@ export const houseApi: ModuleApi = async (req, db, who, path, env) => {
       if (body.schedule === null) {
         // No reminder any more: its task goes, what was done stays.
         if (m.task_id) stmts.push(...(await deleteStatements(db, 'tasks', m.task_id, crypto.randomUUID(), who)), bump(db, 'tasks_version'))
-      } else if (m.task_id && (sched || fields.name)) {
+      } else if (m.task_id && (sched || fields.name || 'place_id' in fields || 'item_id' in fields)) {
         const t: Json = { updated_at: now(), updated_by: who }
+        if ('place_id' in fields || 'item_id' in fields) {
+          // Another place: its task moves to that list, unless someone put it in a list of their own choice.
+          const { lists: [was, is], stmts: made } = await taskLists(db, [m, { ...m, ...fields }])
+          const same = (a: typeof is, b: typeof is) => a.project_id === b.project_id && a.section_id === b.section_id
+          if (same(was, m) && !same(was, is)) {
+            stmts.push(...made)
+            Object.assign(t, is)
+            // Its sub-tasks come along.
+            for (const sub of await withDescendants(db, m.task_id, false)) if (sub !== m.task_id) stmts.push(update(db, 'tasks', sub, { ...is }))
+          }
+        }
         if (fields.name) t.content = fields.name
         if (sched) Object.assign(t, { due_date: sched.due_date, due_string: sched.due_string, recurrence: sched.recurrence ? JSON.stringify(sched.recurrence) : null, completed_at: null })
         stmts.push(update(db, 'tasks', m.task_id, t), bump(db, 'tasks_version'))
       } else if (sched) {
-        const home = await homeProjectId(db)
+        const { lists, stmts: made } = await taskLists(db, [{ ...m, ...fields }])
         const taskId = crypto.randomUUID()
         stmts.push(
-          ...home.stmts,
+          ...made,
           insert(db, 'tasks', {
             id: taskId,
             content: (fields.name as string) ?? m.name,
             description: 'House maintenance',
-            project_id: home.id,
+            ...lists[0],
             position: Date.now() / 1000,
             due_date: sched.due_date,
             due_string: sched.due_string,

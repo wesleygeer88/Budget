@@ -51,7 +51,10 @@ export const houseHelp: HelpTopic[] = [
     body: (
       <>
         <p>
-          Add something with how often, like “every 3 months”. It becomes a repeating task in the Home project in Tasks, so it shows up in Today when it's due.
+          Add something with how often, like “every 3 months”. It becomes a repeating task in Tasks, so it shows up in Today when it's due.
+        </p>
+        <p>
+          Which list it's in follows from <strong>Where</strong>, or from where the thing is kept. Something in the basement goes to <strong>Chores and scheduled tidy</strong>, under Basement; something for the deck goes to <strong>Outdoors</strong>, under Deck. A room you add inside a floor counts as that floor. With no place it goes under General in Chores and scheduled tidy. Change Where and the task moves along, unless you put it in another list yourself.
         </p>
         <p>
           When you've done it, press <strong>✓ Done</strong> here or check it off in Tasks. Either way it moves to the next date, and Maintenance shows when it was last done. Clear “How often” to take the reminder off and keep the rest.
@@ -62,11 +65,16 @@ export const houseHelp: HelpTopic[] = [
   {
     id: 'jobs',
     title: 'Repairs and projects',
-    words: 'cost warranty quote contractor budget link',
+    words: 'cost warranty quote contractor budget link to do todo',
     body: (
-      <p>
-        Log what broke and who fixed it, or plan a project with a budget. Save it, open it again and link the Budget transactions that paid for it to see what it really cost. The list says whether the warranty on the work is still good. When you delete a contractor or a thing, the repairs it was in still say its name.
-      </p>
+      <>
+        <p>
+          Log what broke and who fixed it, or plan a project with a budget. Save it, open it again and link the Budget transactions that paid for it to see what it really cost. The list says whether the warranty on the work is still good. When you delete a contractor or a thing, the repairs it was in still say its name.
+        </p>
+        <p>
+          <strong>Projects and To dos</strong>, at the top, shows the open tasks of that list in Tasks. Press <strong>✓ Done</strong> to check one off, or press the task to open it. Keep small jobs there; log here what has a cost, a contractor or a warranty.
+        </p>
+      </>
     ),
   },
   {

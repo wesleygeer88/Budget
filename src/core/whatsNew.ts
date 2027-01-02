@@ -14,6 +14,13 @@ export interface Change {
 
 export const whatsNew: Change[] = [
   {
+    date: '2027-01-01',
+    section: 'House',
+    title: 'House and your lists in Tasks work together',
+    text: 'Tasks has four new lists: Shopping lists, Chores and scheduled tidy, Outdoors, and Projects and To dos. House has the same floors, sheds, yard and deck as places. Maintenance now goes to the list for where it is, like Basement or Deck, and Repairs and projects shows the open tasks from Projects and To dos, with ✓ Done. Fixed: on phones, a message at the bottom no longer keeps you from reaching the last row of a page.',
+    by: 'Wesley Geer',
+  },
+  {
     date: '2026-12-28',
     section: 'Budget',
     title: 'Start 2027: say where you stand',
