@@ -15,6 +15,13 @@ export interface Change {
 export const whatsNew: Change[] = [
   {
     date: '2027-01-01',
+    section: 'Budget',
+    title: 'Add up numbers in the amount',
+    text: 'Type a sum where you type the amount of a transaction, like =133+234. It works with + - / and x, shows what it comes to as you type, and saves the total. It works in Add transaction and Edit transaction, in each part of a Split, with Log, and for Total paid on a receipt. On phones there are buttons for the signs, because the number keys don’t have them.',
+    by: 'Wesley Geer',
+  },
+  {
+    date: '2027-01-01',
     section: 'House',
     title: 'House and your lists in Tasks work together',
     text: 'Tasks has four new lists: Shopping lists, Chores and scheduled tidy, Outdoors, and Projects and To dos. House has the same floors, sheds, yard and deck as places. Maintenance now goes to the list for where it is, like Basement or Deck, and Repairs and projects shows the open tasks from Projects and To dos, with ✓ Done. Fixed: on phones, a message at the bottom no longer keeps you from reaching the last row of a page.',

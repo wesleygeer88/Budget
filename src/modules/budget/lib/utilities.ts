@@ -1,5 +1,6 @@
 import type { Category, ISODate, Txn } from './model'
 import { newId } from './id'
+import { calculate } from './sums'
 
 /** Everyday spending lines that get a Log button on the Month page, matched by name (any capitalization). */
 export const UTILITY_NAMES = ['Electric', 'Gas', 'Water']
@@ -7,12 +8,10 @@ export const UTILITY_NAMES = ['Electric', 'Gas', 'Water']
 export const isUtility = (c: Pick<Category, 'name' | 'kind'>): boolean =>
   c.kind === 'semi' && UTILITY_NAMES.some((n) => n.toLowerCase() === c.name.trim().toLowerCase())
 
-/** A typed number ("84.12", "$1,084.50", "-10", "0"), rounded to cents; null if it isn't one. */
+/** A typed number ("84.12", "$1,084.50", "-10", "0") or sum ("=133+234"), rounded to cents; null if it isn't one. */
 export function parseNumber(input: string): number | null {
-  const s = input.replace(/[$,\s]/g, '')
-  if (!/^-?(\d+\.?\d*|\.\d+)$/.test(s)) return null
-  const value = Math.round(Number(s) * 100) / 100
-  return Number.isFinite(value) ? value : null
+  const value = calculate(input)
+  return value === null ? null : Math.round(value * 100) / 100
 }
 
 /** A typed amount of money; null if it isn't a number, or nothing. */

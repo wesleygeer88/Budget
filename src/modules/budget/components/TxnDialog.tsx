@@ -11,6 +11,7 @@ import { divide, isPart, newSplitId, sumOf, toParts, typedAmount, wholePurchases
 import { shortDate, today } from '../lib/format'
 import { parseAmount } from '../lib/utilities'
 import { defaultWho, rememberWho } from '../lib/who'
+import { AmountInput } from './AmountInput'
 import { SplitParts } from './SplitParts'
 import { CategorySelect, catName } from './ui'
 
@@ -200,14 +201,13 @@ function TxnForm({ txn, whole, defaultKind = 'expense', defaultDate, onClose, on
           </button>
         ))}
       </div>
-      <input
-        className="big-amount"
+      <AmountInput
+        big
         aria-label="Amount"
-        inputMode="decimal"
         placeholder="$0.00"
         autoFocus={!txn}
         value={amount}
-        onChange={(e) => edit(setAmount)(e.target.value.replace(/[^0-9.-]/g, ''))}
+        onChange={edit(setAmount)}
       />
       {already && (
         <p className="warn-box">

@@ -35,13 +35,16 @@ export const budgetHelp: HelpTopic[] = [
   {
     id: 'add',
     title: 'Add something you spent or earned',
-    words: 'transaction purchase refund income new entry',
+    words: 'transaction purchase refund income new entry sum add up plus minus times divide calculator formula equation equals',
     body: (
       <>
         <p>
           On Month, press <strong>+ Add transaction</strong> (on a phone, the round <strong>+</strong>). Type the amount, what it was and a category. After two letters it suggests what you typed before, with its category. Then it says what's left, like “Groceries: $515.63 left”.
         </p>
         <p>The app remembers which category you gave a store and fills it in next time. When the same amount is already there from about the same day, it says so, in case one of you added it before.</p>
+        <p>
+          The amount can be a sum, like in Excel: <strong>=133+234</strong>. Use + - / and x, and parentheses if you need them; the = may be left out. What it comes to shows next to the amount, and only that is saved, not the sum. “Not finished” means it can't be worked out yet. On a phone, buttons for + − × ÷ are under the amount. It also works for each part of a Split, for Log, and for Total paid on a receipt; those have just a <strong>+</strong> button on a phone.
+        </p>
         <p>For money coming in, switch to Income at the top. For a refund, enter a negative amount.</p>
         <p>It goes into the month of its date. If that isn't the month on the screen, a message says where it went, with Show to go there.</p>
       </>
