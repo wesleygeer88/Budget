@@ -18,6 +18,7 @@ and wait for a "go".
 - Offered to W, no answer yet: what's still owed on the mortgage and loans (the app has no place for debts).
 - W added `ANTHROPIC_API_KEY` in Cloudflare on 2026-12-28. Ask Claude, House's Ask and reading receipts were only ever tried with a stand-in for Claude, so the first real answers need a look.
 - A question for W: when a bank reaches its "Full at", should its share go to another bank? Now the bank keeps filling.
+- W asked for percentages for banks (2027-01-01), plan sent, waiting for a "go": typing `25%` in Start 2027's last step (of the money to divide) and in Move money (of what From holds). The dollars would be saved. Share % in Setup stays as it is.
 - Ideas, not started (ask W first): a Home page with today's tasks, routines and budget together; a calendar for Upcoming in Tasks.
 
 ## Needs W
@@ -32,6 +33,7 @@ Newest first. Everything here was requested by Wesley Geer.
 
 | Date | Change |
 |---|---|
+| 2027-01-01 | Budget: sums in the transaction amount boxes, like `=133+234`, with + - / x and parentheses (`lib/sums.ts`, `components/AmountInput.tsx`; thread "Add up numbers in transaction amounts"). Only the total is saved. W asked for the transaction boxes only, so Setup, Move money, Start 2027 and Close month still take plain numbers. No change to the server. |
 | 2027-01-01 | Fixed: on phones, a message at the bottom could cover the last row of a page with no way to scroll it out (`src/core/ui.css`). Situation B42 ran into it, also without the change to House below. |
 | 2027-01-01 | House and Tasks share W's lists (thread "Add household projects to Tasks"). Maintenance goes to the section for its place instead of a "Home" project (`src/modules/house/lib/lists.ts`, `taskLists` in `worker/house.ts`), and moves when its place changes; Repairs and projects shows the open tasks of Projects and To dos. |
 | 2027-01-01 | Data only, no code: four projects added to the real database, Shopping lists, Chores and scheduled tidy, Outdoors, Projects and To dos, with 16 sections, and eight matching places in House. A section and its place have the same id (`house-basement`), so either can be renamed. The empty "Project 1" was deleted (in Recently deleted for 30 days). |

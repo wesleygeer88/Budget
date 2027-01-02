@@ -33,7 +33,7 @@ describe('parseAmount', () => {
   })
 
   it('rejects empty, zero and malformed input', () => {
-    for (const bad of ['', ' ', '0', '0.00', '-', '.', '1.2.3', '12-3', 'abc']) expect(parseAmount(bad)).toBeNull()
+    for (const bad of ['', ' ', '0', '0.00', '-', '.', '1.2.3', '12-', 'abc']) expect(parseAmount(bad)).toBeNull()
   })
 })
 

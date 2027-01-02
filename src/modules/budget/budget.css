@@ -79,10 +79,33 @@
 .split-parts { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px; background: var(--chip); }
 .split-part { display: flex; gap: 8px; align-items: center; }
 .split-part select { flex: 1; min-width: 0; }
-.split-part input { width: 104px; text-align: right; }
+.split-part .amount-box { flex: none; width: 104px; }
+.split-part input { text-align: right; }
 .split-part input.auto { color: var(--muted); font-style: italic; }
 .split-foot { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; }
 .split-foot [role=status] { margin-left: auto; }
+
+/* An amount box takes a sum: what it comes to hangs over what's next to it, so nothing moves. Number keys on a phone have no +. */
+.amount-box { position: relative; display: block; min-width: 0; }
+.amount-box input { width: 100%; }
+.amount-sum {
+  position: absolute; z-index: 3; top: calc(100% + 3px); right: 0; padding: 2px 9px; border-radius: 8px; pointer-events: none;
+  background: var(--fg); color: var(--surface); font-size: 14px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.amount-box.big .amount-sum { right: 50%; transform: translateX(50%); }
+.log-form .amount-sum { top: auto; bottom: calc(100% + 5px); }
+.amount-keys { display: none; }
+@media (pointer: coarse) {
+  .amount-box:not(.big):focus-within .amount-keys { display: block; position: absolute; inset: 3px auto 3px 3px; width: 32px; }
+  .amount-box:not(.big) .amount-keys button { width: 100%; height: 100%; padding: 0; font-size: 20px; line-height: 1; }
+  .amount-box:not(.big):focus-within input { padding-left: 38px; }
+  .split-part .amount-box { width: 132px; }
+  form.log-form .amount-box { flex: none; width: 108px; }
+  /* All four signs, always there, with the answer next to them. */
+  .amount-box.big .amount-keys { display: flex; gap: 6px; margin-top: 8px; }
+  .amount-box.big .amount-keys button { width: 46px; height: 40px; padding: 0; font-size: 20px; line-height: 1; }
+  .amount-box.big .amount-sum { top: auto; bottom: 7px; right: 0; transform: none; }
+}
 
 /* Move money: what each bank holds, and what it will hold. */
 .holds { min-height: 1.3em; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -226,7 +249,8 @@ td.log-cell { position: relative; }
   display: flex; align-items: center; gap: 4px; padding: 3px; border-radius: 10px;
   background: var(--surface); box-shadow: 0 2px 12px rgba(0,0,0,.18);
 }
-.log-form input { flex: 1; width: 88px; min-width: 70px; padding: 4px 8px; text-align: right; }
+.log-form .amount-box { flex: 1; width: 88px; min-width: 70px; }
+.log-form input { padding: 4px 8px; text-align: right; }
 .log-form button.primary { font-size: 14px; padding: 5px 12px; }
 .log-form button.icon { font-size: 20px; }
 @container (min-width: 440px) {

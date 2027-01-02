@@ -4,6 +4,7 @@ import { leftAfter } from '../lib/left'
 import type { Category, ISODate } from '../lib/model'
 import { useBudget } from '../lib/store'
 import { parseAmount, utilityLogTxn } from '../lib/utilities'
+import { AmountInput } from './AmountInput'
 
 /**
  * The small Log button on the Electric, Gas and Water rows of the Month page. Tap it, type an amount and
@@ -78,13 +79,12 @@ function LogForm({ category, date, onClose }: { category: Category; date: ISODat
         if (!amount && !e.currentTarget.contains(e.relatedTarget as Node | null)) onClose()
       }}
     >
-      <input
+      <AmountInput
         autoFocus
-        inputMode="decimal"
         placeholder="$0.00"
         aria-label={`Amount for ${category.name}`}
         value={amount}
-        onChange={(e) => setAmount(e.target.value.replace(/[^0-9.,$-]/g, ''))}
+        onChange={setAmount}
       />
       <button type="submit" className="primary" disabled={value === null} onMouseDown={keepFocus}>
         Add

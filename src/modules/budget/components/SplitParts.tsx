@@ -1,6 +1,7 @@
 import { money } from '../lib/format'
 import type { TxnKind } from '../lib/model'
 import { divide, typedAmount, type Part } from '../lib/split'
+import { AmountInput } from './AmountInput'
 import { CategorySelect } from './ui'
 
 /** One purchase over several categories: a line per category. The last amount is whatever is left, until you type one. */
@@ -19,13 +20,12 @@ export function SplitParts({ kind, total, parts, onChange, onStop }: { kind: Txn
         return (
           <div className="split-part" key={i}>
             <CategorySelect kind={kind} label={`Category ${i + 1}`} value={p.categoryId} onChange={(categoryId) => set(i, { categoryId })} />
-            <input
-              inputMode="decimal"
+            <AmountInput
               aria-label={`Amount ${i + 1}`}
               placeholder="$0.00"
               className={auto ? 'auto' : ''}
               value={auto ? typedAmount(amounts[i]!) : p.amount}
-              onChange={(e) => set(i, { amount: e.target.value.replace(/[^0-9.,-]/g, '') })}
+              onChange={(amount) => set(i, { amount })}
             />
             {parts.length > 2 && (
               <button type="button" className="icon" aria-label={`Remove line ${i + 1}`} onClick={() => remove(i)}>

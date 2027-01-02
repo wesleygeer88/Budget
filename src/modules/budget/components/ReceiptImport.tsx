@@ -8,6 +8,8 @@ import { newSplitId, wholePurchases } from '../lib/split'
 import { newId } from '../lib/id'
 import { money, shortDate, today } from '../lib/format'
 import type { Txn } from '../lib/model'
+import { parseAmount } from '../lib/utilities'
+import { AmountInput } from './AmountInput'
 import { CategorySelect, catName } from './ui'
 
 interface Item {
@@ -97,8 +99,8 @@ export function ReceiptImport({ onDone }: { onDone?: (msg: string) => void }) {
     }
   }
 
-  const value = Number(amount)
-  const valid = amount !== '' && !Number.isNaN(value) && value !== 0 && /^\d{4}-\d{2}-\d{2}$/.test(date)
+  const value = parseAmount(amount) ?? 0
+  const valid = value !== 0 && /^\d{4}-\d{2}-\d{2}$/.test(date)
 
   const parts = useMemo(
     () => (split && valid ? splitTotal(value, items, categoryId) : [{ categoryId, amount: value }]),
@@ -181,7 +183,7 @@ export function ReceiptImport({ onDone }: { onDone?: (msg: string) => void }) {
               </label>
               <label>
                 <span>Total paid</span>
-                <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.-]/g, ''))} onBlur={() => void checkDuplicate(date, value)} />
+                <AmountInput aria-label="Total paid" value={amount} onChange={setAmount} onBlur={() => void checkDuplicate(date, value)} />
               </label>
               {data.settings.members.length > 0 && (
                 <label>
